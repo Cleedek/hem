@@ -142,11 +142,16 @@
       <!-- In-game menu -->
       <div class="sheet-wrap" id="pause">
         <div class="sheet">
-          <div class="unit-label">Menu</div>
+          <div class="sheet-head">
+            <div class="unit-label">Menu</div>
+            <div class="sheet-tools">
+              <button class="icon-btn tool" id="pause-theme" aria-label="Dark mode"></button>
+              <button class="icon-btn tool" id="pause-sound" aria-label="Sound"></button>
+            </div>
+          </div>
           <div class="menu-list">
             <button data-close="pause">Resume</button>
             <button id="pause-how">How to play</button>
-            <button id="pause-sound">Sound</button>
             <button id="pause-mode" class="hidden"></button>
             <button id="pause-restart">Start over</button>
             <button id="pause-title">Back to title</button>

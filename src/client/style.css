@@ -9,6 +9,8 @@
   --fridge: #e6eef2;
   --shelf: #efe7da;
   --card: #fffdf9;
+  --night: #26262b;
+  --night-ink: #f7f4ee;
   --cell: 56px;
   --bcell: 42px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -824,7 +826,7 @@ button {
   z-index: 30;
   display: grid;
   place-items: center;
-  background: var(--ink);
+  background: var(--night);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;
@@ -840,7 +842,7 @@ button {
   width: 168px;
   height: 84px;
   overflow: hidden;
-  border-bottom: 1.5px solid color-mix(in srgb, var(--paper) 55%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--night-ink) 55%, transparent);
 }
 .orbit {
   position: absolute;
@@ -866,7 +868,7 @@ button {
 }
 .orbit .moon {
   top: 47px;
-  box-shadow: inset -7px -2px 0 0 var(--paper);
+  box-shadow: inset -7px -2px 0 0 var(--night-ink);
   transform: rotate(180deg);
 }
 @keyframes night-sky {
@@ -875,7 +877,7 @@ button {
   }
   34%,
   66% {
-    background: var(--ink);
+    background: var(--night);
   }
   100% {
     background: #f8ead6;
@@ -1761,4 +1763,128 @@ button {
 }
 .how-step span {
   color: var(--muted);
+}
+
+/* The menu: its name on the left, the sound switch as an icon on the right. */
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  margin: -12px -10px 0 0;
+}
+.icon-btn.tool {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink);
+}
+.icon-btn.tool .ico {
+  width: 22px;
+  height: 22px;
+}
+#pause-sound.off {
+  color: #b3ada2;
+}
+.icon-btn.tool:active {
+  transform: scale(0.9);
+}
+
+/* A gift you cannot give right now stays tappable, so it can say why. */
+.chip.locked {
+  opacity: 0.35;
+}
+.a-hint.warn {
+  color: var(--ink);
+}
+
+/* Card of the day: each earned line lands with a small punch, and a perfect day turns the score green. */
+.c-line.wait {
+  transform: translateX(18px);
+}
+.c-line.hit i {
+  animation: c-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.c-line.hit b {
+  display: inline-block;
+  color: #2f9463;
+  font-weight: 500;
+  animation: c-pop-b 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes c-pop {
+  from { transform: scale(0.2); }
+  55% { transform: scale(2.1); }
+  to { transform: scale(1); }
+}
+@keyframes c-pop-b {
+  from { transform: scale(0.6); }
+  55% { transform: scale(1.35); }
+  to { transform: scale(1); }
+}
+.card-score b {
+  transition: color 0.35s ease;
+}
+.card-score b.perfect {
+  color: #2f9463;
+}
+@media (prefers-reduced-motion: reduce) {
+  .c-line.hit i, .c-line.hit b { animation: none; }
+}
+
+.sheet-tools {
+  display: flex;
+  gap: 2px;
+}
+
+/* ---------- dark mode ---------- */
+/* Switched by hand in the menu. Supplies keep their own colours; only the room around them goes dark. */
+:root[data-theme="dark"] {
+  --paper: #1b1b1f;
+  --ink: #f1ede6;
+  --muted: #a09b92;
+  --line: #303036;
+  --fridge: #25303a;
+  --shelf: #342e26;
+  --card: #25252a;
+  --night: #101013;
+  color-scheme: dark;
+}
+[data-theme="dark"] body { background: #101013; }
+[data-theme="dark"] .btn.outline,
+[data-theme="dark"] .sell { box-shadow: inset 0 0 0 1px #4a4a52; }
+[data-theme="dark"] .water .neck { background: #24394a; }
+[data-theme="dark"] .water .vbody,
+[data-theme="dark"] .a-gauge.water .a-vessel { background: #223545; }
+[data-theme="dark"] .gas .neck { border-color: #4a3028; }
+[data-theme="dark"] .gas .vbody,
+[data-theme="dark"] .a-gauge.gas .a-vessel { background: #42291f; }
+[data-theme="dark"] .a-vessel { background: #37322a; }
+[data-theme="dark"] .grid.fridge { --dot: #3d4c58; }
+[data-theme="dark"] .grid.shelf { --dot: #51483b; }
+[data-theme="dark"] .box-items { background: #2c2822; }
+[data-theme="dark"] .box-items.is-empty::after { color: #a39880; }
+[data-theme="dark"] .tile-back .sq { background: #2a2a2f; }
+[data-theme="dark"] .item.dragging .body { filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55)); }
+[data-theme="dark"] .qty { color: #6f6b64; }
+[data-theme="dark"] .qty.on { color: var(--ink); }
+[data-theme="dark"] .sheet-wrap.is-active { background: rgba(0, 0, 0, 0.55); }
+[data-theme="dark"] .m-line.mute { --dot: #55524c; }
+[data-theme="dark"] .row-price.cheap { color: #5fc08a; }
+[data-theme="dark"] .forecast,
+[data-theme="dark"] .row.special { background: #26262b; }
+[data-theme="dark"] .v-bar { background: #2e2e33; }
+[data-theme="dark"] .a-votes.open .v-bar { background: repeating-linear-gradient(90deg, #3a3a40 0 6px, transparent 6px 11px); }
+[data-theme="dark"] .c-line i { box-shadow: inset 0 0 0 1.5px #55524c; }
+[data-theme="dark"] .c-line.ok i { box-shadow: none; }
+[data-theme="dark"] .sell.none.over { background: #34343a; }
+[data-theme="dark"] .grow.poor,
+[data-theme="dark"] #pause-sound.off { color: #6f6b64; }
+[data-theme="dark"] .c-line.hit b,
+[data-theme="dark"] .card-score b.perfect { color: #5fc08a; }
+@media (hover: hover) {
+  [data-theme="dark"] .btn:hover { background: #ffffff; }
+  [data-theme="dark"] .btn.outline:hover { background: #2a2a2f; }
+  [data-theme="dark"] .chip:not(:disabled):not(.on):hover { box-shadow: 0 0 0 1px #4a4a52; }
 }

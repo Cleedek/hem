@@ -9,6 +9,12 @@ import { requestExpandedMode } from "@devvit/web/client";
 import { CONFIG } from "../shared/config";
 import { calOf, eventFor, specialFor } from "../shared/rules";
 
+try {
+  if (localStorage.getItem("hem-theme") === "dark") document.documentElement.dataset.theme = "dark";
+} catch {
+  /* ignore */
+}
+
 // What today brings, the same for every player: the event and the special at the market.
 const cal = calOf(Date.now());
 const ev = CONFIG.events[eventFor(cal)];

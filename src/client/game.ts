@@ -93,6 +93,7 @@ function checkNewDay() {
 }
 
 try {
+  setTheme(localStorage.getItem("hem-theme") === "dark");
   setMuted(localStorage.getItem("hem-muted") === "1");
 } catch {
   /* ignore */
@@ -395,8 +396,24 @@ function renderChrome() {
   const restart = $("#pause-restart");
   if (!restart.dataset.armed) restart.textContent = state.solo ? "End the solo game" : "Start over";
   $("#secondary").classList.toggle("hidden", !state.orderConfirmed);
-  $("#pause-sound").textContent = `Sound: ${isMuted() ? "off" : "on"}`;
+  const sound = $("#pause-sound");
+  sound.innerHTML = icon(isMuted() ? "volumeOff" : "volume");
+  sound.classList.toggle("off", isMuted());
+  sound.setAttribute("aria-label", isMuted() ? "Sound is off. Turn it on" : "Sound is on. Turn it off");
+  const theme = $("#pause-theme");
+  theme.innerHTML = icon(isDark() ? "sun" : "moon");
+  theme.setAttribute("aria-label", isDark() ? "Dark mode is on. Switch to light" : "Light mode is on. Switch to dark");
 }
+
+// Light or dark. A plain switch in the menu, remembered on this device.
+function isDark() {
+  return document.documentElement.dataset.theme === "dark";
+}
+function setTheme(dark: boolean) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#1B1B1F" : "#F7F4EE");
+}
+
 
 const doneToday = () => !state.solo && state.done;
 
@@ -682,9 +699,9 @@ function renderAlley(reveal = false) {
 
     <h3 class="a-title">Give one day of yours</h3>
     <div class="a-chips">
-      ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : ""}" data-give="${k}" ${G.canGive(state, k) ? "" : "disabled"}><i style="background:${supplyColor(k)}"></i>${ALLEY_NAMES[k]}</button>`).join("")}
+      ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${ALLEY_NAMES[k]}</button>`).join("")}
     </div>
-    <div class="a-hint">${gave ? `Thank you. The alley got your ${ALLEY_NAMES[gave].toLowerCase()}.` : "Costs you one day of that supply. You need at least two."}</div>
+    <div class="a-hint" id="give-hint">${gave ? `Thank you. The alley got your ${ALLEY_NAMES[gave].toLowerCase()}.` : "Costs you one day of that supply. You need at least two."}</div>
 
     <h3 class="a-title">What should the alley order?</h3>
     <div class="a-votes${vote ? "" : " open"}">
@@ -710,6 +727,26 @@ function renderAlley(reveal = false) {
   $("#alley-body").querySelectorAll<HTMLElement>("[data-give]").forEach((btn) =>
     btn.addEventListener("click", () => {
       const k = btn.dataset.give as G.AlleyKind;
+      if (!G.canGive(state, k)) {
+        // A greyed gift still answers: it says why it cannot be given.
+        if (state.today.gave === k) return;
+        const left = G.daysLeft(state, k);
+        const name = ALLEY_NAMES[k].toLowerCase();
+        const hint = $("#give-hint");
+        hint.textContent = state.today.gave
+          ? "One gift a day. You can give again tomorrow."
+          : left <= 0
+            ? `You have no ${name} to give.`
+            : `You only have ${plural(left, "day")} of ${name}. Keep it, you need at least two to give.`;
+        hint.classList.add("warn");
+        sfx.tap();
+        if (!REDUCED) {
+          const shake = [{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }];
+          btn.animate(shake, { duration: 220 });
+          hint.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 300 });
+        }
+        return;
+      }
       G.give(state, k);
       if (realAlley()) void syncAlley("give", k);
       if (k === "water") sfx.bubbles();
@@ -788,6 +825,7 @@ function renderCard() {
   const sc = G.score(state);
   $("#card-kicker").textContent = `Day ${state.day} · ${CONFIG.events[G.eventOf(state)].name}`;
   $("#card-score").textContent = String(REDUCED ? sc.total : 0);
+  $("#card-score").classList.toggle("perfect", REDUCED && sc.total >= 100);
 
   // A small picture of your kitchen.
   const mini = $("#card-mini");
@@ -823,17 +861,21 @@ function renderCard() {
       if (run !== cardRun) return; // the card was drawn again in the meantime
       ln.classList.remove("wait");
       if (!sc.parts[i].ok) return;
+      ln.classList.add("hit");
       sum += CONFIG.scorePerPart;
       $("#card-score").textContent = String(sum);
       sfx.snap(step++);
-      $("#card-score").animate([{ transform: "scale(1.06)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
-    }, 350 + i * 230);
+      $("#card-score").animate([{ transform: "scale(1.1)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+    }, 350 + i * 200);
   });
   window.setTimeout(() => {
     if (run !== cardRun || sc.total < 100) return;
     sfx.morning();
-    burst($("#card-score"));
-  }, 350 + lines.length * 230 + 120);
+    const big = $("#card-score");
+    big.classList.add("perfect");
+    big.animate([{ transform: "scale(1)" }, { transform: "scale(1.22)" }, { transform: "scale(1)" }], { duration: 520, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+    burst(big);
+  }, 350 + lines.length * 200 + 160);
 }
 
 let cardRun = 0;
@@ -1099,6 +1141,16 @@ $("#open-pause").addEventListener("click", () => {
 $("#pause-how").addEventListener("click", () => {
   close("pause");
   open("howto");
+});
+$("#pause-theme").addEventListener("click", () => {
+  setTheme(!isDark());
+  try {
+    localStorage.setItem("hem-theme", isDark() ? "dark" : "light");
+  } catch {
+    /* ignore */
+  }
+  renderChrome();
+  sfx.tap();
 });
 $("#pause-sound").addEventListener("click", () => {
   setMuted(!isMuted());
