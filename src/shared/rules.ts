@@ -47,6 +47,7 @@ export interface State {
   orderConfirmed: boolean;
   delayed: { water: boolean; gas: boolean }; // held up by a downpour, arrives next night
   rescueDay: number; // last day the alley saved you
+  more?: Record<GridId, number>; // extra rows bought for the fridge and the shelf (solo kitchen only)
   // What happened this morning and what you did today (feeds the score).
   today: {
     spoiled: number;
@@ -77,6 +78,10 @@ export interface Report {
   dinner: string[]; // what the kitchen ate last night, in the order it was taken
   // Something unannounced happened in the night. text = what it did, hitIds = the items it touched.
   surprise: { id: SurpriseId; text: string; hitIds: number[] } | null;
+  // What the event of the day did in the night, in words ("" = nothing worth telling).
+  eventText: string;
+  // Items that lost more than the usual one day (event or surprise): item id -> extra days lost.
+  extra: Record<number, number>;
   noGas: boolean; // the canister was empty that night
   out: SupplyId[]; // nothing left this morning
   waterOut: boolean;
@@ -215,9 +220,29 @@ export function restore(s: State) {
   nextId = Math.max(nextId, ...s.items.map((i) => i.id + 1));
 }
 
+// How big a grid is in this kitchen: the usual size plus the rows that were bought.
+export function gridSize(s: State, grid: GridId): { cols: number; rows: number } {
+  const g = CONFIG.grids[grid];
+  return { cols: g.cols, rows: g.rows + (s.more?.[grid] ?? 0) };
+}
+
+// A solo kitchen can buy one more row. The money must be free, not already spent on today's order.
+export function canExpand(s: State, grid: GridId): "yes" | "no-money" | "never" {
+  if (!s.solo || (s.more?.[grid] ?? 0) >= CONFIG.expand.maxRows) return "never";
+  return s.money - orderTotal(s) >= CONFIG.expand.price ? "yes" : "no-money";
+}
+
+export function expand(s: State, grid: GridId): boolean {
+  if (canExpand(s, grid) !== "yes") return false;
+  s.money -= CONFIG.expand.price;
+  s.more = { fridge: 0, shelf: 0, ...s.more };
+  s.more[grid]++;
+  return true;
+}
+
 export function canPlace(s: State, item: Item, grid: GridId, x: number, y: number): boolean {
   if (item.home !== grid) return false;
-  const { cols, rows } = CONFIG.grids[grid];
+  const { cols, rows } = gridSize(s, grid);
   const taken = new Set<string>();
   for (const o of s.items) {
     if (o.id === item.id || o.where !== grid) continue;
@@ -392,6 +417,7 @@ function applySurprise(s: State, id: SurpriseId, report: Report): boolean {
   const ruined: string[] = [];
   for (const item of hit) {
     item.left -= k.days;
+    report.extra[item.id] = (report.extra[item.id] ?? 0) + k.days;
     if (item.left > 0) continue;
     ruined.push(item.name);
     report.spoiledIds.push(item.id); // it fades out like spoiled food, but does not cost points
@@ -437,6 +463,8 @@ export function nextDay(s: State, cal?: number): Report {
     usedUp: [],
     dinner: [],
     surprise: null,
+    eventText: "",
+    extra: {},
     noGas: s.gas <= 0,
     out: [],
     waterOut: false,
@@ -466,6 +494,7 @@ export function nextDay(s: State, cal?: number): Report {
       if (!open) continue;
       if (round === 0) report.dinner.push(open.name.toLowerCase());
       open.left--;
+      if (round > 0) report.extra[open.id] = 1;
       if (open.left <= 0) {
         s.items = s.items.filter((i) => i !== open);
         report.usedUp.push(open.name);
@@ -479,6 +508,7 @@ export function nextDay(s: State, cal?: number): Report {
   s.items = s.items.filter((i) => !eaten.includes(i));
   for (const v of veg.slice(CONFIG.veg.perDay)) {
     v.left -= ev === "power" ? 2 : 1;
+    if (ev === "power") report.extra[v.id] = 1;
     if (v.left <= 0) {
       s.items = s.items.filter((i) => i !== v);
       report.spoiled++;
@@ -492,6 +522,15 @@ export function nextDay(s: State, cal?: number): Report {
     sp.left--;
   }
   s.items = s.items.filter((i) => i.kind !== "special" || i.left > 0);
+
+  // What the event did, said plainly, so the morning can explain it.
+  const and = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? ""));
+  if (ev === "heat") report.eventText = "The barrel lost two days of water instead of one.";
+  if (ev === "guests") report.eventText = "Rice, eggs and coffee went twice as fast.";
+  if (ev === "power") {
+    const hit = veg.slice(CONFIG.veg.perDay).map((v) => v.name);
+    report.eventText = hit.length ? `${and(hit.slice(0, 3))}${hit.length > 3 ? ` and ${hit.length - 3} more` : ""} lost an extra day in the warm fridge.` : "There was no produce in the fridge to lose.";
+  }
 
   // A night surprise, after dinner and before the delivery.
   const surprise = surpriseFor(s);

@@ -10,6 +10,10 @@ import beer from "@tabler/icons/outline/beer.svg?raw";
 import bottle from "@tabler/icons/outline/bottle.svg?raw";
 import rice from "@tabler/icons/outline/bowl-chopsticks.svg?raw";
 import carrot from "@tabler/icons/outline/carrot.svg?raw";
+import basket from "@tabler/icons/outline/basket.svg?raw";
+import grab from "@tabler/icons/outline/hand-grab.svg?raw";
+import handshake from "@tabler/icons/outline/heart-handshake.svg?raw";
+import next from "@tabler/icons/outline/player-track-next.svg?raw";
 import coin from "@tabler/icons/outline/coins.svg?raw";
 import coffee from "@tabler/icons/outline/coffee.svg?raw";
 import cube from "@tabler/icons/outline/cube.svg?raw";
@@ -32,6 +36,10 @@ import nut from "lucide-static/icons/nut.svg?raw";
 
 // The name on the left is what config.ts calls the icon ("art").
 const ICONS: Record<string, string> = {
+  basket,
+  grab,
+  handshake,
+  next,
   coin,
   water: droplet,
   gas: flame,

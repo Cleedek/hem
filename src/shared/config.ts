@@ -22,6 +22,10 @@ export const CONFIG = {
     shelf: { cols: 4, rows: 3 },
   },
 
+  // In a solo kitchen the fridge and the shelf can each be made one row taller, for money.
+  // maxRows = how many extra rows each can get. The more rows, the smaller everything is drawn on a small phone.
+  expand: { price: 100_000, maxRows: 1 },
+
   budget: {
     perDay: 100_000, // money you get every morning
     start: 100_000, // money on day 1
@@ -40,11 +44,11 @@ export const CONFIG = {
   // w, h = size in grid cells. home = where it is allowed to go.
   // art = which small icon it gets in its corner (the icons are listed in src/client/icons.ts).
   items: {
-    rice: { name: "Rice", price: 40_000, lastsDays: 6, w: 2, h: 2, home: "shelf", color: "#D8BE92", dark: false, art: "rice" },
+    rice: { name: "Rice", price: 40_000, lastsDays: 6, w: 2, h: 2, home: "shelf", color: "#CDAF7E", dark: false, art: "rice" },
     eggs: { name: "Eggs", price: 25_000, lastsDays: 4, w: 2, h: 1, home: "fridge", color: "#F3A47E", dark: false, art: "eggs" },
     coffee: { name: "Coffee", price: 35_000, lastsDays: 7, w: 1, h: 1, home: "shelf", color: "#6A4A3C", dark: true, art: "coffee" },
     meat: { name: "Pork", price: 30_000, lastsDays: 3, w: 2, h: 1, home: "fridge", color: "#E8A2A6", dark: false, art: "pork" },
-    tofu: { name: "Tofu", price: 12_000, lastsDays: 2, w: 1, h: 2, home: "fridge", color: "#EADFC2", dark: false, art: "tofu" },
+    tofu: { name: "Tofu", price: 12_000, lastsDays: 2, w: 1, h: 2, home: "fridge", color: "#EBD796", dark: false, art: "tofu" },
     noodles: { name: "Noodles", price: 20_000, lastsDays: 4, w: 2, h: 1, home: "shelf", color: "#E3B26A", dark: false, art: "noodles" },
     sauce: { name: "Fish sauce", price: 45_000, lastsDays: 9, w: 1, h: 2, home: "shelf", color: "#B8703A", dark: true, art: "sauce" },
   },
@@ -81,7 +85,7 @@ export const CONFIG = {
   specials: [
     { name: "Mango", art: "mango", price: 16_000, freshDays: 2, home: "fridge", color: "#F6B84B", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Passion fruit", art: "passion", price: 14_000, freshDays: 2, home: "fridge", color: "#7D4E8C", dark: true, cells: [[0, 0]] },
-    { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", color: "#8FB8D0", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
+    { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", color: "#7FAECB", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
     { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", color: "#5B8FCF", dark: true, cells: [[0, 0]] },
     { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
     { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
@@ -138,6 +142,11 @@ export const CONFIG = {
   // Selling to a neighbour: drag an item to the bottom of the kitchen.
   // You get this share of its price, less for what is already used up. Rounded down to whole thousands.
   sell: { share: 0.5 },
+
+  // true = an item turns pale from the top as it is used up, like a glass being drunk.
+  // false = items keep their full colour and only the "3 days" text says how long they last.
+  // The water barrel and the gas canister always show their level.
+  itemLevels: false,
 
   // Points on the card of the day (five parts).
   scorePerPart: 20,

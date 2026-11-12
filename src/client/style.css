@@ -147,12 +147,11 @@ button {
 
 .bottom {
   flex: none;
-  height: 76px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
+  gap: 6px;
+  padding: 10px 0 24px; /* the last thing on the screen keeps 24 px from the bottom edge */
 }
 
 /* ---------- start screen ---------- */
@@ -272,6 +271,7 @@ button {
 }
 
 .tanks {
+  transform: translateX(-8px); /* a little to the left, away from the grids */
   width: 60px;
   display: flex;
   flex-direction: column;
@@ -502,6 +502,7 @@ button {
 .tile-back .sq {
   background: #fbf9f5;
 }
+
 .ghost .tile-back {
   display: none;
 }
@@ -516,11 +517,11 @@ button {
   height: calc(var(--c) * 0.36);
   left: calc(var(--c) * var(--ix) - var(--c) * 0.36 - var(--pad) - var(--c) * 0.1);
   top: calc(var(--c) * var(--iy) - var(--c) * 0.36 - var(--pad) - var(--c) * 0.1);
-  color: rgba(38, 38, 43, 0.72);
+  color: var(--mark, rgba(38, 38, 43, 0.72));
   pointer-events: none;
 }
 .dark .body > .ico {
-  color: rgba(255, 255, 255, 0.95);
+  color: var(--mark, rgba(255, 255, 255, 0.95));
 }
 
 /* Finished overnight: still shown under the morning sheet, then it leaves. */
@@ -1463,7 +1464,7 @@ button {
 .sell {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 34px; /* the middle of the main button underneath */
   height: 48px;
   min-width: 220px;
   padding: 0 24px;
@@ -1556,4 +1557,208 @@ button {
   border-radius: 14px;
   border-top: 0;
   background: color-mix(in srgb, var(--dot) 12%, var(--paper));
+}
+
+/* The icon in the middle of the barrel and the canister: the liquid's colour above the level, white below it.
+   The white copy sits inside the liquid, which cuts it off exactly at the level. */
+.water .vbody { --vh: calc(var(--cell) * 1.9); --liquid: var(--water); }
+.gas .vbody { --vh: calc(var(--cell) * 1.45); --liquid: var(--gas); }
+.fill {
+  overflow: hidden;
+}
+.vbody > .ico,
+.fill > .ico {
+  position: absolute;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+}
+.vbody > .ico {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--liquid);
+}
+.fill > .ico {
+  bottom: calc(var(--vh) / 2);
+  transform: translate(-50%, 50%);
+  color: #fff;
+}
+
+/* The ring in the bottom left corner of an item: full when new, emptying as it is used up. */
+.ring {
+  position: absolute;
+  width: calc(var(--c) * 0.26);
+  height: calc(var(--c) * 0.26);
+  left: calc(var(--c) * var(--rx) + var(--pad) + var(--c) * 0.11);
+  top: calc(var(--c) * var(--iy) - var(--c) * 0.26 - var(--pad) - var(--c) * 0.14);
+  fill: none;
+  stroke: var(--mark, rgba(38, 38, 43, 0.6));
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.dark .ring {
+  stroke: var(--mark, rgba(255, 255, 255, 0.95));
+}
+.ring-track {
+  opacity: 0.28;
+}
+.ring-fill {
+  stroke-dasharray: 100 100;
+  transition: stroke-dasharray 0.7s var(--ease);
+}
+.ghost .ring {
+  display: none;
+}
+
+/* The name of an item, above it, only while it is held. */
+.item[data-name]::after {
+  content: attr(data-name);
+  position: absolute;
+  left: var(--pad);
+  bottom: calc(100% + 4px);
+  z-index: 6;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.item.dragging::after {
+  opacity: 1;
+  bottom: calc(100% + 10px);
+}
+
+/* "-1 day" rising from an item the night was hard on. */
+.float-note {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 7;
+  margin-left: -26px;
+  width: 52px;
+  padding: 3px 0;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Voting: before you vote the result is hidden behind question marks. */
+.a-votes.open .v-row b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.a-votes.open .v-bar {
+  background: repeating-linear-gradient(90deg, #e4ddd0 0 6px, transparent 6px 11px);
+}
+/* The two things you can do in the alley get a real heading and room above it. */
+.a-title {
+  margin: 40px 0 12px;
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+/* The card of the day: lines wait, then come in one by one. */
+.c-line {
+  transition: opacity 0.25s ease, transform 0.25s var(--ease);
+}
+.c-line.wait {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.card-score b {
+  display: inline-block;
+}
+.burst-dot {
+  position: fixed;
+  z-index: 80;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* The day number sits on the same line as the streak and the menu, not above them. */
+.kitchen .top {
+  align-items: flex-start;
+  padding-top: 14px;
+}
+.kitchen .top-right {
+  height: 26px;
+}
+
+/* "+ row" beside the name of the fridge and the shelf (solo kitchen). */
+.grow {
+  float: right;
+  height: 18px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  color: var(--water);
+  position: relative;
+}
+/* a bigger area to tap than the small text */
+.grow::before {
+  content: "";
+  position: absolute;
+  inset: -13px -8px;
+}
+.grow.poor {
+  color: #b3ada2;
+}
+.grow.armed {
+  color: var(--ink);
+}
+.grid {
+  transition: height 0.4s var(--ease);
+}
+
+/* How to play: a small picture and a short line per step. */
+.how {
+  display: grid;
+  gap: 18px;
+  margin: 6px 0 22px;
+}
+.how-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+}
+.how-pic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: rgba(38, 38, 43, 0.75);
+}
+.how-pic.dark {
+  color: #fff;
+}
+.how-pic .ico {
+  width: 22px;
+  height: 22px;
+}
+.how-step b {
+  display: block;
+  font-weight: 500;
+}
+.how-step span {
+  color: var(--muted);
 }

@@ -17,6 +17,13 @@ const app = $("#app");
 const layer = $("#drag-layer");
 const boxEl = $("#box");
 const sellEl = $("#sell");
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// A small icon in the middle of the barrel and the canister says what each one is.
+// It is drawn twice: in the colour of the liquid on the empty part, and in white inside the liquid.
+for (const id of ["water", "gas"] as const) {
+  $(`#tank-${id} .vbody`).insertAdjacentHTML("beforeend", icon(id));
+  $(`#tank-${id} .fill`).insertAdjacentHTML("beforeend", icon(id));
+}
 const gridEls = {
   fridge: $('[data-grid="fridge"]'),
   shelf: $('[data-grid="shelf"]'),
@@ -98,17 +105,18 @@ const BOX_SCALE = 1; // items in the delivery box are drawn at full size so thei
 function layout() {
   const w = app.clientWidth;
   const h = app.clientHeight;
-  const cols = Math.max(CONFIG.grids.fridge.cols, CONFIG.grids.shelf.cols);
-  const rows = CONFIG.grids.fridge.rows + CONFIG.grids.shelf.rows;
+  const sizes = { fridge: G.gridSize(state, "fridge"), shelf: G.gridSize(state, "shelf") };
+  const cols = Math.max(sizes.fridge.cols, sizes.shelf.cols);
+  const rows = sizes.fridge.rows + sizes.shelf.rows;
   const byWidth = (w - 32 - 60 - 14) / cols;
-  const byHeight = (h - 244) / (rows + 2 * BOX_SCALE);
+  const byHeight = (h - 278) / (rows + 2 * BOX_SCALE); // 278 = header, labels, gaps and the footer with its two buttons
   cell = Math.floor(Math.max(30, Math.min(byWidth, byHeight, 76)));
   const root = document.documentElement.style;
   root.setProperty("--cell", `${cell}px`);
   root.setProperty("--bcell", `${Math.round(cell * BOX_SCALE)}px`);
   for (const id of GRID_IDS) {
-    gridEls[id].style.setProperty("--cols", String(CONFIG.grids[id].cols));
-    gridEls[id].style.setProperty("--rows", String(CONFIG.grids[id].rows));
+    gridEls[id].style.setProperty("--cols", String(sizes[id].cols));
+    gridEls[id].style.setProperty("--rows", String(sizes[id].rows));
   }
 }
 
@@ -162,12 +170,22 @@ function confirmTap(btn: HTMLElement, question: string): boolean {
 // ---------- drawing items ----------
 
 // Builds the coloured shape of an item out of its squares.
+// How light a colour looks, from 0 (black) to 1 (white).
+function brightness(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+}
+
 function buildShape(item: G.Item, className: string, withArt = false): HTMLElement {
   const el = document.createElement("div");
   el.className = className;
   el.style.setProperty("--w", String(item.w));
   el.style.setProperty("--h", String(item.h));
   el.style.setProperty("--color", item.color);
+  // The icon and the ring take a shade of the item's own colour, like the drop in the barrel:
+  // nearly white on a strong colour, a deep shade of the same colour on a pale one.
+  el.style.setProperty("--mark", brightness(item.color) < 0.42 ? `color-mix(in srgb, ${item.color} 18%, #fff)` : `color-mix(in srgb, ${item.color} 42%, #26262b)`);
   const body = document.createElement("div");
   body.className = "body";
   const tile = document.createElement("div");
@@ -205,6 +223,15 @@ function buildShape(item: G.Item, className: string, withArt = false): HTMLEleme
     const ico = body.querySelector<SVGElement>(".ico");
     ico?.style.setProperty("--ix", String(last + 1));
     ico?.style.setProperty("--iy", String(low + 1));
+    if (ico) ico.dataset.art = item.art;
+    // A small ring in the bottom left corner: how much of the item is still left.
+    const first = Math.min(...item.cells.filter((c) => c[1] === low).map((c) => c[0]));
+    // On small squares there is no room for it under the "3 days" text of a one-row item.
+    const cramped = cell < 44 && low === 0 && first === 0;
+    if (!cramped) body.insertAdjacentHTML(
+      "beforeend",
+      `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true" style="--rx:${first};--iy:${low + 1}"><circle class="ring-track" cx="10" cy="10" r="7"/><circle class="ring-fill" cx="10" cy="10" r="7" pathLength="100" transform="rotate(-90 10 10)"/></svg>`,
+    );
   }
   el.appendChild(body);
   return el;
@@ -212,9 +239,11 @@ function buildShape(item: G.Item, className: string, withArt = false): HTMLEleme
 
 // How much of the item is used up. The used part is drawn pale from the top, like a glass being drunk.
 function setLevel(el: HTMLElement, item: G.Item) {
-  el.style.setProperty("--lvl", `${Math.round((1 - item.left / item.max) * 100)}%`);
+  const used = CONFIG.itemLevels ? 1 - item.left / item.max : 0;
+  el.style.setProperty("--lvl", `${Math.round(used * 100)}%`);
   // On dark items the white "3 days" text would vanish on the pale part, so it turns dark there.
-  el.classList.toggle("pale-top", (1 - item.left / item.max) * item.h * 100 >= 22);
+  el.classList.toggle("pale-top", used * item.h * 100 >= 22);
+  el.querySelector<SVGElement>(".ring-fill")?.style.setProperty("stroke-dasharray", `${Math.round((item.left / item.max) * 100)} 100`);
 }
 
 function daysLabel(item: G.Item): string {
@@ -224,6 +253,7 @@ function daysLabel(item: G.Item): string {
 function buildItem(item: G.Item): HTMLElement {
   const el = buildShape(item, `item k-${item.kind}${item.dark ? " dark" : ""}`, true);
   el.dataset.id = String(item.id);
+  el.dataset.name = item.name; // shown above the item while it is held
   el.setAttribute("aria-label", `${item.name}, ${daysLabel(item)} left`);
   setLevel(el, item);
   // The icon says what it is. The text only says how long it still lasts.
@@ -239,6 +269,24 @@ function buildItem(item: G.Item): HTMLElement {
   return el;
 }
 
+// The icons come from two sets and do not all fill their square the same: a banana or a mango is drawn
+// bigger than a chili. Each one is measured once and scaled so they all look about the same size.
+const iconScale = new Map<string, number>();
+function balanceIcon(el: HTMLElement) {
+  const ico = el.querySelector<SVGGraphicsElement>(".body > .ico");
+  const art = ico?.dataset.art;
+  if (!ico || !art) return;
+  let k = iconScale.get(art);
+  if (k === undefined) {
+    const b = ico.getBBox();
+    const size = Math.max(b.width, b.height);
+    if (!size) return; // not on screen yet, try again next time
+    k = Math.min(1.12, Math.max(0.8, 17 / size));
+    iconScale.set(art, k);
+  }
+  ico.style.scale = String(k);
+}
+
 function mount(el: HTMLElement, item: G.Item) {
   el.style.removeProperty("--c");
   if (item.where === "box") {
@@ -250,6 +298,7 @@ function mount(el: HTMLElement, item: G.Item) {
     el.style.setProperty("--y", String(item.y));
     gridEls[item.where].appendChild(el);
   }
+  balanceIcon(el);
 }
 
 function renderItems() {
@@ -268,7 +317,63 @@ function renderTank(id: "water" | "gas", days: number, quiet = false) {
   el.classList.toggle("empty", !quiet && days <= 0);
 }
 
+// How to play: one small picture and one short line per step. The pictures use the game's own colours and icons.
+const HOW: { art: string; color: string; dark?: boolean; title: string; text: string }[] = [
+  { art: "grab", color: CONFIG.items.eggs.color, title: "Unpack", text: "Drag the delivery into the fridge and onto the shelf." },
+  { art: "ring", color: CONFIG.items.noodles.color, title: "Watch the days", text: "Every item shows how long it still lasts." },
+  { art: "basket", color: CONFIG.items.rice.color, title: "Order for tomorrow", text: "It arrives in the morning.<br>Too much? Drag it down to sell it." },
+  { art: "water", color: "var(--water)", dark: true, title: "Keep the water", text: "Your streak counts the days with water<br>in the barrel." },
+  { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little and vote on what the neighbours order." },
+  { art: "next", color: "var(--ink)", dark: true, title: "Want more?", text: "After your day, play on in a solo kitchen." },
+];
+$("#how-steps").innerHTML = HOW.map((h) => {
+  const pic = h.art === "ring" ? `<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7" opacity=".25"/><circle cx="10" cy="10" r="7" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 10 10)"/></svg>` : icon(h.art);
+  return `<div class="how-step"><div class="how-pic${h.dark ? " dark" : ""}" style="background:${h.color}">${pic}</div><div><b>${h.title}</b><span>${h.text}</span></div></div>`;
+}).join("");
+
+// "+ row" next to the name of the fridge and the shelf, in a solo kitchen that can still grow.
+// The first tap asks, the second one buys.
+let growArmed: GridId | null = null;
+let growTimer = 0;
+function renderGrow() {
+  for (const id of GRID_IDS) {
+    const btn = $(`[data-grow="${id}"]`) as HTMLButtonElement;
+    const can = G.canExpand(state, id);
+    btn.classList.toggle("hidden", can === "never");
+    btn.classList.toggle("poor", can === "no-money");
+    btn.classList.toggle("armed", growArmed === id);
+    btn.textContent = growArmed === id ? `Buy for ${short(CONFIG.expand.price)}?` : `+ row · ${short(CONFIG.expand.price)}`;
+  }
+}
+for (const id of GRID_IDS) {
+  $(`[data-grow="${id}"]`).addEventListener("click", () => {
+    const can = G.canExpand(state, id);
+    if (can === "no-money") {
+      sfx.reject();
+      return toast(`A bigger ${id} costs ${dong(CONFIG.expand.price)}. Save up, or order less today.`);
+    }
+    clearTimeout(growTimer);
+    if (growArmed !== id) {
+      growArmed = id;
+      sfx.tap();
+      growTimer = window.setTimeout(() => {
+        growArmed = null;
+        renderGrow();
+      }, 3000);
+      return renderGrow();
+    }
+    growArmed = null;
+    if (!G.expand(state, id)) return renderGrow();
+    save();
+    renderAll();
+    sfx.morning();
+    toast(`The ${id} is one row taller.`);
+    gridEls[id].animate([{ transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.3,1.45,.5,1)" });
+  });
+}
+
 function renderChrome() {
+  renderGrow();
   $("#day-num").textContent = String(state.day);
   $("#streak-num").textContent = String(state.streak);
   const ev = CONFIG.events[G.eventOf(state)];
@@ -296,6 +401,7 @@ function renderChrome() {
 const doneToday = () => !state.solo && state.done;
 
 function renderAll() {
+  layout(); // the solo kitchen may have a taller fridge or shelf than the daily one
   renderItems();
   renderTank("water", state.water);
   renderTank("gas", state.gas);
@@ -319,6 +425,8 @@ let drag: {
   offY: number;
   startX: number;
   startY: number;
+  next: Element | null; // what stood after it in the box, so it can go back to the same place
+  fromBox: boolean;
   moved: boolean;
   overSell: boolean;
   x: number;
@@ -333,7 +441,7 @@ function beginDrag(e: PointerEvent, item: G.Item, el: HTMLElement) {
   // Keep the finger on the same spot of the item, and lift it above the finger on touch screens.
   const offX = ((e.clientX - r.left) / r.width) * item.w * cell;
   const offY = ((e.clientY - r.top) / r.height) * item.h * cell + (e.pointerType === "touch" ? cell * 0.8 : 0);
-  drag = { item, el, ghost: buildShape(item, "ghost"), offX, offY, startX: e.clientX, startY: e.clientY, moved: false, overSell: false, x: 0, y: 0, target: null };
+  drag = { item, el, ghost: buildShape(item, "ghost"), offX, offY, next: el.nextElementSibling, fromBox: el.parentElement === boxEl, startX: e.clientX, startY: e.clientY, moved: false, overSell: false, x: 0, y: 0, target: null };
   el.style.removeProperty("--c");
   layer.appendChild(el);
   el.classList.add("dragging");
@@ -357,7 +465,7 @@ function findTarget(item: G.Item, x: number, y: number): Target | null {
   for (const grid of GRID_IDS) {
     const r = gridEls[grid].getBoundingClientRect();
     if (midX < r.left - slack || midX > r.right + slack || midY < r.top - slack || midY > r.bottom + slack) continue;
-    const { cols, rows } = CONFIG.grids[grid];
+    const { cols, rows } = G.gridSize(state, grid);
     const gx = Math.max(0, Math.min(cols - item.w, Math.round((x - r.left) / cell)));
     const gy = Math.max(0, Math.min(rows - item.h, Math.round((y - r.top) / cell)));
     return { grid, x: gx, y: gy, ok: G.canPlace(state, item, grid, gx, gy) };
@@ -391,7 +499,7 @@ function endDrag(e: PointerEvent) {
   window.removeEventListener("pointermove", moveDrag);
   window.removeEventListener("pointerup", endDrag);
   window.removeEventListener("pointercancel", endDrag);
-  const { item, el, ghost, moved, overSell } = drag;
+  const { item, el, ghost, moved, overSell, next, fromBox } = drag;
   $("#kitchen").classList.remove("holding");
   if (overSell) {
     const got = G.sell(state, item);
@@ -441,6 +549,8 @@ function endDrag(e: PointerEvent) {
   el.classList.remove("dragging");
   el.style.transform = "";
   mount(el, item);
+  // Back in the box it returns to where it was, not to the end of the row.
+  if (item.where === "box" && fromBox && next?.parentElement === boxEl) boxEl.insertBefore(el, next);
   const to = el.getBoundingClientRect();
   el.classList.add("settling");
   const glide = el.animate(
@@ -550,7 +660,8 @@ function openOrder() {
 
 const ALLEY_NAMES: Record<G.AlleyKind, string> = { water: "Water", rice: "Rice", gas: "Gas" };
 
-function renderAlley() {
+// reveal = the player has just voted for the first time today: the bars grow and the numbers count up.
+function renderAlley(reveal = false) {
   const a = state.alley;
   const A = CONFIG.alley;
   const gauge = (k: G.AlleyKind) => `
@@ -569,23 +680,24 @@ function renderAlley() {
     <div class="a-info"><b>${a.neighbours}</b> neighbours chipped in today</div>
     <div class="a-held"><div class="held-dots">${held}</div><span>Stocked ${a.held} of ${A.weekGoal} nights${a.badges ? ` · ${plural(a.badges, "badge")}` : ""}</span></div>
 
-    <div class="unit-label">Give one day of yours</div>
+    <h3 class="a-title">Give one day of yours</h3>
     <div class="a-chips">
       ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : ""}" data-give="${k}" ${G.canGive(state, k) ? "" : "disabled"}><i style="background:${supplyColor(k)}"></i>${ALLEY_NAMES[k]}</button>`).join("")}
     </div>
     <div class="a-hint">${gave ? `Thank you. The alley got your ${ALLEY_NAMES[gave].toLowerCase()}.` : "Costs you one day of that supply. You need at least two."}</div>
 
-    <div class="unit-label">Vote: what should the alley order?</div>
-    <div class="a-votes">
+    <h3 class="a-title">What should the alley order?</h3>
+    <div class="a-votes${vote ? "" : " open"}">
       ${G.ALLEY_KINDS.map((k) => {
         const n = G.votesFor(state, k);
         return `<button class="v-row${vote === k ? " on" : ""}" data-vote="${k}">
           <span>${ALLEY_NAMES[k]}</span>
-          <div class="v-bar"><i style="width:${vote ? (n / most) * 100 : 0}%;background:${supplyColor(k)}"></i></div>
-          <b>${vote ? n : ""}</b>
+          <div class="v-bar"><i data-w="${vote ? (n / most) * 100 : 0}" style="width:${vote && !reveal ? (n / most) * 100 : 0}%;background:${supplyColor(k)}"></i></div>
+          <b data-n="${n}">${vote ? (reveal ? 0 : n) : "?"}</b>
         </button>`;
       }).join("")}
     </div>
+    <div class="a-hint">${vote ? "You can still change your vote today." : "Tap one to vote. Then you see how the neighbours voted."}</div>
     ${
       realAlley() && streaks?.leaders.length
         ? `<div class="unit-label">Longest water streaks</div>
@@ -609,13 +721,44 @@ function renderAlley() {
   );
   $("#alley-body").querySelectorAll<HTMLElement>("[data-vote]").forEach((btn) =>
     btn.addEventListener("click", () => {
+      const first = state.today.vote === null;
       state.today.vote = btn.dataset.vote as G.AlleyKind;
       if (realAlley()) void syncAlley("vote", state.today.vote);
       sfx.plus(2);
-      renderAlley();
+      renderAlley(first);
       save();
+      if (first) revealVotes();
     }),
   );
+}
+
+function revealVotes() {
+  const rows = [...$("#alley-body").querySelectorAll<HTMLElement>(".v-row")];
+  rows.forEach((row, i) => {
+    const bar = row.querySelector<HTMLElement>(".v-bar i")!;
+    const num = row.querySelector<HTMLElement>("b")!;
+    const n = Number(num.dataset.n);
+    window.setTimeout(() => {
+      bar.style.width = `${bar.dataset.w}%`;
+      sfx.plus(i);
+      countUp(num, n, 450);
+    }, 120 + i * 160);
+  });
+}
+
+// Counts a number up from 0, for a result that should feel earned.
+function countUp(el: HTMLElement, to: number, ms: number) {
+  if (REDUCED || to <= 0) {
+    el.textContent = String(to);
+    return;
+  }
+  const start = performance.now();
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - start) / ms);
+    el.textContent = String(Math.round(to * (1 - (1 - t) ** 3)));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 function openAlley() {
@@ -644,7 +787,7 @@ function renderCard() {
   $("#card-share").textContent = realAlley() ? "Share as a comment" : "Share result";
   const sc = G.score(state);
   $("#card-kicker").textContent = `Day ${state.day} · ${CONFIG.events[G.eventOf(state)].name}`;
-  $("#card-score").textContent = String(sc.total);
+  $("#card-score").textContent = String(REDUCED ? sc.total : 0);
 
   // A small picture of your kitchen.
   const mini = $("#card-mini");
@@ -652,8 +795,8 @@ function renderCard() {
   for (const id of GRID_IDS) {
     const g = document.createElement("div");
     g.className = `mini-grid ${id}`;
-    g.style.setProperty("--cols", String(CONFIG.grids[id].cols));
-    g.style.setProperty("--rows", String(CONFIG.grids[id].rows));
+    g.style.setProperty("--cols", String(G.gridSize(state, id).cols));
+    g.style.setProperty("--rows", String(G.gridSize(state, id).rows));
     for (const item of state.items.filter((i) => i.where === id)) {
       const el = buildShape(item, "mini-item");
       setLevel(el, item);
@@ -666,8 +809,57 @@ function renderCard() {
 
   const a = state.alley;
   $("#card-body").innerHTML =
-    sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
+    sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}${REDUCED ? "" : " wait"}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
     `<div class="c-foot"><span><b>${state.streak}</b> day streak</span><span>Alley stocked <b>${a.held}</b> of ${CONFIG.alley.weekGoal} nights</span></div>`;
+  if (REDUCED) return;
+
+  // The result arrives one line at a time: each part you earned rings a note higher and adds to the score.
+  const run = ++cardRun;
+  let sum = 0;
+  let step = 0;
+  const lines = [...$("#card-body").querySelectorAll<HTMLElement>(".c-line")];
+  lines.forEach((ln, i) => {
+    window.setTimeout(() => {
+      if (run !== cardRun) return; // the card was drawn again in the meantime
+      ln.classList.remove("wait");
+      if (!sc.parts[i].ok) return;
+      sum += CONFIG.scorePerPart;
+      $("#card-score").textContent = String(sum);
+      sfx.snap(step++);
+      $("#card-score").animate([{ transform: "scale(1.06)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+    }, 350 + i * 230);
+  });
+  window.setTimeout(() => {
+    if (run !== cardRun || sc.total < 100) return;
+    sfx.morning();
+    burst($("#card-score"));
+  }, 350 + lines.length * 230 + 120);
+}
+
+let cardRun = 0;
+
+// A perfect day: a few dots in the colours of the game fly out from the score.
+function burst(from: HTMLElement) {
+  const r = from.getBoundingClientRect();
+  const colors = ["#3e9be0", "#ee6a3f", "#d8be92", "#f3a47e", "#6a4a3c", "#4fae7b", "#f2cb3d"];
+  for (let i = 0; i < 14; i++) {
+    const dot = document.createElement("i");
+    dot.className = "burst-dot";
+    dot.style.background = colors[i % colors.length];
+    dot.style.left = `${r.left + r.width / 2}px`;
+    dot.style.top = `${r.top + r.height / 2}px`;
+    document.body.appendChild(dot);
+    const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+    const far = 70 + Math.random() * 60;
+    dot.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(0.4)", opacity: 1 },
+        { transform: `translate(calc(-50% + ${Math.cos(angle) * far}px), calc(-50% + ${Math.sin(angle) * far - 20}px)) scale(1)`, opacity: 1, offset: 0.6 },
+        { transform: `translate(calc(-50% + ${Math.cos(angle) * far * 1.15}px), calc(-50% + ${Math.sin(angle) * far * 1.15 + 14}px)) scale(0.6)`, opacity: 0 },
+      ],
+      { duration: 900, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" },
+    ).onfinish = () => dot.remove();
+  }
 }
 
 function shareText(): string {
@@ -701,7 +893,12 @@ function showMorning(report: G.Report | null) {
     } else {
       $("#morning-title").textContent = `${plural(state.streak, "day")} with water.`;
     }
-    // A surprise comes first: nobody told you about it yesterday.
+    // First what yesterday's event did in the night, in plain words.
+    if (report.eventText) {
+      const was = CONFIG.events[report.nightEvent];
+      body.push(line("surprise", `Last night: ${was.name}`, report.eventText, was.color));
+    }
+    // Then a surprise: nobody told you about it yesterday.
     if (report.surprise) {
       const k = CONFIG.surprises.kinds[report.surprise.id];
       body.push(line("surprise", k.name, report.surprise.text, k.color));
@@ -761,11 +958,28 @@ function showMorning(report: G.Report | null) {
   };
 }
 
+// A small note that rises from an item and fades: "−1 day".
+function floatNote(el: HTMLElement, text: string) {
+  const note = document.createElement("span");
+  note.className = "float-note";
+  note.textContent = text;
+  el.appendChild(note);
+  note.animate(
+    [
+      { opacity: 0, transform: "translateY(4px)" },
+      { opacity: 1, transform: "translateY(-6px)", offset: 0.25 },
+      { opacity: 1, transform: "translateY(-14px)", offset: 0.75 },
+      { opacity: 0, transform: "translateY(-22px)" },
+    ],
+    { duration: 1700, delay: 250, easing: "ease-out", fill: "both" },
+  ).onfinish = () => note.remove();
+}
+
 // Runs when the morning sheet is closed: the kitchen then shows what the night took.
 let settleMorning: (() => void) | null = null;
 
 // How long the sunset, moon and sunrise take. Matches --night-ms in style.css.
-const NIGHT_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 900 : 1500;
+const NIGHT_MS = REDUCED ? 900 : 1500;
 
 function goNextDay() {
   if (busy) return;
@@ -807,6 +1021,7 @@ function goNextDay() {
       for (const { el, now } of waiting) {
         if (now) {
           setLevel(el, now); // the level sinks to today's
+          if (report.extra[now.id]) floatNote(el, `−${report.extra[now.id]} ${report.extra[now.id] === 1 ? "day" : "days"}`);
           if (hit.includes(now.id)) el.animate([{ transform: "translateX(0)" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "translateX(-2px)" }, { transform: "translateX(0)" }], { duration: 420, delay: 120, easing: "ease-in-out" });
           continue;
         }

@@ -56,11 +56,11 @@
           </aside>
           <div class="storage">
             <div class="unit">
-              <div class="unit-label">Fridge</div>
+              <div class="unit-label">Fridge<button class="grow hidden" data-grow="fridge"></button></div>
               <div class="grid fridge" data-grid="fridge"></div>
             </div>
             <div class="unit">
-              <div class="unit-label">Shelf</div>
+              <div class="unit-label">Shelf<button class="grow hidden" data-grow="shelf"></button></div>
               <div class="grid shelf" data-grid="shelf"></div>
             </div>
           </div>
@@ -159,11 +159,7 @@
         <div class="sheet">
           <div class="unit-label">How to play</div>
           <h2>One short visit a day.</h2>
-          <div class="m-line in"><i></i><div><b>Unpack</b><span>Drag the delivery into the fridge and onto the shelf. What stays in the box is gone by morning. Every item shows how many days it still lasts, and turns pale from the top as it is used up. Tap one to see its name.</span></div></div>
-          <div class="m-line warn"><i></i><div><b>Order</b><span>Choose what arrives tomorrow. Money is tight, so plan the barrel and the gas ahead. The kitchen eats two pieces of produce a day. Too much of something? Drag it to the bottom to sell it to a neighbour for half its price. The market has one special every day: a treat at home is worth points.</span></div></div>
-          <div class="m-line" style="--dot: var(--water)"><i></i><div><b>Keep the water</b><span>Your streak counts the days in a row with water in the barrel.</span></div></div>
-          <div class="m-line" style="--dot: #6A4A3C"><i></i><div><b>Help the alley</b><span>Give a little to the shared storage and vote on what the alley orders.</span></div></div>
-          <div class="m-line mute"><i></i><div><b>One day at a time</b><span>Your kitchen moves on once a day. Want more? Play on in a solo kitchen, it does not touch your streak. The longer a solo kitchen runs, the more often the night brings a surprise: ants, a power cut, a leak.</span></div></div>
+          <div class="how" id="how-steps"></div>
           <button class="btn" data-close="howto">Got it</button>
         </div>
       </div>
