@@ -1,0 +1,276 @@
+// Runs on Reddit's servers. The game in the post talks to it through /api/...
+// Reddit itself calls the /internal/... addresses listed in devvit.json.
+
+import { serve } from "@hono/node-server";
+import { context, createServer, getServerPort, reddit, redis } from "@devvit/web/server";
+import type { TriggerResponse, UiResponse } from "@devvit/web/shared";
+import { Hono } from "hono";
+import type { AlleyKind, AlleyRequest, AlleyResponse, ErrorResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
+import { CONFIG } from "../shared/config";
+import { ALLEY_KINDS, SCORE_LABELS, calOf, eventFor, shareText, specialFor } from "../shared/rules";
+
+const MAX_SAVE_CHARS = 40_000; // a real save is a few thousand characters
+
+const saveKey = (userId: string) => `save:${userId}`;
+
+const NAMES_KEY = "names"; // user id -> user name, for the list of streaks
+const STREAKS_KEY = "lb:streak"; // user id -> current water streak
+
+// The post of the day, e.g. "Hẻm #12 · Heat · Mango at the market".
+const postTitle = (cal: number) => `Hẻm #${cal} · ${CONFIG.events[eventFor(cal)].name} · ${specialFor(cal).name} at the market`;
+const createPost = () => reddit.submitCustomPost({ title: postTitle(calOf(Date.now())) });
+
+const app = new Hono();
+
+// One line per request in the Reddit logs, so it is visible what the game asked for and whether it worked.
+app.use("*", async (c, next) => {
+  const started = Date.now();
+  try {
+    await next();
+  } catch (error) {
+    console.error(`${c.req.method} ${c.req.path} failed: ${error}`);
+    throw error;
+  }
+  console.log(`${c.req.method} ${c.req.path} ${c.res.status} ${Date.now() - started}ms`);
+});
+
+// Who is playing and their saved game.
+app.get("/api/init", async (c) => {
+  const { userId } = context;
+  const [username, save] = await Promise.all([reddit.getCurrentUsername(), userId ? redis.get(saveKey(userId)) : undefined]);
+  if (userId && username) await redis.hSet(NAMES_KEY, { [userId]: username });
+  return c.json<InitResponse>({ type: "init", username: username ?? null, save: save ?? null, now: Date.now() });
+});
+
+// Keep the player's game.
+app.post("/api/save", async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<ErrorResponse>({ type: "error", message: "Log in to keep your game." }, 401);
+  const body = await c.req.json<SaveRequest>();
+  if (typeof body.save !== "string" || body.save.length > MAX_SAVE_CHARS) {
+    return c.json<ErrorResponse>({ type: "error", message: "Save is not valid." }, 400);
+  }
+  let streak = 0;
+  try {
+    const parsed = JSON.parse(body.save) as { daily?: { streak?: unknown } };
+    streak = Number(parsed?.daily?.streak);
+  } catch {
+    return c.json<ErrorResponse>({ type: "error", message: "Save is not valid." }, 400);
+  }
+  await redis.set(saveKey(userId), body.save);
+  // The list of streaks reads the number straight from the save.
+  if (Number.isInteger(streak) && streak >= 0 && streak < 100_000) await redis.zAdd(STREAKS_KEY, { member: userId, score: streak });
+  return c.json<SaveResponse>({ type: "saved" });
+});
+
+// ---------- the shared alley ----------
+// One storage for the whole subreddit. During the day people give and vote; these are only counted.
+// The night is worked out the first time anybody shows up on a new calendar day.
+
+const A = CONFIG.alley;
+const KEEP_SECONDS = 40 * 86_400; // old days are forgotten after 40 days
+const STATE_KEY = "alley:state";
+const dayKey = (cal: number) => `alley:day:${cal}`;
+const userKey = (cal: number, userId: string) => `alley:day:${cal}:u:${userId}`;
+
+type AlleyState = { cal: number; stock: Record<AlleyKind, number>; held: number; weeks: number; lastWinner: AlleyKind | null; weekHeldOn: number };
+
+const num = (rec: Record<string, string>, field: string) => Number(rec[field] ?? 0) || 0;
+const clamp = (n: number) => Math.max(0, Math.min(A.cap, n));
+
+// What today's gifts (minus borrowed water) are worth so far.
+function giftsOf(day: Record<string, string>, k: AlleyKind): number {
+  const players = Math.max(A.minPlayers, num(day, "players"));
+  const net = num(day, `gave_${k}`) - (k === "water" ? num(day, "rescued") : 0);
+  return Math.round((net / players) * A.giftScale);
+}
+
+// The stored alley, moved forward to today if days have passed.
+async function alleyState(today: number): Promise<AlleyState> {
+  const raw = await redis.hGetAll(STATE_KEY);
+  const st: AlleyState = raw.cal
+    ? {
+        cal: num(raw, "cal"),
+        stock: { water: num(raw, "water"), rice: num(raw, "rice"), gas: num(raw, "gas") },
+        held: num(raw, "held"),
+        weeks: num(raw, "weeks"),
+        lastWinner: (ALLEY_KINDS as string[]).includes(raw.lastWinner ?? "") ? (raw.lastWinner as AlleyKind) : null,
+        weekHeldOn: num(raw, "weekHeldOn"),
+      }
+    : { cal: today, stock: { ...A.start }, held: 0, weeks: 0, lastWinner: null, weekHeldOn: 0 };
+  const before = st.cal;
+  if (today - st.cal > 30) st.cal = today - 30; // a very long break: only the last month is replayed
+
+  while (st.cal < today) {
+    const day = await redis.hGetAll(dayKey(st.cal));
+    st.cal++;
+    if (num(day, "players") === 0) continue; // nobody was home, nothing was used
+    // The vote: most votes wins, a tie goes to whatever the alley has least of.
+    const winner = [...ALLEY_KINDS].sort((a, b) => num(day, `vote_${b}`) - num(day, `vote_${a}`) || st.stock[a] - st.stock[b])[0];
+    for (const k of ALLEY_KINDS) st.stock[k] = clamp(st.stock[k] + giftsOf(day, k) - A.dailyUse + (k === winner ? A.voteAdds : 0));
+    st.lastWinner = winner;
+    st.held = ALLEY_KINDS.every((k) => st.stock[k] > 0) ? st.held + 1 : 0;
+    if (st.held >= A.weekGoal) {
+      st.held = 0;
+      st.weeks++;
+      st.weekHeldOn = st.cal;
+    }
+  }
+
+  // Two people arriving at the same moment work out the same numbers, so writing twice does no harm.
+  if (!raw.cal || before !== st.cal) {
+    await redis.hSet(STATE_KEY, {
+      cal: String(st.cal),
+      water: String(st.stock.water),
+      rice: String(st.stock.rice),
+      gas: String(st.stock.gas),
+      held: String(st.held),
+      weeks: String(st.weeks),
+      lastWinner: st.lastWinner ?? "",
+      weekHeldOn: String(st.weekHeldOn),
+    });
+  }
+  return st;
+}
+
+async function alleyView(userId: string | undefined): Promise<AlleyResponse> {
+  const today = calOf(Date.now());
+  const st = await alleyState(today);
+  const [day, mine] = await Promise.all([redis.hGetAll(dayKey(today)), userId ? redis.hGetAll(userKey(today, userId)) : Promise.resolve({} as Record<string, string>)]);
+  const kind = (v: string | undefined) => ((ALLEY_KINDS as string[]).includes(v ?? "") ? (v as AlleyKind) : null);
+  const per = (f: (k: AlleyKind) => number) => ({ water: f("water"), rice: f("rice"), gas: f("gas") });
+  return {
+    type: "alley",
+    cal: today,
+    stock: per((k) => clamp(st.stock[k] + giftsOf(day, k))),
+    players: num(day, "players"),
+    tallies: per((k) => Math.max(0, num(day, `vote_${k}`))),
+    held: st.held,
+    weeks: st.weeks,
+    lastWinner: st.lastWinner,
+    weekHeldOn: st.weekHeldOn,
+    gave: kind(mine.gave),
+    vote: kind(mine.vote),
+    ...(await leaders(userId)),
+  };
+}
+
+// The five longest streaks, and where you stand.
+async function leaders(userId: string | undefined): Promise<Pick<AlleyResponse, "leaders" | "rank">> {
+  const top = (await redis.zRange(STREAKS_KEY, 0, 4, { by: "rank", reverse: true })).filter((t) => t.score > 0);
+  const names = await Promise.all(top.map((t) => redis.hGet(NAMES_KEY, t.member)));
+  let rank: number | null = null;
+  if (userId) {
+    const [asc, total, mine] = await Promise.all([redis.zRank(STREAKS_KEY, userId), redis.zCard(STREAKS_KEY), redis.zScore(STREAKS_KEY, userId)]);
+    if (asc !== undefined && mine) rank = total - asc;
+  }
+  return { leaders: top.map((t, i) => ({ name: names[i] ?? "someone", streak: t.score })), rank };
+}
+
+// The first thing a player does in the alley each day counts them as one of today's players.
+async function countPlayer(today: number, userId: string) {
+  if ((await redis.hSetNX(userKey(today, userId), "seen", "1")) === 1) {
+    await redis.hIncrBy(dayKey(today), "players", 1);
+    await Promise.all([redis.expire(userKey(today, userId), KEEP_SECONDS), redis.expire(dayKey(today), KEEP_SECONDS)]);
+  }
+}
+
+app.get("/api/alley", async (c) => c.json<AlleyResponse>(await alleyView(context.userId)));
+
+// give = one day of your own supply, once a day. vote = one vote, you may change it. rescue = borrow water.
+app.post("/api/alley/:action", async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<ErrorResponse>({ type: "error", message: "Log in to join the alley." }, 401);
+  const action = c.req.param("action");
+  const today = calOf(Date.now());
+  await alleyState(today); // make sure last night is settled before today's counting starts
+
+  if (action === "rescue") {
+    await countPlayer(today, userId);
+    if ((await redis.hSetNX(userKey(today, userId), "rescued", "1")) === 1) await redis.hIncrBy(dayKey(today), "rescued", 1);
+    return c.json<AlleyResponse>(await alleyView(userId));
+  }
+
+  const body = await c.req.json<AlleyRequest>().catch(() => null);
+  const kind = body?.kind;
+  if (!kind || !ALLEY_KINDS.includes(kind)) return c.json<ErrorResponse>({ type: "error", message: "Unknown supply." }, 400);
+
+  if (action === "give") {
+    await countPlayer(today, userId);
+    if ((await redis.hSetNX(userKey(today, userId), "gave", kind)) === 1) await redis.hIncrBy(dayKey(today), `gave_${kind}`, 1);
+  } else if (action === "vote") {
+    await countPlayer(today, userId);
+    const old = await redis.hGet(userKey(today, userId), "vote");
+    if (old !== kind) {
+      await redis.hSet(userKey(today, userId), { vote: kind });
+      await redis.hIncrBy(dayKey(today), `vote_${kind}`, 1);
+      if (old) await redis.hIncrBy(dayKey(today), `vote_${old}`, -1);
+    }
+  } else {
+    return c.json<ErrorResponse>({ type: "error", message: "Unknown action." }, 404);
+  }
+  return c.json<AlleyResponse>(await alleyView(userId));
+});
+
+// ---------- sharing ----------
+
+// Posts the card of the day as a comment under the post, from the player's own account.
+// Only when the player taps "Share as a comment", and at most once a day.
+app.post("/api/share", async (c) => {
+  const { userId, postId } = context;
+  if (!userId || !postId) return c.json<ErrorResponse>({ type: "error", message: "Open the game in a post to share." }, 401);
+  const b = await c.req.json<ShareRequest>().catch(() => null);
+  const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
+  if (!b || !ok(b.day, 100_000) || !ok(b.score, 100) || !ok(b.streak, 100_000) || !Array.isArray(b.parts) || b.parts.length > SCORE_LABELS.length) {
+    return c.json<ErrorResponse>({ type: "error", message: "Result is not valid." }, 400);
+  }
+  const today = calOf(Date.now());
+  if ((await redis.hSetNX(userKey(today, userId), "shared", "1")) !== 1) return c.json<ShareResponse>({ type: "shared", already: true });
+  // The text is put together here, so the game can only ever post a result, never free text.
+  const text = shareText(today, b.day, b.score, b.parts.map(Boolean), b.streak, "  \n");
+  try {
+    await reddit.submitComment({ id: postId, text, runAs: "USER" });
+  } catch (error) {
+    console.error(`Error sharing: ${error}`);
+    await redis.hDel(userKey(today, userId), ["shared"]); // let them try again
+    return c.json<ErrorResponse>({ type: "error", message: "Could not post the comment." }, 500);
+  }
+  return c.json<ShareResponse>({ type: "shared", already: false });
+});
+
+// Every morning of the game's calendar: one new post for the day. Listed under "scheduler" in devvit.json.
+app.post("/internal/scheduler/daily-post", async (c) => {
+  const today = calOf(Date.now());
+  try {
+    if ((await redis.hSetNX("posts", String(today), "1")) === 1) await createPost();
+    return c.json({ status: "success" });
+  } catch (error) {
+    console.error(`Error creating the daily post: ${error}`);
+    await redis.hDel("posts", [String(today)]);
+    return c.json({ status: "error" }, 400);
+  }
+});
+
+// A moderator picks "Create a new Hẻm post" in the subreddit menu.
+app.post("/internal/menu/post-create", async (c) => {
+  try {
+    const post = await createPost();
+    return c.json<UiResponse>({ navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}` });
+  } catch (error) {
+    console.error(`Error creating post: ${error}`);
+    return c.json<UiResponse>({ showToast: "Failed to create post" }, 400);
+  }
+});
+
+// The app was just installed in a subreddit: make the first post.
+app.post("/internal/triggers/on-app-install", async (c) => {
+  try {
+    const post = await createPost();
+    return c.json<TriggerResponse>({ status: "success", message: `Post created in r/${context.subredditName} with id ${post.id}` });
+  } catch (error) {
+    console.error(`Error creating post: ${error}`);
+    return c.json<TriggerResponse>({ status: "error", message: "Failed to create post" }, 400);
+  }
+});
+
+serve({ fetch: app.fetch, createServer, port: getServerPort() });

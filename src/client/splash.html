@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Hẻm</title>
+  </head>
+  <body>
+    <!-- What people see in the Reddit feed before they open the game. Keep it light. -->
+    <div id="app" class="splash">
+      <section class="screen menu is-active">
+        <div class="menu-dots" aria-hidden="true">
+          <i style="--d: var(--water)"></i><i style="--d: var(--gas)"></i><i style="--d: #D8BE92"></i>
+          <i style="--d: #F3A47E"></i><i style="--d: #6A4A3C"></i><i style="--d: #4FAE7B"></i>
+        </div>
+        <h1>Hẻm</h1>
+        <p class="tagline">Keep a small kitchen stocked.</p>
+        <div class="splash-today" id="today"></div>
+        <div class="menu-actions">
+          <button class="btn" id="start">Start today</button>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="splash.ts"></script>
+  </body>
+</html>

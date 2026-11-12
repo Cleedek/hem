@@ -1,0 +1,153 @@
+// ============================================================
+//  ALL THE NUMBERS OF THE GAME LIVE HERE.
+//  Change a value, save the file, and the browser reloads itself.
+//  Prices are in Vietnamese dong.
+// ============================================================
+
+export type GridId = "fridge" | "shelf";
+export type ItemKind = "rice" | "noodles" | "sauce" | "coffee" | "eggs" | "meat" | "tofu" | "veg" | "special";
+export type SupplyId = "water" | "gas" | ItemKind;
+
+export const CONFIG = {
+  // The calendar of the game. Day #1 for everyone is the date in "epoch".
+  // A new day starts at newDayUtcHour o'clock UTC (0 = midnight UTC = 7:00 in Vietnam).
+  calendar: {
+    epoch: "2026-11-12",
+    newDayUtcHour: 0,
+  },
+
+  // Size of the two storage grids (columns x rows).
+  grids: {
+    fridge: { cols: 4, rows: 5 },
+    shelf: { cols: 4, rows: 3 },
+  },
+
+  budget: {
+    perDay: 100_000, // money you get every morning
+    start: 100_000, // money on day 1
+    carryOver: true, // true = unspent money is kept for later (needed to afford gas)
+  },
+
+  // Water and gas are not in the grids, they are gauges on the left.
+  tanks: {
+    // size + unit are only for the label under the gauge (20 L barrel, 12 kg canister).
+    water: { name: "Water barrel", short: "Water", price: 30_000, lastsDays: 5, startDays: 1, size: 20, unit: "L" },
+    gas: { name: "Gas canister", short: "Gas", price: 90_000, lastsDays: 14, startDays: 6, size: 12, unit: "kg" },
+  },
+
+  // Things that go into the grids.
+  // lastsDays = how many days one package lasts (one use per day).
+  // w, h = size in grid cells. home = where it is allowed to go.
+  // art = which small icon it gets in its corner (the icons are listed in src/client/icons.ts).
+  items: {
+    rice: { name: "Rice", price: 40_000, lastsDays: 6, w: 2, h: 2, home: "shelf", color: "#D8BE92", dark: false, art: "rice" },
+    eggs: { name: "Eggs", price: 25_000, lastsDays: 4, w: 2, h: 1, home: "fridge", color: "#F3A47E", dark: false, art: "eggs" },
+    coffee: { name: "Coffee", price: 35_000, lastsDays: 7, w: 1, h: 1, home: "shelf", color: "#6A4A3C", dark: true, art: "coffee" },
+    meat: { name: "Pork", price: 30_000, lastsDays: 3, w: 2, h: 1, home: "fridge", color: "#E8A2A6", dark: false, art: "pork" },
+    tofu: { name: "Tofu", price: 12_000, lastsDays: 2, w: 1, h: 2, home: "fridge", color: "#EADFC2", dark: false, art: "tofu" },
+    noodles: { name: "Noodles", price: 20_000, lastsDays: 4, w: 2, h: 1, home: "shelf", color: "#E3B26A", dark: false, art: "noodles" },
+    sauce: { name: "Fish sauce", price: 45_000, lastsDays: 9, w: 1, h: 2, home: "shelf", color: "#B8703A", dark: true, art: "sauce" },
+  },
+
+  // Market produce: perDay pieces are eaten every day, a piece spoils after freshDays nights.
+  // Longer freshDays = more pieces sit in the fridge at once = packing gets tighter.
+  // You order "produce" and the market decides which shape you get.
+  // cells = which squares the piece covers, as [column, row].
+  veg: {
+    name: "Market produce",
+    price: 12_000,
+    perDay: 2,
+    freshDays: 3,
+    home: "fridge",
+    shapes: [
+      { name: "Lime", art: "lime", color: "#B9D24B", cells: [[0, 0]] },
+      { name: "Greens", art: "greens", color: "#4FAE7B", cells: [[0, 0], [0, 1]] },
+      { name: "Herbs", art: "herbs", color: "#86C68F", cells: [[0, 0], [1, 0]] },
+      { name: "Banana", art: "banana", color: "#F2CB3D", cells: [[0, 0], [0, 1], [1, 1]] },
+      { name: "Chili", art: "chili", color: "#E8705A", cells: [[0, 0]] },
+      { name: "Lemongrass", art: "lemongrass", color: "#CBD689", cells: [[0, 0], [0, 1], [0, 2]] },
+    ],
+    // Bigger, clumsier pieces you get on a "Market sale" day.
+    saleShapes: [
+      { name: "Watermelon", art: "watermelon", color: "#EE7A8B", cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+      { name: "Carrots", art: "carrots", color: "#F0A24A", cells: [[0, 0], [1, 0], [2, 0]] },
+      { name: "Bananas", art: "banana", color: "#F2CB3D", cells: [[0, 0], [1, 0], [2, 0], [2, 1]] },
+    ],
+  },
+
+  // Specials: every day the market offers ONE of these (the same one for every player).
+  // They are a treat, not a need: having one in the kitchen is worth points on the card of the day.
+  // freshDays = how many days it stays in the kitchen before it is finished.
+  specials: [
+    { name: "Mango", art: "mango", price: 16_000, freshDays: 2, home: "fridge", color: "#F6B84B", dark: false, cells: [[0, 0], [1, 0]] },
+    { name: "Passion fruit", art: "passion", price: 14_000, freshDays: 2, home: "fridge", color: "#7D4E8C", dark: true, cells: [[0, 0]] },
+    { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", color: "#8FB8D0", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
+    { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", color: "#5B8FCF", dark: true, cells: [[0, 0]] },
+    { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
+    { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
+    { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+  ],
+
+  // Daily events. weight = how often it comes up (bigger = more often).
+  // A player's own first day is always a quiet day. What each event does is written in src/shared/rules.ts.
+  events: {
+    calm: { name: "Quiet day", text: "Nothing special today.", weight: 30, color: "#B9B3A8" },
+    heat: { name: "Heat", text: "Water drains twice as fast tonight.", weight: 18, color: "#EE6A3F" },
+    rain: { name: "Downpour", text: "Water and gas ordered today arrive a day late.", weight: 14, color: "#3E9BE0" },
+    power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C" },
+    guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E" },
+    sale: { name: "Market sale", text: "Produce is half price today, but the pieces are big.", weight: 12, color: "#4FAE7B" },
+  },
+
+  // Night surprises: things nobody announced, that you only find out about in the morning.
+  // They make a long solo game harder: the further you are, the more often one comes.
+  // What each one does is written in src/shared/rules.ts (search for "surprise").
+  surprises: {
+    daily: false, // true = they also happen in the daily game (then everyone gets the same one on the same day)
+    firstDay: 3, // no surprise before this day of your kitchen
+    chance: 0.2, // how likely one is on firstDay (0.2 = one night in five)
+    chancePerDay: 0.03, // added to the chance every further day
+    maxChance: 0.6, // never more often than this
+    dailyChance: 0.2, // the fixed chance in the daily game, used only when daily is true
+    // weight = how often it comes up compared with the others. days = how much it takes.
+    kinds: {
+      ants: { name: "Ants on the shelf", weight: 30, days: 2, color: "#6A4A3C" },
+      blackout: { name: "The power went out overnight", weight: 30, days: 1, color: "#26262B" },
+      leak: { name: "The barrel leaked", weight: 20, days: 1, color: "#3E9BE0" },
+      gift: { name: "A neighbour left something at the door", weight: 20, days: 0, color: "#4FAE7B" },
+    },
+  },
+
+  // The shared storage of the whole alley. Numbers are "days of supply".
+  alley: {
+    cap: 10, // a full gauge
+    start: { water: 6, rice: 5, gas: 4 },
+    dailyUse: 2, // every supply drops by this each night
+    neighboursAdd: 2, // neighbours add 0 to this much of every supply each night
+    voteAdds: 3, // the supply that wins the vote gets this much
+    giveAdds: 1, // your gift adds this much and costs you one day of that supply
+    weekGoal: 7, // nights in a row with nothing empty = a badge
+    rescueGives: 2, // days of water you get when the alley saves you
+    rescueEveryDays: 7, // how often you may be saved
+    // On Reddit the alley is real and shared by everyone. Gifts count by the share of players who gave:
+    // if every player of the day gives water, the alley gets giftScale days of water.
+    giftScale: 6,
+    minPlayers: 3, // a tiny alley is counted as at least this many players, so one person cannot fill it alone
+  },
+
+  // Selling to a neighbour: drag an item to the bottom of the kitchen.
+  // You get this share of its price, less for what is already used up. Rounded down to whole thousands.
+  sell: { share: 0.5 },
+
+  // Points on the card of the day (five parts).
+  scorePerPart: 20,
+
+  // The most packages of one kind you can order in one day.
+  maxPerOrder: 4,
+
+  // What is waiting in the box on day 1.
+  firstDelivery: { rice: 1, noodles: 1, sauce: 1, coffee: 1, eggs: 1, meat: 1, tofu: 1, veg: 4, special: 1 },
+} as const;
+
+export const SUPPLY_ORDER: SupplyId[] = ["water", "gas", "rice", "noodles", "sauce", "coffee", "eggs", "meat", "tofu", "veg", "special"];
+export const GRID_IDS: GridId[] = ["fridge", "shelf"];

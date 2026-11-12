@@ -1,0 +1,35 @@
+{
+  "name": "hem-kitchen",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "local": "vite --config vite.local.config.ts --host",
+    "dev": "devvit playtest",
+    "build": "vite build",
+    "check": "tsc --build",
+    "login": "devvit login",
+    "deploy": "npm run check && devvit upload",
+    "launch": "npm run deploy && devvit publish",
+    "sim": "node tools/sim.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.0",
+    "@tabler/icons": "^3.51.0",
+    "@types/node": "^24.19.2",
+    "lucide-static": "^1.72.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "@devvit/start": "0.15.3",
+    "@devvit/web": "0.15.3",
+    "@hono/node-server": "^2.1.6",
+    "devvit": "0.15.3",
+    "hono": "^4.13.17"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "BSD-3-Clause"
+}
