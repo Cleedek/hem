@@ -55,7 +55,18 @@ function play(startDay, solo = false) {
     }
     const add = (id) => G.canAdd(s, id) && (s.order[id]++, true);
     for (const id of G.SUPPLIES) {
-      if (id === "veg") while (G.daysLeft(s, id, true) < 2 && add(id));
+      // Produce: the robot buys the kinds cheapest per portion (square), a different one each time, until two days are covered.
+      if (id === "veg") {
+        const kinds = [...G.PRODUCE].sort((a, b) => a.price / a.cells.length - b.price / b.cells.length);
+        for (let k = 0; G.daysLeft(s, id, true) < 2 && k < 12; k++) {
+          const p = kinds[(d + k) % kinds.length];
+          if (G.canAddProduce(s, p.name)) G.addProduce(s, p.name);
+        }
+      }
+      // Drinks and snacks: only when someone craves them tomorrow and there are none at home.
+      else if (["beer", "wine", "chips", "crackers"].includes(id)) {
+        if (G.PEOPLE.some((m) => G.cravingFor(s.cal + 1, m) === id) && G.daysLeft(s, id) <= 1) add(id);
+      }
       else if (G.daysLeft(s, id) <= (id === "gas" || id === "special" ? 1 : 2)) add(id);
     }
     for (const k of G.ALLEY_KINDS)

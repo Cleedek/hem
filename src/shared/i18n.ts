@@ -37,7 +37,7 @@ export const LANGS: { id: Lang; name: string }[] = [
 const DICTS: Record<Lang, Dict> = { en: {}, cs, vi, es, de, fr, pt, it, ro, nl };
 
 // Words that change with a number. English: one, many. The other languages list theirs under "#word".
-const EN_FORMS: Record<string, string[]> = { day: ["day", "days"], badge: ["badge", "badges"], piece: ["piece", "pieces"] };
+const EN_FORMS: Record<string, string[]> = { day: ["day", "days"], badge: ["badge", "badges"], piece: ["piece", "pieces"], portion: ["portion", "portions"], streak: ["day streak", "day streak"] };
 
 // Which form of a word goes with a number.
 const RULES: Record<Lang, (n: number) => number> = {

@@ -12,7 +12,6 @@ import boltSvg from "@tabler/icons/outline/bolt.svg?raw";
 import guestsSvg from "@tabler/icons/outline/users.svg?raw";
 import tagSvg from "@tabler/icons/outline/tag.svg?raw";
 import antsSvg from "@tabler/icons/outline/bug.svg?raw";
-import cutSvg from "@tabler/icons/outline/scissors.svg?raw";
 import leakSvg from "@tabler/icons/outline/droplet-off.svg?raw";
 import giftSvg from "@tabler/icons/outline/gift.svg?raw";
 import cashSvg from "@tabler/icons/outline/cash.svg?raw";
@@ -52,8 +51,19 @@ import pepper from "@tabler/icons/outline/pepper.svg?raw";
 import herbs from "@tabler/icons/outline/plant-2.svg?raw";
 import seedling from "@tabler/icons/outline/seedling.svg?raw";
 import soup from "@tabler/icons/outline/soup.svg?raw";
+import paw from "@tabler/icons/outline/paw.svg?raw";
+import fishBone from "@tabler/icons/outline/fish-bone.svg?raw";
+import confetti from "@tabler/icons/outline/confetti.svg?raw";
+import heart from "@tabler/icons/outline/heart.svg?raw";
+import candy from "@tabler/icons/outline/candy.svg?raw";
 import mango from "lucide-static/icons/mango.svg?raw";
 import nut from "lucide-static/icons/nut.svg?raw";
+import wine from "lucide-static/icons/wine.svg?raw";
+import popcorn from "lucide-static/icons/popcorn.svg?raw";
+import citrus from "lucide-static/icons/citrus.svg?raw";
+import cupSoda from "lucide-static/icons/cup-soda.svg?raw";
+import cookie from "@tabler/icons/outline/cookie.svg?raw";
+import grape from "@tabler/icons/outline/grape.svg?raw";
 
 // The name on the left is what config.ts calls the icon ("art").
 const ICONS: Record<string, string> = {
@@ -62,7 +72,6 @@ const ICONS: Record<string, string> = {
   guests: guestsSvg,
   tag: tagSvg,
   ants: antsSvg,
-  cut: cutSvg,
   leak: leakSvg,
   gift: giftSvg,
   cash: cashSvg,
@@ -81,6 +90,12 @@ const ICONS: Record<string, string> = {
   basket,
   grab,
   handshake,
+  paw,
+  kibble: paw,
+  catfood: fishBone,
+  treats: candy,
+  confetti,
+  heart,
   next,
   coin,
   water: droplet,
@@ -107,10 +122,20 @@ const ICONS: Record<string, string> = {
   avocado,
   peanuts: nut,
   beer,
+  wine,
+  chips: popcorn,
+  crackers: cookie,
+  dragonfruit: citrus,
+  coconut: cupSoda,
+  grapes: grape,
 };
+
+// A plain filled house with a door cut out of the bottom (the icon sets only have outlines): "at home" in the order list.
+const HOUSE = '<svg class="ico house" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 L3.5 11 V20.5 H8.5 V15 H15.5 V20.5 H20.5 V11 Z"/></svg>';
 
 // The icon as ready-to-use <svg>, without the fixed size and colour the icon sets put on it.
 export function icon(key: string): string {
+  if (key === "house") return HOUSE;
   const raw = ICONS[key] ?? "";
   const start = raw.indexOf("<svg");
   if (start < 0) return "";

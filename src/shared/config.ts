@@ -5,7 +5,7 @@
 // ============================================================
 
 export type GridId = "fridge" | "shelf";
-export type ItemKind = "rice" | "noodles" | "sauce" | "coffee" | "eggs" | "meat" | "tofu" | "veg" | "special";
+export type ItemKind = "rice" | "noodles" | "sauce" | "coffee" | "eggs" | "meat" | "tofu" | "kibble" | "catfood" | "treats" | "beer" | "wine" | "chips" | "crackers" | "veg" | "special";
 export type SupplyId = "water" | "gas" | ItemKind;
 
 export const CONFIG = {
@@ -26,10 +26,18 @@ export const CONFIG = {
   // prices = what the first, second... extra row costs. max = how many extra rows each can get.
   // daily: true = the daily kitchen can grow too, false = only the solo kitchen.
   // The more rows, the smaller everything is drawn on a small phone.
-  expand: { prices: [100_000, 220_000, 400_000], max: { fridge: 2, shelf: 2 }, daily: true },
+  expand: { prices: [150_000, 320_000, 550_000], max: { fridge: 2, shelf: 2 }, daily: true },
+  // A row of the fridge or the shelf filled from wall to wall pays this, once per row per day (no money from re-stacking).
+  rowBonus: 1_000,
+  // A family feast: possible after `streak` stocked days in a row, once every `every` days. Something to save money for.
+  feast: { price: 180_000, streak: 5, every: 5 },
+  // How happy the family is, 0 to `max` for each of dad, mum, the kid and the cats. Everyone starts at `start`.
+  // A special at home makes the people happier, anything missing makes them sadder, fed cats purr.
+  // A feast makes everyone fully happy. Every night the whole family is fully happy, the kitchen gets `bonus`.
+  joy: { start: 3, max: 5, bonus: 50_000 },
 
   budget: {
-    perDay: 100_000, // money you get every morning
+    perDay: 150_000, // money you get every morning (50k of it feeds the two cats, see kibble and catfood)
     start: 300_000, // money on day 1: enough to stock an empty kitchen once
     carryOver: true, // true = unspent money is kept for later (needed to afford gas)
   },
@@ -53,31 +61,43 @@ export const CONFIG = {
     tofu: { name: "Tofu", price: 12_000, lastsDays: 2, w: 1, h: 2, home: "fridge", color: "#EBD796", dark: false, art: "tofu" },
     noodles: { name: "Noodles", price: 20_000, lastsDays: 4, w: 2, h: 1, home: "shelf", color: "#E3B26A", dark: false, art: "noodles" },
     sauce: { name: "Fish sauce", price: 45_000, lastsDays: 9, w: 1, h: 2, home: "shelf", color: "#B8703A", dark: true, art: "sauce" },
+    // Food for Banh Mi and Poki. Two cats eat about 1.5 million dong a month, so 50k a day:
+    // a bag of dry food (20k a day) and a pack of wet food pouches, kept cold once open (30k a day).
+    kibble: { name: "Dry cat food", price: 70_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#7E6BB0", dark: true, art: "kibble" },
+    catfood: { name: "Wet cat food", price: 60_000, lastsDays: 2, w: 1, h: 1, home: "fridge", color: "#5FB3B3", dark: false, art: "catfood" },
+    // A pack of lickable cat treats: not needed (running out does not count), but cats with treats at home get happier faster.
+    treats: { name: "Cat treats", price: 35_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#E58FB4", dark: false, art: "treats" },
+    // Drinks and snacks: never needed (running out does not count), but someone may crave one (see CRAVINGS in rules.ts).
+    // A few cans of local beer, a bottle of Da Lat red wine, a bag of chips, a bag of prawn crackers (banh phong tom).
+    beer: { name: "Beer", price: 60_000, lastsDays: 3, w: 2, h: 1, home: "fridge", color: "#E9B949", dark: false, art: "beer" },
+    wine: { name: "Wine", price: 90_000, lastsDays: 5, w: 1, h: 2, home: "shelf", color: "#8E3B54", dark: true, art: "wine" },
+    chips: { name: "Chips", price: 15_000, lastsDays: 3, w: 1, h: 1, home: "shelf", color: "#F2B84B", dark: false, art: "chips" },
+    crackers: { name: "Prawn crackers", price: 20_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#F3C9A8", dark: false, art: "crackers" },
   },
 
-  // Market produce: perDay pieces are eaten every day, a piece spoils after freshDays nights.
-  // Longer freshDays = more pieces sit in the fridge at once = packing gets tighter.
-  // You order "produce" and the market decides which shape you get.
-  // cells = which squares the piece covers, as [column, row].
+  // Market produce. One square of a piece is one portion: a lime feeds one, a watermelon four.
+  // The family eats perDay portions every evening (one each), from whatever would spoil first, so a big piece
+  // shrinks a square at a time. A piece spoils after its freshDays nights, eaten or not.
+  // Prices are roughly what it costs at a Vietnamese wet market. Per portion they sit between 5k and 10k:
+  // what spoils fast is cheap, what keeps long or is small and handy costs a little more.
+  // cells = which squares the piece covers, as [column, row], listed so that eating from the end keeps it in one piece.
   veg: {
-    name: "Market produce",
-    price: 12_000,
-    perDay: 2,
-    freshDays: 3,
+    name: "Produce",
+    perDay: 3,
     home: "fridge",
     shapes: [
-      { name: "Lime", art: "lime", color: "#B9D24B", cells: [[0, 0]] },
-      { name: "Greens", art: "greens", color: "#4FAE7B", cells: [[0, 0], [0, 1]] },
-      { name: "Herbs", art: "herbs", color: "#86C68F", cells: [[0, 0], [1, 0]] },
-      { name: "Banana", art: "banana", color: "#F2CB3D", cells: [[0, 0], [0, 1], [1, 1]] },
-      { name: "Chili", art: "chili", color: "#E8705A", cells: [[0, 0]] },
-      { name: "Lemongrass", art: "lemongrass", color: "#CBD689", cells: [[0, 0], [0, 1], [0, 2]] },
-    ],
-    // Bigger, clumsier pieces you get on a "Market sale" day.
-    saleShapes: [
-      { name: "Watermelon", art: "watermelon", color: "#EE7A8B", cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
-      { name: "Carrots", art: "carrots", color: "#F0A24A", cells: [[0, 0], [1, 0], [2, 0]] },
-      { name: "Bananas", art: "banana", color: "#F2CB3D", cells: [[0, 0], [1, 0], [2, 0], [2, 1]] },
+      { name: "Greens", group: "veg", art: "greens", color: "#4FAE7B", price: 10_000, freshDays: 2, cells: [[0, 0], [0, 1]] }, // 5k a portion, gone in 2 days
+      { name: "Herbs", group: "veg", art: "herbs", color: "#86C68F", price: 5_000, freshDays: 2, cells: [[0, 0]] }, // 5k, gone in 2 days
+      { name: "Chili", group: "veg", art: "chili", color: "#E8705A", price: 7_000, freshDays: 4, cells: [[0, 0]] }, // 7k, small and keeps
+      { name: "Lemongrass", group: "veg", art: "lemongrass", color: "#CBD689", price: 12_000, freshDays: 4, cells: [[0, 0], [0, 1]] }, // 6k
+      { name: "Carrots", group: "veg", art: "carrots", color: "#F0A24A", price: 25_000, freshDays: 6, cells: [[0, 0], [1, 0], [2, 0]] }, // 8.3k, keeps longest
+      { name: "Lime", group: "fruit", art: "lime", color: "#B9D24B", price: 9_000, freshDays: 5, cells: [[0, 0]] }, // 9k, small and keeps
+      { name: "Banana", group: "fruit", art: "banana", color: "#F2CB3D", price: 21_000, freshDays: 4, cells: [[0, 0], [0, 1], [1, 1]] }, // 7k
+      { name: "Watermelon", group: "fruit", art: "watermelon", color: "#EE7A8B", price: 32_000, freshDays: 5, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] }, // 8k, big
+      // Dragon fruit, a drinking coconut and a bag of Ninh Thuan grapes.
+      { name: "Dragon fruit", group: "fruit", art: "dragonfruit", color: "#E0559A", price: 15_000, freshDays: 4, cells: [[0, 0], [0, 1]] }, // 7.5k
+      { name: "Coconut", group: "fruit", art: "coconut", color: "#9BBF6A", price: 10_000, freshDays: 6, cells: [[0, 0]] }, // 10k, keeps longest
+      { name: "Grapes", group: "fruit", art: "grapes", color: "#8C6BC8", price: 24_000, freshDays: 3, cells: [[0, 0], [1, 0], [0, 1]] }, // 8k, a treat that spoils soon
     ],
   },
 
@@ -85,13 +105,13 @@ export const CONFIG = {
   // They are a treat, not a need: having one in the kitchen is worth points on the card of the day.
   // freshDays = how many days it stays in the kitchen before it is finished.
   specials: [
-    { name: "Mango", art: "mango", price: 16_000, freshDays: 2, home: "fridge", color: "#F6B84B", dark: false, cells: [[0, 0], [1, 0]] },
+    { name: "Mango", art: "mango", price: 16_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F6B84B", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Passion fruit", art: "passion", price: 14_000, freshDays: 2, home: "fridge", color: "#7D4E8C", dark: true, cells: [[0, 0]] },
-    { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", color: "#7FAECB", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
+    { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", shrinks: true, color: "#7FAECB", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
     { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", any: true, color: "#5B8FCF", dark: true, cells: [[0, 0]] },
-    { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
+    { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", shrinks: true, color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
     { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", any: true, color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
-    { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+    { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", shrinks: true, color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
   ],
 
   // Daily events. weight = how often it comes up (bigger = more often).
@@ -102,7 +122,7 @@ export const CONFIG = {
     rain: { name: "Downpour", text: "Water and gas ordered today arrive a day late.", weight: 14, color: "#3E9BE0" },
     power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C" },
     guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E" },
-    sale: { name: "Market sale", text: "Produce is half price today, but the pieces are big.", weight: 12, color: "#4FAE7B" },
+    sale: { name: "Market sale", text: "Produce is half price today.", weight: 12, color: "#4FAE7B" },
     // gasPrice = what gas costs today, times the normal price.
     strait: { name: "Hummus Strait", text: "A tanker is stuck in the Strait of Hummus. Gas costs half as much again today.", weight: 7, color: "#C9A227", gasPrice: 1.5 },
   },
@@ -138,6 +158,7 @@ export const CONFIG = {
     dailyUse: 2, // every supply drops by this each night
     neighboursAdd: 2, // neighbours add 0 to this much of every supply each night
     voteAdds: 3, // the supply that wins the vote gets this much
+    voteBonus: 10_000, // money for voting with the majority, paid the next morning
     giveAdds: 1, // your gift adds this much and costs you one day of that supply
     weekGoal: 7, // nights in a row with nothing empty = a badge
     rescueGives: 2, // days of water you get when the alley saves you
@@ -162,10 +183,14 @@ export const CONFIG = {
 
   // The most packages of one kind you can order in one day.
   maxPerOrder: 4,
+  // Today's special: at most this many in one order.
+  specialMax: 2,
 
   // What is waiting in the box on day 1.
-  firstDelivery: { rice: 1, noodles: 1, sauce: 1, coffee: 1, eggs: 1, meat: 1, tofu: 1, veg: 4, special: 1 },
+  firstDelivery: { rice: 1, noodles: 1, sauce: 1, coffee: 1, eggs: 1, meat: 1, tofu: 1, kibble: 1, catfood: 1, special: 1 },
+  // and the produce in it, by name
+  firstProduce: ["Greens", "Herbs", "Lime", "Chili", "Coconut"], // 6 portions: two evenings
 } as const;
 
-export const SUPPLY_ORDER: SupplyId[] = ["water", "gas", "rice", "noodles", "sauce", "coffee", "eggs", "meat", "tofu", "veg", "special"];
+export const SUPPLY_ORDER: SupplyId[] = ["water", "gas", "rice", "noodles", "sauce", "coffee", "eggs", "meat", "tofu", "kibble", "catfood", "treats", "beer", "wine", "chips", "crackers", "veg", "special"];
 export const GRID_IDS: GridId[] = ["fridge", "shelf"];

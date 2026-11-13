@@ -21,7 +21,6 @@ export interface Item {
   art: string; // which drawing it gets
   home: GridId; // where it is allowed to go
   any?: boolean; // keeps anywhere: the fridge and the shelf are both fine
-  of?: number; // a piece cut from a bigger one: the id of the whole it came from. All its pieces are eaten together.
   cells: number[][]; // [col, row] squares the item covers
   w: number;
   h: number;
@@ -30,6 +29,7 @@ export interface Item {
   where: "box" | GridId;
   x: number;
   y: number;
+  got?: number; // the day it arrived. Only what arrived today can go back into the box.
 }
 
 export type Order = Record<SupplyId, number>;
@@ -52,6 +52,14 @@ export interface State {
   rescueDay: number; // last day the alley saved you
   base?: number; // which starting size of the grids this kitchen was made with (see restore)
   more?: Record<GridId, number>; // extra rows bought for the fridge and the shelf (solo kitchen only)
+  total?: number; // every finished day's score added up
+  top?: number; // the best single day
+  feastDay?: number; // the day of the last family feast
+  moments?: number[]; // which of the cat scenes the family has seen at dinner
+  catFood?: boolean; // the kitchen has been given its first cat food (kitchens saved before cat food get some once)
+  had?: Record<string, number>; // the last day each special was at home, so the family remembers what they had
+  produce?: Record<string, number>; // produce in tomorrow's order, by name ("Greens": 2)
+  joy?: Joy; // how happy each one in the family is (missing in kitchens saved before it existed: everyone at the start value)
   // What happened this morning and what you did today (feeds the score).
   today: {
     spoiled: number;
@@ -59,6 +67,7 @@ export interface State {
     gave: AlleyKind | null;
     vote: AlleyKind | null;
     streakBefore: number;
+    rows?: string[]; // full rows already paid today, as "fridge0", "shelf1"
   };
   alley: {
     stock: Record<AlleyKind, number>;
@@ -92,7 +101,80 @@ export interface Report {
   streakBefore: number;
   alleyWinner: AlleyKind;
   alleyBadge: boolean;
+  myVote: AlleyKind | null; // what the player voted for yesterday
+  voteBonus: number; // money paid for voting with the majority
+  joyBefore: Joy; // the family's happiness before the night
+  joyBonus: number; // money for a fully happy family
+  feast: boolean; // last night was a family feast: nothing was taken from the kitchen
 }
+
+// ---------- the family's happiness ----------
+
+export type Member = "dad" | "mum" | "kid" | "cats";
+export type Joy = Record<Member, number>;
+export const MEMBERS: Member[] = ["dad", "mum", "kid", "cats"];
+// What each person feels like today: a supply, or one kind of produce by name. It changes every day,
+// the same for every player on the same calendar day, and never the same thing two days in a row.
+// A name twice in a list comes up more often (dad mostly wants his coffee).
+export type Person = Exclude<Member, "cats">;
+export const PEOPLE: Person[] = ["dad", "mum", "kid"];
+export const CRAVINGS: Record<Person, string[]> = {
+  dad: ["coffee", "beer", "chips", "coffee", "meat", "beer"],
+  mum: ["Greens", "wine", "Dragon fruit", "tofu", "Coconut", "Greens"],
+  kid: ["noodles", "crackers", "meat", "Grapes", "eggs", "Banana", "noodles"],
+};
+export function cravingFor(cal: number, m: Person): string {
+  const pool = CRAVINGS[m];
+  const salt = { dad: 11, mum: 23, kid: 37 }[m];
+  let prev = "";
+  let want = "";
+  // Walk a few days forward so "not the same as yesterday" uses what yesterday really was.
+  for (let d = cal - 6; d <= cal; d++) {
+    let i = Math.floor(seeded(d * 131 + salt)() * pool.length);
+    if (pool[i] === prev) i = (i + 1) % pool.length;
+    if (pool[i] === prev) i = (i + 1) % pool.length;
+    want = pool[i];
+    prev = want;
+  }
+  return want;
+}
+// On the very first day they want something the first delivery brings, so nobody can be let down before the first order.
+const FIRST_WANT: Record<Person, string> = { dad: "coffee", mum: "Greens", kid: "noodles" };
+export const wantToday = (s: State, m: Person) => (s.day <= 1 ? FIRST_WANT[m] : cravingFor(s.cal, m));
+// Is it in the kitchen right now? (In the box does not count: it is not unpacked.) Cold beer, the special, counts as beer.
+export function hasCraving(s: State, m: Person): boolean {
+  const want = wantToday(s, m);
+  if (produceDef(want)) return s.items.some((i) => i.kind === "veg" && i.name === want && i.where !== "box");
+  if (want === "beer" && s.items.some((i) => i.kind === "special" && i.name === "Cold beer" && i.where !== "box")) return true;
+  return daysLeft(s, want as SupplyId) > 0;
+}
+export const cravingName = (want: string) => (produceDef(want) ? want : nameOf(want as SupplyId));
+export const catsFed = (s: State) => daysLeft(s, "kibble") > 0 && daysLeft(s, "catfood") > 0;
+
+export function joyOf(s: State): Joy {
+  const v = CONFIG.joy.start;
+  return s.joy ?? { dad: v, mum: v, kid: v, cats: v };
+}
+
+// What the day just played does to everyone's happiness. Read before the night changes anything.
+export function joyAfter(s: State): Joy {
+  const J = CONFIG.joy;
+  const now = joyOf(s);
+  if (s.feastDay === s.day) return { dad: J.max, mum: J.max, kid: J.max, cats: J.max };
+  const out = s.today.out;
+  const missing = out.filter((id) => id !== "water" && id !== "gas" && id !== "kibble" && id !== "catfood").length;
+  const treat = s.items.some((i) => i.kind === "special" && i.where !== "box");
+  const people = (treat ? 1 : 0) - Math.min(missing, 2) - (s.water <= 0 ? 1 : 0) - (s.gas <= 0 ? 1 : 0);
+  const clamp = (n: number) => Math.max(0, Math.min(J.max, n));
+  const next = { ...now };
+  for (const m of ["dad", "mum", "kid"] as const) next[m] = clamp(now[m] + people - (hasCraving(s, m) ? 0 : 1));
+  const treats = s.items.some((i) => i.kind === "treats" && i.where !== "box");
+  next.cats = clamp(now.cats + (out.includes("kibble") || out.includes("catfood") ? -2 : treats ? 2 : 1));
+  return next;
+}
+// Nice to have, never "ran out": today's special, the cat treats, drinks and snacks.
+export const OPTIONAL = new Set<SupplyId>(["special", "treats", "beer", "wine", "chips", "crackers"]);
+export const fullyHappy = (j: Joy) => MEMBERS.every((m) => j[m] >= CONFIG.joy.max);
 
 let nextId = 1;
 
@@ -147,15 +229,34 @@ function size(cells: number[][]) {
   return { w: Math.max(...cells.map((c) => c[0])) + 1, h: Math.max(...cells.map((c) => c[1])) + 1 };
 }
 
-// For "special", day = the day it was on offer. For produce, day = the day it arrives.
-function makeItem(kind: ItemKind, day: number, index: number, sale = false): Item {
+// ---------- produce ----------
+
+export const PRODUCE = CONFIG.veg.shapes;
+export type Produce = (typeof PRODUCE)[number];
+export const produceDef = (name: string): Produce | undefined => PRODUCE.find((p) => p.name === name);
+// On a market sale day every kind costs half (rounded to whole thousands, at least 1,000).
+export function producePrice(s: State, name: string): number {
+  const p = produceDef(name)?.price ?? 0;
+  return eventOf(s) === "sale" ? Math.max(1000, Math.round(p / 2000) * 1000) : p;
+}
+export const produceCount = (s: State, name: string) => s.produce?.[name] ?? 0;
+export function canAddProduce(s: State, name: string): boolean {
+  return produceCount(s, name) < CONFIG.maxPerOrder && orderTotal(s) + producePrice(s, name) <= s.money;
+}
+export function addProduce(s: State, name: string, n = 1) {
+  s.produce = { ...s.produce, [name]: Math.max(0, produceCount(s, name) + n) };
+}
+
+// For "special", day = the day it was on offer. For produce, name = which kind
+// (left out: a kind picked by the day, for a neighbour's gift).
+function makeItem(kind: ItemKind, day: number, index: number, name?: string): Item {
   const base = { id: nextId++, kind, where: "box" as const, x: 0, y: 0 };
   if (kind === "veg" || kind === "special") {
-    const shapes = sale ? CONFIG.veg.saleShapes : CONFIG.veg.shapes;
-    const shape = kind === "special" ? specialFor(day) : shapes[Math.floor(seeded(day * 7919 + index * 104729)() * shapes.length)];
+    const veg = kind === "veg" ? (produceDef(name ?? "") ?? PRODUCE[Math.floor(seeded(day * 7919 + index * 104729)() * PRODUCE.length)]) : null;
     const sp = kind === "special" ? specialFor(day) : null;
+    const shape = sp ?? veg!;
     const cells = shape.cells.map((c) => [c[0], c[1]]);
-    const fresh = sp ? sp.freshDays : CONFIG.veg.freshDays;
+    const fresh = sp ? sp.freshDays : veg!.freshDays;
     return {
       ...base,
       name: shape.name,
@@ -176,20 +277,16 @@ function makeItem(kind: ItemKind, day: number, index: number, sale = false): Ite
   return { ...base, name: def.name, color: def.color, dark: def.dark, art: def.art, home: def.home, cells, w: def.w, h: def.h, left: def.lastsDays, max: def.lastsDays };
 }
 
-// One item of a kind, only to draw it (the order screen). It never enters the game.
-export function sample(s: State, id: ItemKind): Item {
+// One item of a kind, only to draw it (the order screen). It never enters the game. name = which produce.
+export function sample(s: State, id: ItemKind, name?: string): Item {
   const keep = nextId;
-  const item = makeItem(id, s.cal, 0);
+  const item = makeItem(id, s.cal, 0, name);
   nextId = keep;
-  if (id === "veg") {
-    const lime = CONFIG.veg.shapes[0];
-    Object.assign(item, { name: lime.name, color: lime.color, art: lime.art, cells: lime.cells.map((c) => [c[0], c[1]]), w: 1, h: 1 });
-  }
   return item;
 }
 
 function emptyOrder(): Order {
-  return { water: 0, gas: 0, rice: 0, noodles: 0, sauce: 0, coffee: 0, eggs: 0, meat: 0, tofu: 0, veg: 0, special: 0 };
+  return { water: 0, gas: 0, rice: 0, noodles: 0, sauce: 0, coffee: 0, eggs: 0, meat: 0, tofu: 0, kibble: 0, catfood: 0, treats: 0, beer: 0, wine: 0, chips: 0, crackers: 0, veg: 0, special: 0 };
 }
 
 export function newGame(cal: number): State {
@@ -197,6 +294,8 @@ export function newGame(cal: number): State {
   for (const [kind, count] of Object.entries(CONFIG.firstDelivery)) {
     for (let i = 0; i < count; i++) items.push(makeItem(kind as ItemKind, kind === "special" ? cal - 1 : cal, i));
   }
+  CONFIG.firstProduce.forEach((name, i) => items.push(makeItem("veg", cal, i, name)));
+  for (const i of items) i.got = 1;
   const s: State = {
     v: VERSION,
     solo: false,
@@ -214,6 +313,7 @@ export function newGame(cal: number): State {
     orderConfirmed: false,
     delayed: { water: false, gas: false },
     rescueDay: -99,
+    catFood: true,
     today: { spoiled: 0, out: [], gave: null, vote: null, streakBefore: 0 },
     alley: { stock: { ...CONFIG.alley.start }, neighbours: 0, tallies: { water: 0, rice: 0, gas: 0 }, held: 0, badges: 0 },
   };
@@ -224,6 +324,17 @@ export function newGame(cal: number): State {
 // Call after loading a saved game so new items do not reuse old ids.
 export function restore(s: State) {
   nextId = Math.max(nextId, ...s.items.map((i) => i.id + 1));
+  s.order = { ...emptyOrder(), ...s.order }; // supplies added since the game was saved start at 0
+  // Saved before produce was bought kind by kind: a produce order becomes that many bunches of greens.
+  if (s.order.veg) {
+    addProduce(s, "Greens", s.order.veg);
+    s.order.veg = 0;
+  }
+  // A kitchen saved before the cats needed feeding finds a first bag and pack in the box.
+  if (!s.catFood) {
+    s.items.push(makeItem("kibble", s.cal, 0), makeItem("catfood", s.cal, 0));
+    s.catFood = true;
+  }
   // Kitchens saved before the grids started small keep the size they had: the difference counts as rows already bought.
   if (s.base !== 2) {
     s.more = { fridge: (s.more?.fridge ?? 0) + 1, shelf: (s.more?.shelf ?? 0) + 1 };
@@ -257,57 +368,55 @@ export function expand(s: State, grid: GridId): boolean {
   return true;
 }
 
-// ---------- cutting in half ----------
-// Produce, specials, eggs, pork and tofu can be cut in half to fit a gap. One square is the smallest piece.
-// Sacks, bags and bottles (rice, noodles, fish sauce, coffee) stay whole.
-const CUTTABLE = new Set<ItemKind>(["veg", "special", "eggs", "meat", "tofu"]);
+// ---------- shrinking as it is used ----------
+// Only things that really come in pieces get smaller as they are used: eggs, pork, tofu, packs of noodles,
+// and the specials marked "shrinks" (mangoes, fish, avocados, cans of beer). At half used, half the squares,
+// down to one square. Sacks, bottles, tins and bags (rice, fish sauce, coffee, milk, peanuts) keep their size.
+// The price a neighbour pays still follows what is left (see sellPrice), so nothing is gained by it.
+const SHRINKS = new Set<ItemKind>(["eggs", "meat", "tofu", "noodles"]);
 
-export function canHalve(item: Item): boolean {
-  if (!CUTTABLE.has(item.kind) || item.cells.length < 2) return false;
-  // Eggs, pork and tofu split what is left in them, so they need at least two days to share.
-  return item.kind === "veg" || item.kind === "special" || item.left >= 2;
+function fullCells(item: Item): number {
+  if (item.kind === "special") return CONFIG.specials.find((sp) => sp.name === item.name)?.cells.length ?? item.cells.length;
+  if (item.kind === "veg") return item.cells.length;
+  return CONFIG.items[item.kind].w * CONFIG.items[item.kind].h;
 }
 
-// Cuts along the longer side. The first part stays where the item is, the second goes into the box.
-export function halve(s: State, item: Item): Item | null {
-  if (!canHalve(item)) return null;
+// A piece of produce loses its last n squares (one square is one portion). Every shape is listed so that
+// taking squares off the end keeps it in one piece.
+function bite(item: Item, n: number) {
+  const keep = item.cells.slice(0, item.cells.length - n);
+  const minX = Math.min(...keep.map((c) => c[0]));
+  const minY = Math.min(...keep.map((c) => c[1]));
+  item.cells = keep.map((c) => [c[0] - minX, c[1] - minY]);
+  Object.assign(item, size(item.cells));
+  item.x += minX;
+  item.y += minY;
+}
+
+// Keeps the first half of the squares, split along the longer side.
+function halfShape(item: Item) {
   const wide = item.w >= item.h;
   const sorted = [...item.cells].sort((a, b) => (wide ? a[0] - b[0] || a[1] - b[1] : a[1] - b[1] || a[0] - b[0]));
-  const cut = Math.floor(sorted.length / 2);
-  const tidy = (cells: number[][]) => {
-    const minX = Math.min(...cells.map((c) => c[0]));
-    const minY = Math.min(...cells.map((c) => c[1]));
-    return { cells: cells.map((c) => [c[0] - minX, c[1] - minY]), dx: minX, dy: minY };
-  };
-  const a = tidy(sorted.slice(0, cut));
-  const b = tidy(sorted.slice(cut));
-  const food = item.kind === "veg" || item.kind === "special";
-  // Produce keeps its freshness in both pieces. Eggs, pork and tofu share the days that are left.
-  const leftB = food ? item.left : Math.floor(item.left / 2);
-  const maxB = food ? item.max : Math.max(1, Math.floor(item.max / 2));
-  const piece: Item = {
-    ...item,
-    id: nextId++,
-    cells: b.cells,
-    ...size(b.cells),
-    left: leftB,
-    max: maxB,
-    where: "box",
-    x: 0,
-    y: 0,
-    ...(food ? { of: item.of ?? item.id } : {}),
-  };
-  if (food) item.of = item.of ?? item.id;
-  else {
-    item.left -= leftB;
-    item.max = Math.max(1, item.max - maxB);
+  const keep = sorted.slice(0, Math.ceil(sorted.length / 2));
+  const minX = Math.min(...keep.map((c) => c[0]));
+  const minY = Math.min(...keep.map((c) => c[1]));
+  item.cells = keep.map((c) => [c[0] - minX, c[1] - minY]);
+  Object.assign(item, size(item.cells));
+  item.x += minX;
+  item.y += minY;
+}
+
+export function shrink(item: Item): boolean {
+  const special = item.kind === "special" && (CONFIG.specials.find((sp) => sp.name === item.name) as { shrinks?: boolean } | undefined)?.shrinks;
+  if ((!SHRINKS.has(item.kind) && !special) || item.left <= 0) return false;
+  const full = fullCells(item);
+  let changed = false;
+  // Halve while half of the current size still holds what is left.
+  while (item.cells.length > 1 && Math.ceil(item.cells.length / 2) >= (full * item.left) / item.max) {
+    halfShape(item);
+    changed = true;
   }
-  item.cells = a.cells;
-  Object.assign(item, size(a.cells));
-  item.x += a.dx;
-  item.y += a.dy;
-  s.items.push(piece);
-  return piece;
+  return changed;
 }
 
 export function canPlace(s: State, item: Item, grid: GridId, x: number, y: number): boolean {
@@ -326,6 +435,7 @@ export function canPlace(s: State, item: Item, grid: GridId, x: number, y: numbe
 }
 
 // How many days of produce are really usable, given that pieces spoil.
+// fresh = one number per portion (one square of a piece is one portion), its fresh nights left.
 function vegDays(fresh: number[]): number {
   let days = 0;
   let eaten = 0;
@@ -343,7 +453,11 @@ export function daysLeft(s: State, id: SupplyId, withOrder = false): number {
   const q = withOrder ? s.order[id] : 0;
   if (id === "water" || id === "gas") return q > 0 ? CONFIG.tanks[id].lastsDays : s[id];
   const mine = s.items.filter((i) => i.kind === id);
-  if (id === "veg") return vegDays([...mine.map((i) => i.left), ...Array(q).fill(CONFIG.veg.freshDays)]);
+  if (id === "veg") {
+    const portions = (name: string) => produceDef(name)?.cells.length ?? 1;
+    const ordered = withOrder ? Object.entries(s.produce ?? {}).flatMap(([name, n]) => Array(n * portions(name)).fill(produceDef(name)?.freshDays ?? 0)) : [];
+    return vegDays([...mine.flatMap((i) => Array(i.cells.length).fill(i.left)), ...ordered]);
+  }
   if (id === "special") return Math.max(0, ...mine.map((i) => i.left), q ? specialFor(s.cal).freshDays : 0);
   return mine.reduce((sum, i) => sum + i.left, 0) + q * CONFIG.items[id].lastsDays;
 }
@@ -354,7 +468,7 @@ export function priceOf(s: State, id: SupplyId): number {
     return Math.round((CONFIG.tanks.gas.price * (ev.gasPrice ?? 1)) / 1000) * 1000;
   }
   if (id === "water") return CONFIG.tanks[id].price;
-  if (id === "veg") return eventOf(s) === "sale" ? CONFIG.veg.price / 2 : CONFIG.veg.price;
+  if (id === "veg") return 0; // produce is priced kind by kind (producePrice)
   if (id === "special") return specialFor(s.cal).price;
   return CONFIG.items[id].price;
 }
@@ -366,11 +480,12 @@ export function nameOf(id: SupplyId): string {
 }
 
 export function maxOf(id: SupplyId): number {
-  return id === "water" || id === "gas" || id === "special" ? 1 : CONFIG.maxPerOrder;
+  return id === "water" || id === "gas" ? 1 : id === "special" ? CONFIG.specialMax : CONFIG.maxPerOrder;
 }
 
 export function orderTotal(s: State): number {
-  return SUPPLY_ORDER.reduce((sum, id) => sum + s.order[id] * priceOf(s, id), 0);
+  const produce = Object.entries(s.produce ?? {}).reduce((sum, [name, n]) => sum + n * producePrice(s, name), 0);
+  return SUPPLY_ORDER.reduce((sum, id) => sum + s.order[id] * priceOf(s, id), produce);
 }
 
 export function canAdd(s: State, id: SupplyId): boolean {
@@ -386,8 +501,10 @@ export function boxCount(s: State): number {
 // What a neighbour pays for this item: a share of its price, less for what is already used up.
 export function sellPrice(item: Item): number {
   const full =
-    item.kind === "veg" ? CONFIG.veg.price : item.kind === "special" ? (CONFIG.specials.find((sp) => sp.name === item.name)?.price ?? 0) : CONFIG.items[item.kind].price;
-  return Math.floor((full * CONFIG.sell.share * (item.left / item.max)) / 1000) * 1000;
+    item.kind === "veg" ? (produceDef(item.name)?.price ?? 10_000) : item.kind === "special" ? (CONFIG.specials.find((sp) => sp.name === item.name)?.price ?? 0) : CONFIG.items[item.kind].price;
+  // Produce already partly eaten is worth only the squares that are left.
+  const eaten = item.kind === "veg" ? item.cells.length / (produceDef(item.name)?.cells.length ?? item.cells.length) : 1;
+  return Math.floor((full * CONFIG.sell.share * (item.left / item.max) * eaten) / 1000) * 1000;
 }
 
 // The item leaves the kitchen, the money can be spent on today's order.
@@ -400,6 +517,14 @@ export function sell(s: State, item: Item): number {
 }
 
 // ---------- the alley ----------
+
+// Voting with the majority pays a little. Called again on Reddit once the real winner is known,
+// so it takes back or adds the bonus if the real result differs from the guess.
+export function payVoteBonus(s: State, report: Report) {
+  const due = report.myVote && report.myVote === report.alleyWinner ? CONFIG.alley.voteBonus : 0;
+  s.money += due - report.voteBonus;
+  report.voteBonus = due;
+}
 
 // Neighbours are simulated for now: how many showed up and how they voted.
 // They lean towards whatever the alley has least of.
@@ -519,7 +644,7 @@ export function score(s: State) {
     { label: left ? t`Everything put away (${left} still in the box)` : t("Everything put away"), ok: left === 0 },
     { label: t("Nothing spoiled"), ok: s.today.spoiled === 0 },
     { label: t("Gave to the alley"), ok: s.today.gave !== null },
-    { label: t("Something special at home"), ok: s.items.some((i) => i.kind === "special" && i.where !== "box") },
+    { label: t("Something special at home"), ok: s.feastDay === s.day || s.items.some((i) => i.kind === "special" && i.where !== "box") },
   ];
   return { parts, total: parts.filter((p) => p.ok).length * CONFIG.scorePerPart };
 }
@@ -551,7 +676,24 @@ export function nextDay(s: State, cal?: number): Report {
     streakBefore: s.streak,
     alleyWinner: "water",
     alleyBadge: false,
+    myVote: s.today.vote,
+    voteBonus: 0,
+    joyBefore: joyOf(s),
+    joyBonus: 0,
+    feast: false,
   };
+
+  // 0. The day's score goes into the total, if the day was played at all.
+  if (s.solo || s.done || s.orderConfirmed) {
+    const sc = score(s).total;
+    s.total = (s.total ?? 0) + sc;
+    s.top = Math.max(s.top ?? 0, sc);
+  }
+
+  // The family's happiness follows the day that was just played.
+  const joy = joyAfter(s);
+  // And they remember which specials they had today.
+  for (const i of s.items) if (i.kind === "special" && i.where !== "box") s.had = { ...s.had, [i.name]: s.day };
 
   // 1. Whatever is still in the box is gone.
   report.lost = s.items.filter((i) => i.where === "box").map((i) => i.name);
@@ -560,6 +702,11 @@ export function nextDay(s: State, cal?: number): Report {
   // 2. Pay for the order, get tomorrow's money.
   const rest = s.money - orderTotal(s);
   s.money = (CONFIG.budget.carryOver ? rest : 0) + CONFIG.budget.perDay;
+  s.joy = joy;
+  if (fullyHappy(joy)) {
+    s.money += CONFIG.joy.bonus;
+    report.joyBonus = CONFIG.joy.bonus;
+  }
 
   // 3. One day of use (events can double it).
   s.water = Math.max(0, s.water - (ev === "heat" ? 2 : 1));
@@ -567,7 +714,11 @@ export function nextDay(s: State, cal?: number): Report {
   report.waterBefore = s.water;
   report.gasBefore = s.gas;
 
-  for (let round = 0; round < (ev === "guests" ? 2 : 1); round++) {
+  // The night of a family feast the meal is bought in: nothing from the fridge or the shelf is used.
+  // (Produce still ages, and the barrel and the canister are still used.)
+  const feasting = s.feastDay === s.day;
+  report.feast = feasting;
+  for (let round = 0; round < (feasting ? 0 : ev === "guests" ? 2 : 1); round++) {
     for (const kind of Object.keys(CONFIG.items) as (keyof typeof CONFIG.items)[]) {
       if (round > 0 && kind !== "rice" && kind !== "eggs" && kind !== "coffee") continue; // guests double only rice, eggs and coffee
       const open = s.items.filter((i) => i.kind === kind).sort((a, b) => a.left - b.left)[0];
@@ -582,39 +733,45 @@ export function nextDay(s: State, cal?: number): Report {
     }
   }
 
-  // Pieces cut from one whole count as that one whole: they are eaten on the same night.
-  const whole = (i: Item) => i.of ?? i.id;
-  const veg = s.items.filter((i) => i.kind === "veg").sort((a, b) => a.left - b.left || whole(a) - whole(b));
-  const eatenWholes = [...new Set(veg.map(whole))].slice(0, CONFIG.veg.perDay);
-  const eaten = veg.filter((v) => eatenWholes.includes(whole(v)));
-  report.dinner.push(...eatenWholes.map((w) => veg.find((v) => whole(v) === w)!.name));
-  s.items = s.items.filter((i) => !eaten.includes(i));
-  const spoiledWholes = new Set<number>();
-  for (const v of veg.filter((x) => !eaten.includes(x))) {
+  // Produce: one square is one portion. The family eats perDay portions, from whatever would spoil first;
+  // a big piece loses a square at a time and gets smaller.
+  const veg = s.items.filter((i) => i.kind === "veg").sort((a, b) => a.left - b.left);
+  let want = feasting ? 0 : CONFIG.veg.perDay;
+  const eaten = new Set<Item>(); // pieces finished tonight
+  for (const v of veg) {
+    if (!want) break;
+    const n = Math.min(want, v.cells.length);
+    want -= n;
+    report.dinner.push(v.name);
+    if (n === v.cells.length) eaten.add(v);
+    else bite(v, n);
+  }
+  s.items = s.items.filter((i) => !eaten.has(i));
+  const uneaten = veg.filter((v) => !eaten.has(v));
+  for (const v of uneaten) {
     v.left -= ev === "power" ? 2 : 1;
     if (ev === "power") report.extra[v.id] = 1;
     if (v.left <= 0) {
       s.items = s.items.filter((i) => i !== v);
-      if (!spoiledWholes.has(whole(v))) report.spoiled++;
-      spoiledWholes.add(whole(v));
+      report.spoiled++;
       report.spoiledIds.push(v.id);
     }
   }
 
   // A special is enjoyed a little every day until it is finished.
-  const named = new Set<number>();
-  for (const sp of s.items.filter((i) => i.kind === "special")) {
-    if (!named.has(sp.of ?? sp.id)) report.dinner.push(sp.name);
-    named.add(sp.of ?? sp.id);
+  for (const sp of s.items.filter((i) => i.kind === "special" && !feasting)) {
+    report.dinner.push(sp.name);
     sp.left--;
   }
   s.items = s.items.filter((i) => i.kind !== "special" || i.left > 0);
+  // Half used, half the size.
+  for (const item of s.items) shrink(item);
 
   // What the event did, said plainly, so the morning can explain it.
   if (ev === "heat") report.eventText = t("The barrel lost two days of water instead of one.");
   if (ev === "guests") report.eventText = t("Rice, eggs and coffee went twice as fast.");
   if (ev === "power") {
-    const hit = [...new Set(veg.filter((x) => !eaten.includes(x)).map((v) => v.name))];
+    const hit = uneaten.map((v) => v.name);
     report.eventText = hit.length ? t`Lost an extra day in the warm fridge: ${listOf(hit.length > 3 ? [...hit.slice(0, 3).map((n) => t(n)), t`${hit.length - 3} more`] : hit.map((n) => t(n)))}.` : t("There was no produce in the fridge to lose.");
   }
 
@@ -649,15 +806,25 @@ export function nextDay(s: State, cal?: number): Report {
       }
       s[id] = CONFIG.tanks[id].lastsDays;
     } else {
-      for (let i = 0; i < count; i++) s.items.push(makeItem(id, id === "special" ? was : s.cal, i, ev === "sale"));
+      // Specials and produce are what was on offer on the day of the order (the order screen named them).
+      for (let i = 0; i < count; i++) s.items.push(makeItem(id, id === "special" ? was : s.cal, i));
     }
     report.delivered.push({ name: id === "special" ? specialFor(was).name : nameOf(id), count });
   }
+  // Produce, kind by kind.
+  for (const [name, count] of Object.entries(s.produce ?? {})) {
+    if (!count || !produceDef(name)) continue;
+    for (let i = 0; i < count; i++) s.items.push(makeItem("veg", s.cal, i, name));
+    report.delivered.push({ name, count });
+  }
+  s.produce = {};
+  // Everything in the box arrived this morning (the box was emptied in the night).
+  for (const i of s.items) if (i.where === "box") i.got = s.day;
   s.order = emptyOrder();
   s.orderConfirmed = false;
 
   // 5. What is missing this morning.
-  report.out = SUPPLY_ORDER.filter((id) => id !== "special" && daysLeft(s, id) <= 0);
+  report.out = SUPPLY_ORDER.filter((id) => !OPTIONAL.has(id) && daysLeft(s, id) <= 0);
   report.waterOut = s.water <= 0;
   s.streak = report.waterOut ? 0 : s.streak + 1;
   s.best = Math.max(s.best, s.streak);
@@ -670,6 +837,7 @@ export function nextDay(s: State, cal?: number): Report {
     const add = Math.floor(r() * (A.neighboursAdd + 1)) + (k === report.alleyWinner ? A.voteAdds : 0);
     s.alley.stock[k] = Math.max(0, Math.min(A.cap, s.alley.stock[k] - A.dailyUse + add));
   }
+  payVoteBonus(s, report);
   s.alley.held = ALLEY_KINDS.every((k) => s.alley.stock[k] > 0) ? s.alley.held + 1 : 0;
   if (s.alley.held >= A.weekGoal) {
     s.alley.held = 0;
@@ -682,13 +850,78 @@ export function nextDay(s: State, cal?: number): Report {
   return report;
 }
 
+// ---------- full rows ----------
+// A row filled from wall to wall pays a little, but each row only once a day.
+// Taking things out and putting them back, or moving them around, never pays the same row twice,
+// so the most a day can bring is one bonus per row of the fridge and the shelf.
+export function payRows(s: State, grid: GridId, rows: number[]): number {
+  const paid = s.today.rows ?? [];
+  const fresh = rows.filter((y) => !paid.includes(`${grid}${y}`));
+  if (!fresh.length) return 0;
+  s.today.rows = [...paid, ...fresh.map((y) => `${grid}${y}`)];
+  const due = fresh.length * CONFIG.rowBonus;
+  s.money += due;
+  return due;
+}
+
+// ---------- the family feast ----------
+// After a few stocked days in a row the family can have a feast: it costs money (something to save for),
+// makes tonight's dinner a big one and counts as "something special at home".
+export function canFeast(s: State): "yes" | "no-money" | "locked" | "tonight" | "wait" {
+  const F = CONFIG.feast;
+  if (s.feastDay === s.day) return "tonight";
+  if (s.streak < F.streak) return "locked";
+  if (s.feastDay !== undefined && s.day - s.feastDay < F.every) return "wait";
+  return s.money - orderTotal(s) >= F.price ? "yes" : "no-money";
+}
+export function feast(s: State): boolean {
+  if (canFeast(s) !== "yes") return false;
+  s.money -= CONFIG.feast.price;
+  s.feastDay = s.day;
+  return true;
+}
+
+// ---------- the kitchen as squares, for sharing ----------
+// 0 = an empty square, 1 to 7 = a colour (red, orange, yellow, green, blue, purple, brown). A blank row splits fridge and shelf.
+export const SQUARES = ["⬜", "🟥", "🟧", "🟨", "🟩", "🟦", "🟪", "🟫"];
+function squareOf(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (d < 0.12) return max > 0.6 ? 0 : 7; // greys: white-ish or brown-ish
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  const l = (max + min) / 2;
+  if ((h < 50 || h > 330) && l < 0.42 && d < 0.5) return 7; // dark warm = brown (coffee, fish sauce)
+  if (h >= 15 && h < 50 && d < 0.4) return l > 0.55 ? 3 : 7; // muted warm: a rice bag reads as yellow, a dark one as brown
+  if (h < 15 || h >= 330) return 1;
+  if (h < 40) return l < 0.5 ? 7 : 2;
+  if (h < 70) return 3;
+  if (h < 170) return 4;
+  if (h < 255) return 5;
+  return 6;
+}
+export function kitchenSquares(s: State): number[][] {
+  const rows: number[][] = [];
+  for (const grid of ["fridge", "shelf"] as GridId[]) {
+    if (rows.length) rows.push([]);
+    const { cols, rows: n } = gridSize(s, grid);
+    const g = Array.from({ length: n }, () => Array<number>(cols).fill(0));
+    for (const item of s.items.filter((i) => i.where === grid)) for (const [cx, cy] of item.cells) if (g[item.y + cy]) g[item.y + cy][item.x + cx] = squareOf(item.color);
+    rows.push(...g);
+  }
+  return rows;
+}
+
 // What each square of a shared result stands for, in the order score() lists the parts.
 export const SCORE_LABELS = ["Nothing ran out", "Everything put away", "Nothing spoiled", "Gave to the alley", "Something special at home"];
 
 // The shared result as text: one line per part, so a reader who has not played still understands it.
 // `br` is the line break: Reddit comments need two spaces before a new line.
-export function shareText(cal: number, day: number, total: number, parts: boolean[], streak: number, br = "\n"): string {
+export function shareText(cal: number, day: number, total: number, parts: boolean[], streak: number, br = "\n", grid: number[][] = []): string {
   const lines = parts.map((ok, i) => `${ok ? "🟩" : "⬜"} ${SCORE_LABELS[i] ?? ""}`.trim());
   const tail = streak > 0 ? `${br}${br}💧 ${streak} day streak` : "";
-  return `Hẻm #${cal} · ${total}/100 · day ${day} of my kitchen${br}${br}${lines.join(br)}${tail}`;
+  // My kitchen as coloured squares: the fridge, a gap, the shelf. Only known codes, so nothing else can be posted.
+  const pic = grid.length ? `${br}${br}${grid.map((row) => row.map((c) => SQUARES[c] ?? SQUARES[0]).join("")).join(br)}` : "";
+  return `Hẻm #${cal} · ${total}/100 · day ${day} of my kitchen${pic}${br}${br}${lines.join(br)}${tail}`;
 }

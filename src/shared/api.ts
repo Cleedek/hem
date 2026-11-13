@@ -47,6 +47,7 @@ export type ShareRequest = {
   score: number;
   parts: boolean[]; // which parts of the score you got
   streak: number;
+  grid?: number[][]; // the kitchen as colour codes, see kitchenSquares()
 };
 
 export type ShareResponse = {

@@ -10,18 +10,21 @@
     <div id="app">
       <!-- Title screen -->
       <section class="screen menu is-active" id="menu">
+        <button class="icon-btn title-settings" id="title-settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+        </button>
         <div class="menu-dots" aria-hidden="true">
           <i style="--d: var(--water)"></i><i style="--d: var(--gas)"></i><i style="--d: #D8BE92"></i>
           <i style="--d: #F3A47E"></i><i style="--d: #6A4A3C"></i><i style="--d: #4FAE7B"></i>
         </div>
         <h1>Hẻm</h1>
-        <p class="tagline">Keep a small kitchen stocked.</p>
+        <p class="tagline">Keep a small family stocked.</p>
+        <div class="title-today" id="title-today"></div>
         <div class="menu-actions">
           <button class="btn" id="continue">Continue</button>
           <button class="btn" id="new">Play</button>
           <button class="link" id="how">How to play</button>
         </div>
-        <small class="version">Prototype</small>
       </section>
 
       <!-- Kitchen -->
@@ -53,6 +56,7 @@
               <div class="tank-days"></div>
               <div class="tank-amount"></div>
             </div>
+            <button class="family" id="family" aria-label="Family"></button>
           </aside>
           <div class="storage">
             <div class="unit">
@@ -111,6 +115,7 @@
         <div class="alley-body" id="alley-body"></div>
         <footer class="bottom">
           <button class="btn" id="alley-done">Finish the day</button>
+          <button class="link" id="alley-change">Change order</button>
         </footer>
       </section>
 
@@ -119,9 +124,11 @@
         <div class="sheet">
           <div class="unit-label" id="morning-kicker">Morning</div>
           <h2 id="morning-title"></h2>
-          <div id="morning-body"></div>
-          <button class="btn" id="morning-ok">Unpack</button>
-          <button class="link hidden" id="morning-rescue">Borrow water from the alley</button>
+          <div class="morning-body" id="morning-body"></div>
+          <div class="sheet-actions">
+            <button class="btn" id="morning-ok">Unpack</button>
+            <button class="link hidden" id="morning-rescue">Borrow water from the alley</button>
+          </div>
         </div>
       </div>
 
@@ -133,7 +140,9 @@
             <div class="card-score"><b id="card-score"></b><span>/100</span></div>
             <div class="mini" id="card-mini"></div>
           </div>
+          <div class="card-total" id="card-total"></div>
           <div id="card-body"></div>
+          <p class="card-tomorrow" id="card-tomorrow"></p>
           <p class="card-note" id="card-note"></p>
           <div class="unit-label card-bored" id="card-bored">Bored?</div>
           <button class="btn" id="card-next">Next day</button>
@@ -149,32 +158,45 @@
             <div class="unit-label">Menu</div>
             <div class="sheet-tools">
               <button class="icon-btn tool" id="pause-theme" aria-label="Dark mode"></button>
-              <button class="icon-btn tool" id="pause-audio" aria-label="Sound and music" aria-expanded="false"></button>
-            </div>
-          </div>
-          <div class="audio-panel hidden" id="audio-panel">
-            <div class="audio-row">
               <button class="icon-btn tool" id="pause-music" aria-label="Music"></button>
-              <input type="range" id="vol-music" min="0" max="100" step="10" aria-label="Music volume" />
-            </div>
-            <div class="music-styles" id="music-styles" role="radiogroup" aria-label="Music style">
-              <button data-style="piano" role="radio">Piano</button>
-              <button data-style="spa" role="radio">Spa</button>
-              <button data-style="beat" role="radio">Beat</button>
-            </div>
-            <div class="audio-row">
               <button class="icon-btn tool" id="pause-sound" aria-label="Sound"></button>
-              <input type="range" id="vol-sfx" min="0" max="100" step="10" aria-label="Sound effects volume" />
             </div>
           </div>
           <div class="menu-list">
             <button data-close="pause">Resume</button>
             <button id="pause-how">How to play</button>
+            <button id="pause-settings">Settings</button>
             <button id="pause-mode" class="hidden"></button>
-            <label class="menu-lang"><span>Language</span><select id="pause-lang" aria-label="Language"></select></label>
             <button id="pause-restart">Start over</button>
             <button id="pause-title">Back to title</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Settings: volumes, music and language. The menu itself only has quick switches. -->
+      <div class="sheet-wrap" id="settings">
+        <div class="sheet">
+          <div class="unit-label">Settings</div>
+          <div class="set-group">
+            <div class="set-label">Music</div>
+            <div class="audio-row"><input type="range" id="vol-music" min="0" max="100" step="10" aria-label="Music volume" /></div>
+            <div class="set-chips" id="music-styles" role="radiogroup" aria-label="Music style">
+              <button data-style="lofi" role="radio">Lo-fi</button>
+              <button data-style="beat" role="radio">Beat</button>
+              <button data-style="arcade" role="radio">Arcade</button>
+              <button data-style="piano" role="radio">Piano</button>
+              <button data-style="spa" role="radio">Spa</button>
+            </div>
+          </div>
+          <div class="set-group">
+            <div class="set-label">Sound effects</div>
+            <div class="audio-row"><input type="range" id="vol-sfx" min="0" max="100" step="10" aria-label="Sound effects volume" /></div>
+          </div>
+          <div class="set-group">
+            <div class="set-label">Language</div>
+            <div class="set-chips" id="lang-list" role="radiogroup" aria-label="Language"></div>
+          </div>
+          <button class="btn outline" id="settings-done">Done</button>
         </div>
       </div>
 
@@ -190,6 +212,21 @@
       </div>
 
       <!-- How to play -->
+      <!-- The family's happiness -->
+      <div class="sheet-wrap" id="family-sheet">
+        <div class="sheet">
+          <div class="unit-label">Family</div>
+          <h2 id="family-title">Keep them smiling.</h2>
+          <div class="family-list" id="family-list"></div>
+          <div class="family-tip">
+            <p id="family-tip-text"></p>
+            <button class="icon-btn" id="family-tip-next" aria-label="Next tip"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></button>
+          </div>
+          <div class="family-tip-dots" id="family-tip-dots"></div>
+          <button class="btn" data-close="family-sheet">Got it</button>
+        </div>
+      </div>
+
       <div class="sheet-wrap" id="howto">
         <div class="sheet">
           <div class="unit-label">How to play</div>

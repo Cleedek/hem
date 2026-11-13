@@ -5,12 +5,12 @@ import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "./style.css";
 
-import { CONFIG, GRID_IDS, SUPPLY_ORDER, type GridId, type SupplyId } from "../shared/config";
+import { CONFIG, GRID_IDS, type GridId, type SupplyId } from "../shared/config";
 import * as G from "../shared/rules";
 import * as store from "./store";
-import { LANGS, deviceLang, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
-import { playDinner } from "./dinner";
-import { isMusic, isMuted, musicStyle, musicVolume, setMusicStyle, setMusicVolume, setSfxVolume, sfx, sfxVolume } from "./audio";
+import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
+import { CAT_SCENES, catScene, cooksInWok, playDinner } from "./dinner";
+import { cooking, isMusic, isMuted, musicStyle, musicVolume, setMusicStyle, setMusicVolume, setSfxVolume, sfx, sfxVolume } from "./audio";
 
 // Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
 try {
@@ -29,11 +29,15 @@ document.documentElement.lang = getLang();
   for (const el of document.querySelectorAll("[aria-label]")) el.setAttribute("aria-label", t(el.getAttribute("aria-label")!));
 }
 {
-  const pick = document.querySelector<HTMLSelectElement>("#pause-lang")!;
-  pick.innerHTML = LANGS.map((l) => `<option value="${l.id}"${l.id === getLang() ? " selected" : ""}>${l.name}</option>`).join("");
-  pick.addEventListener("change", () => {
+  // Languages in settings, each written in its own language.
+  const list = document.querySelector<HTMLElement>("#lang-list")!;
+  list.innerHTML = LANGS.map((l) => `<button role="radio" data-lang="${l.id}" aria-checked="${l.id === getLang()}">${l.name}</button>`).join("");
+  list.addEventListener("click", (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-lang]")?.dataset.lang;
+    if (!id || id === getLang()) return;
     try {
-      localStorage.setItem("hem-lang", pick.value);
+      localStorage.setItem("hem-lang", id);
+      sessionStorage.setItem("hem-reopen", "settings");
     } catch {
       /* private window */
     }
@@ -49,12 +53,6 @@ const layer = $("#drag-layer");
 const boxEl = $("#box");
 const sellEl = $("#sell");
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
-// A small icon in the middle of the barrel and the canister says what each one is.
-// It is drawn twice: in the colour of the liquid on the empty part, and in white inside the liquid.
-for (const id of ["water", "gas"] as const) {
-  $(`#tank-${id} .vbody`).insertAdjacentHTML("beforeend", icon(id));
-  $(`#tank-${id} .fill`).insertAdjacentHTML("beforeend", icon(id));
-}
 const gridEls = {
   fridge: $('[data-grid="fridge"]'),
   shelf: $('[data-grid="shelf"]'),
@@ -119,7 +117,7 @@ const syncAlley = (action?: "give" | "vote" | "rescue", kind?: G.AlleyKind) => (
 function checkNewDay() {
   if (state.solo || daily.cal >= todayCal()) return;
   if (!$("#kitchen").classList.contains("is-active")) return;
-  for (const id of ["order", "alley", "card", "pause", "howto", "shop"]) close(id);
+  for (const id of ["order", "alley", "card", "pause", "howto", "shop", "family-sheet"]) close(id);
   goNextDay();
 }
 
@@ -217,25 +215,12 @@ function daysText(n: number): string {
 }
 
 let toastTimer = 0;
-// A short message at the top. With an action it also carries one button (and stays a little longer).
-function toast(text: string, ms = 2400, action?: { label: string; run: () => void }) {
+function toast(text: string, ms = 2400) {
   const el = $("#toast");
-  el.textContent = "";
-  el.append(Object.assign(document.createElement("span"), { textContent: text }));
-  el.classList.toggle("has-action", !!action);
-  if (action) {
-    const btn = document.createElement("button");
-    btn.className = "toast-btn";
-    btn.innerHTML = `${icon("cut")}<span>${action.label}</span>`;
-    btn.addEventListener("click", () => {
-      el.classList.remove("show");
-      action.run();
-    });
-    el.append(btn);
-  }
+  el.textContent = text;
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove("show"), action ? Math.max(ms, 4000) : ms);
+  toastTimer = window.setTimeout(() => el.classList.remove("show"), ms);
 }
 
 function show(screen: "menu" | "kitchen") {
@@ -360,6 +345,14 @@ function buildItem(item: G.Item): HTMLElement {
   let topRow = 0;
   while (item.cells.some((c) => c[0] === topRow && c[1] === 0)) topRow++;
   label.textContent = topRow * cell < 52 ? t`${item.left}d` : daysLabel(item);
+  // In the delivery box the item also says what it is; in the kitchen the icon is enough.
+  // A one-square item has no room for it: its icon would sit under the name.
+  if (item.cells.length > 1) {
+    const nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = t(item.name);
+    label.appendChild(nm);
+  }
   el.querySelector(".body")!.appendChild(label);
   if (item.left <= 1) el.classList.add("last-day");
   el.addEventListener("pointerdown", (e) => beginDrag(e, item, el));
@@ -420,7 +413,7 @@ const HOW: { art: string; color: string; dark?: boolean; title: string; text: st
   { art: "basket", color: CONFIG.items.rice.color, title: "Order for tomorrow", text: "It arrives in the morning.<br>Too much? Drag it down to sell it." },
   { art: "water", color: "var(--water)", dark: true, title: "Keep the water", text: "Your streak counts the days with water<br>in the barrel." },
   { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little and vote on what the neighbours order." },
-  { art: "next", color: "#26262B", dark: true, title: "Want more?", text: "After your day, play on in a solo kitchen." },
+  { art: "next", color: "#26262B", dark: true, title: "Want more?", text: "After your day, keep playing solo." },
 ];
 $("#how-steps").innerHTML = HOW.map((h) => {
   const pic = h.art === "ring" ? `<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7" opacity=".25"/><circle cx="10" cy="10" r="7" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 10 10)"/></svg>` : icon(h.art);
@@ -444,6 +437,35 @@ function renderShop() {
       <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-buy="${id}">${label}</button>
     </div>`;
   }).join("");
+  // The family feast: something to save up for once the kitchen is running well.
+  const F = CONFIG.feast;
+  const fc = G.canFeast(state);
+  const wait = state.feastDay === undefined ? 0 : F.every - (state.day - state.feastDay);
+  const fSub = fc === "tonight" ? t("Tonight the family feasts.") : fc === "locked" ? t`Water streak needed: ${F.streak}` : fc === "wait" ? t`Next feast in ${plural(wait, "day")}` : t("A big dinner: everyone fully happy, and it counts as something special.");
+  $("#shop-list").insertAdjacentHTML(
+    "beforeend",
+    `<div class="shop-row">
+      <i class="shop-pic feast">${icon("confetti")}</i>
+      <div class="shop-text"><b>${t("Family feast")}</b><span>${fSub}</span></div>
+      <button class="shop-buy${fc === "yes" ? "" : fc === "no-money" ? " poor" : " owned"}" data-feast>${fc === "tonight" ? t("Tonight") : fc === "locked" || fc === "wait" ? t("Not yet") : short(F.price)}</button>
+    </div>`,
+  );
+  $("#shop-list").querySelector<HTMLElement>("[data-feast]")!.addEventListener("click", (e) => {
+    const btn = e.currentTarget as HTMLElement;
+    const now = G.canFeast(state);
+    if (now === "tonight" || now === "locked" || now === "wait") return sfx.tap();
+    if (now === "no-money" || !G.feast(state)) {
+      sfx.reject();
+      $("#shop-note").textContent = t`A feast costs ${dong(F.price)}. Save up, or order less today.`;
+      if (!REDUCED) btn.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 220 });
+      return;
+    }
+    save();
+    renderChrome();
+    sfx.morning();
+    close("shop");
+    toast(t("A feast tonight. The whole family is coming."));
+  });
   $("#shop-note").textContent = G.orderTotal(state) > 0 ? t`You have ${dong(Math.max(0, free))} free after today's order.` : t`You have ${dong(Math.max(0, free))} free.`;
   $("#shop-list").querySelectorAll<HTMLElement>("[data-buy]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -473,9 +495,11 @@ $("#open-shop").addEventListener("click", () => {
 });
 
 function renderChrome() {
+  renderFamily(); // the little faces follow every change, also the morning after a feast
   $("#open-shop").classList.toggle("hidden", !state.solo && !CONFIG.expand.daily);
   $("#day-num").textContent = String(state.day);
   $("#streak-num").textContent = String(state.streak);
+  $("#streak span").textContent = form(state.streak, "streak"); // "day streak", in Czech "dny v řadě" or "dní v řadě"
   const ev = CONFIG.events[G.eventOf(state)];
   const evEl = $("#event");
   evEl.style.setProperty("--dot", ev.color);
@@ -487,11 +511,12 @@ function renderChrome() {
   $("#box-hint").textContent = "";
   $("#primary").classList.toggle("nudge", first && inBox === 0);
   boxEl.classList.toggle("is-empty", inBox === 0);
+  boxEl.dataset.empty = t("The box is empty");
   $("#solo-tag").classList.toggle("hidden", !state.solo);
   $("#primary").textContent = doneToday() ? t("Today's card") : state.orderConfirmed ? t("Finish the day") : t("Order for tomorrow");
   const mode = $("#pause-mode");
   mode.classList.toggle("hidden", !solo);
-  mode.textContent = state.solo ? t("Back to today's kitchen") : t`Solo kitchen · Day ${solo?.day ?? 1}`;
+  mode.textContent = state.solo ? t("Back to today's game") : t`Play solo · Day ${solo?.day ?? 1}`;
   const restart = $("#pause-restart");
   if (!restart.dataset.armed) restart.textContent = state.solo ? t("End the solo game") : t("Start over");
   $("#secondary").classList.toggle("hidden", !state.orderConfirmed);
@@ -503,12 +528,13 @@ function renderChrome() {
   music.innerHTML = icon(isMusic() ? "music" : "musicOff");
   music.classList.toggle("off", !isMusic());
   music.setAttribute("aria-label", isMusic() ? t("Music is on. Turn it off") : t("Music is off. Turn it on"));
+  // A hint on hover: the quick switches only mute, the rest lives in Settings.
+  music.dataset.tip = t("Volume and soundtrack are in Settings");
+  sound.dataset.tip = t("Volume is in Settings");
   ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
   ($("#vol-sfx") as HTMLInputElement).value = String(Math.round(sfxVolume() * 100));
   for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) b.setAttribute("aria-checked", String(b.dataset.style === musicStyle()));
   for (const id of ["vol-music", "vol-sfx"]) $(`#${id}`).style.setProperty("--v", `${($(`#${id}`) as HTMLInputElement).value}%`);
-  // The button in the corner shows a crossed speaker only when everything is silent.
-  $("#pause-audio").innerHTML = icon(isMuted() && !isMusic() ? "volumeOff" : "volume");
   const theme = $("#pause-theme");
   theme.innerHTML = icon(isDark() ? "sun" : "moon");
   theme.setAttribute("aria-label", isDark() ? t("Dark mode is on. Switch to light") : t("Light mode is on. Switch to dark"));
@@ -526,14 +552,6 @@ function setTheme(dark: boolean) {
 
 const doneToday = () => !state.solo && state.done;
 
-function cutInHalf(item: G.Item) {
-  if (!state.items.includes(item) || !G.halve(state, item)) return;
-  sfx.snap(0);
-  renderAll();
-  save();
-  toast(item.where === "box" ? t("Cut in half.") : t("Cut in half. The other half is in the delivery box."));
-}
-
 function renderAll() {
   watchIdle();
   layout(); // the solo kitchen may have a taller fridge or shelf than the daily one
@@ -542,6 +560,86 @@ function renderAll() {
   renderTank("gas", state.gas);
   renderChrome();
 }
+
+// ---------- the family's happiness ----------
+
+const memberName = (m: G.Member) => (m === "dad" ? t("Dad") : m === "mum" ? t("Mum") : m === "kid" ? t("Kid") : t("Cats"));
+const MEMBER_COLOR: Record<G.Member, string> = { dad: "#3E7CC9", mum: "#E08AA0", kid: "#F2CB3D", cats: "#8F8170" };
+// A tiny face in the colour of their clothes (the cats get ears): a smile, a straight mouth or a frown.
+function joyFace(m: G.Member, v: number, size = 14): string {
+  const mouth = v >= 4 ? "M4.6 8.6 q2.4 2.2 4.8 0" : v >= 2 ? "M4.8 9.2 h4.4" : "M4.6 10 q2.4 -2.2 4.8 0";
+  const ears = m === "cats" ? `<path d="M2.4 4.6 L2.6 0.6 L5.6 2.6 Z M11.6 4.6 L11.4 0.6 L8.4 2.6 Z" fill="${MEMBER_COLOR[m]}"/>` : "";
+  return `<svg class="joy-face" viewBox="0 0 14 14" width="${size}" height="${size}" aria-hidden="true">${ears}<circle cx="7" cy="7.4" r="6" fill="${MEMBER_COLOR[m]}"/><circle cx="5" cy="6.4" r="0.9" fill="#26262B"/><circle cx="9" cy="6.4" r="0.9" fill="#26262B"/><path d="${mouth}" fill="none" stroke="#26262B" stroke-width="1.1" stroke-linecap="round"/></svg>`;
+}
+const joyDots = (v: number) => Array.from({ length: CONFIG.joy.max }, (_, i) => `<i class="${i < v ? "on" : ""}"></i>`).join("");
+
+function renderFamily() {
+  const j = G.joyOf(state);
+  const btn = $("#family");
+  btn.innerHTML = `<span class="tank-name">${t("Family")}</span>${G.MEMBERS.map((m) => `<span class="joy-row">${joyFace(m, j[m])}<span class="joy-dots">${joyDots(j[m])}</span></span>`).join("")}`;
+  btn.classList.toggle("full", G.fullyHappy(j));
+}
+
+// Tips for the family sheet: one line at a time, the arrow shows the next, and it moves on by itself every 3 s.
+let tipTimer = 0;
+let tipAt = 0;
+function familyTips(): string[] {
+  return [
+    t("A special at home makes everyone a little happier."),
+    t("Anything missing makes them sadder."),
+    t("Everyone craves something different each day. The order shows tomorrow's cravings."),
+    t("A family feast makes everyone fully happy."),
+    t`The whole family fully happy: +${short(CONFIG.joy.bonus)} every morning.`,
+  ];
+}
+function showTip(step = 0) {
+  const tips = familyTips();
+  tipAt = (tipAt + step + tips.length) % tips.length;
+  const el = $("#family-tip-text");
+  el.classList.remove("in");
+  void el.offsetWidth; // restart the fade
+  el.textContent = tips[tipAt];
+  el.classList.add("in");
+  $("#family-tip-dots").innerHTML = tips.map((_, i) => `<i class="${i === tipAt ? "on" : ""}"></i>`).join("");
+}
+function startTips() {
+  window.clearInterval(tipTimer);
+  tipTimer = window.setInterval(() => {
+    if (!$("#family-sheet").classList.contains("is-active")) return window.clearInterval(tipTimer);
+    showTip(1);
+  }, 3000);
+}
+
+function openFamily() {
+  const j = G.joyOf(state);
+  // Each one: what they feel like today, and whether it is in the kitchen right now.
+  const status = (m: G.Member): { text: string; ok: boolean } => {
+    if (m === "cats") {
+      if (!G.catsFed(state)) return { text: t("Out of cat food!"), ok: false };
+      return { text: G.daysLeft(state, "treats") > 0 ? t("Fed, and there are treats.") : t("Fed. Treats cheer them up."), ok: true };
+    }
+    const want = low(t(G.cravingName(G.wantToday(state, m))));
+    return G.hasCraving(state, m) ? { text: t`Craving ${want} today · at home`, ok: true } : { text: t`Craving ${want} today · none at home`, ok: false };
+  };
+  $("#family-title").textContent = G.fullyHappy(j) ? t`Everyone is happy: +${short(CONFIG.joy.bonus)} every morning.` : t("Keep them smiling.");
+  $("#family-list").innerHTML = G.MEMBERS.map((m) => {
+    const st = status(m);
+    return `<div class="fam-row">${joyFace(m, j[m], 28)}<div class="fam-text"><b>${memberName(m)}</b><span class="${st.ok ? "" : "miss"}">${st.text}</span></div><span class="joy-dots big">${joyDots(j[m])}</span></div>`;
+  }).join("");
+  tipAt = 0;
+  showTip();
+  open("family-sheet");
+  startTips();
+}
+$("#family-tip-next").addEventListener("click", () => {
+  sfx.tap();
+  showTip(1);
+  startTips(); // a tap restarts the 3 s
+});
+$("#family").addEventListener("click", () => {
+  sfx.tap();
+  openFamily();
+});
 
 // ---------- dragging ----------
 
@@ -576,6 +674,10 @@ function beginDrag(e: PointerEvent, item: G.Item, el: HTMLElement) {
   // Keep the finger on the same spot of the item, and lift it above the finger on touch screens.
   const offX = ((e.clientX - r.left) / r.width) * item.w * cell;
   const offY = ((e.clientY - r.top) / r.height) * item.h * cell + (e.pointerType === "touch" ? cell * 0.8 : 0);
+  // Grabbed again while it is still gliding into place (a quick second tap): stop the glide, or it would keep
+  // moving the item from the top-left corner of the screen, where everything held is measured from.
+  el.getAnimations().forEach((a) => a.cancel());
+  el.classList.remove("settling");
   drag = { item, el, ghost: buildShape(item, "ghost"), offX, offY, next: el.nextElementSibling, fromBox: el.parentElement === boxEl, startX: e.clientX, startY: e.clientY, moved: false, overSell: false, x: 0, y: 0, target: null };
   el.style.removeProperty("--ch");
   layer.appendChild(el);
@@ -663,14 +765,14 @@ function endDrag(e: PointerEvent) {
   ghost.remove();
 
   let placed = false;
+  let rowsBefore: number[] = [];
   if (!moved) {
-    const about = `${t(item.name)} · ${t`${daysLabel(item)} left`} · ${item.any ? `${t("fridge")}, ${t("shelf")}` : item.home === "fridge" ? t("fridge") : t("shelf")}`;
-    // Something that can be cut offers a knife: one half stays, the other goes into the delivery box.
-    toast(about, 2400, G.canHalve(item) && !doneToday() ? { label: t("Cut in half"), run: () => cutInHalf(item) } : undefined);
+    toast(`${t(item.name)} · ${t`${daysLabel(item)} left`} · ${item.any ? `${t("fridge")}, ${t("shelf")}` : item.home === "fridge" ? t("fridge") : t("shelf")}`);
   } else if (overSell) {
     toast(t("Nobody wants to buy this"));
     sfx.reject();
   } else if (target?.ok) {
+    rowsBefore = fullRows(target.grid); // with the item still where it was
     item.where = target.grid;
     item.x = target.x;
     item.y = target.y;
@@ -685,7 +787,14 @@ function endDrag(e: PointerEvent) {
     sfx.reject();
   } else {
     const b = boxEl.getBoundingClientRect();
-    if (e.clientY > b.top - 10) item.where = "box"; // dropped back into the box
+    // Dropped back into the box: only what arrived today can go back; older things stay in the kitchen.
+    if (e.clientY > b.top - 10) {
+      if (item.where === "box" || item.got === state.day) item.where = "box";
+      else {
+        toast(t("Only today's delivery can go back in the box"));
+        sfx.reject();
+      }
+    }
   }
 
   // Glide from where the finger let go to the final spot.
@@ -707,6 +816,21 @@ function endDrag(e: PointerEvent) {
   glide.onfinish = () => el.classList.remove("settling");
 
   if (placed) {
+    // A row filled from wall to wall: a little chord and the row lights up.
+    const grid = item.where as GridId;
+    const done = fullRows(grid).filter((y) => !rowsBefore.includes(y));
+    if (done.length) {
+      window.setTimeout(() => sfx.row(), 140);
+      // Rows filled at the same time and next to each other light up as one block, with one note.
+      const paidRows = done.filter((y) => !(state.today.rows ?? []).includes(`${grid}${y}`));
+      const paid = G.payRows(state, grid, done);
+      for (const [y, h] of blocks(done)) {
+        flashRow(grid, y, h);
+        // A small reward, once per row and day: the money floats up from the middle of the block.
+        const n = paid ? paidRows.filter((r) => r >= y && r < y + h).length : 0;
+        if (n) rowNote(grid, y + (h - 1) / 2, `+${short(CONFIG.rowBonus * n)}`);
+      }
+    }
     sfx.snap(combo++);
     navigator.vibrate?.(8);
     el.querySelector(".body")!.animate(
@@ -723,6 +847,53 @@ function endDrag(e: PointerEvent) {
   save();
 }
 
+// Which rows of a grid are full from wall to wall.
+function fullRows(grid: GridId): number[] {
+  const { cols, rows } = G.gridSize(state, grid);
+  const taken = new Set<string>();
+  for (const i of state.items) if (i.where === grid) for (const [cx, cy] of i.cells) taken.add(`${i.x + cx},${i.y + cy}`);
+  const out: number[] = [];
+  for (let y = 0; y < rows; y++) if (Array.from({ length: cols }, (_, x) => taken.has(`${x},${y}`)).every(Boolean)) out.push(y);
+  return out;
+}
+// Neighbouring rows joined: [first row, how many].
+function blocks(rows: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const y of [...rows].sort((a, b) => a - b)) {
+    const last = out[out.length - 1];
+    if (last && last[0] + last[1] === y) last[1]++;
+    else out.push([y, 1]);
+  }
+  return out;
+}
+function flashRow(grid: GridId, y: number, h = 1) {
+  if (REDUCED) return;
+  const el = document.createElement("i");
+  el.className = "row-flash";
+  el.style.setProperty("--y", String(y));
+  el.style.setProperty("--h", String(h));
+  gridEls[grid].appendChild(el);
+  el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: 700, easing: "ease-out" }).onfinish = () => el.remove();
+}
+
+// "+1k" rising from the middle of a row.
+function rowNote(grid: GridId, y: number, text: string) {
+  const el = document.createElement("span");
+  el.className = "row-note";
+  el.textContent = text;
+  el.style.setProperty("--y", String(y));
+  gridEls[grid].appendChild(el);
+  el.animate(
+    [
+      { opacity: 0, transform: "translate(-50%, 0)" },
+      { opacity: 1, transform: "translate(-50%, -10px)", offset: 0.25 },
+      { opacity: 1, transform: "translate(-50%, -18px)", offset: 0.7 },
+      { opacity: 0, transform: "translate(-50%, -28px)" },
+    ],
+    { duration: REDUCED ? 900 : 1500, easing: "ease-out", fill: "forwards" },
+  ).onfinish = () => el.remove();
+}
+
 // ---------- order screen ----------
 
 function supplyColor(id: SupplyId): string {
@@ -730,6 +901,65 @@ function supplyColor(id: SupplyId): string {
   if (id === "gas") return "var(--gas)";
   if (id === "veg") return "#4FAE7B";
   return id === "special" ? G.specialFor(state.cal).color : CONFIG.items[id].color;
+}
+
+// One row of the order screen: icon, name with its shape in small squares, a line under it, price and + / −.
+// With nothing ordered only the + shows (more room for the name on a phone); the first tap adds − and the count.
+let grewRow = ""; // the row whose − and count just appeared, so only that one animates
+interface RowOpts {
+  name: string;
+  tag?: string; // a small label above the name ("Today's special")
+  sub: string;
+  price: number;
+  cheap: boolean;
+  qty: number;
+  canAdd: boolean;
+  sample: G.Item | null; // the item as it looks in the kitchen (null for water and gas)
+  fallback?: SupplyId; // colour and icon when there is no sample
+  cls: string;
+  change: (d: number) => void;
+  count: () => number;
+}
+function orderRow(o: RowOpts): HTMLElement {
+  const row = document.createElement("div");
+  row.className = `row${o.cls ? ` ${o.cls}` : ""}`;
+  // The label ("Today's special", "Tomorrow's craving") is a line of its own across the top, from the left edge.
+  row.innerHTML = `
+      ${o.tag ? `<div class="row-tag">${o.tag}</div>` : ""}
+      <div class="row-icon"></div>
+      <div class="row-main">
+        <div class="row-name">${o.name}<span class="row-shape"></span></div>
+        <div class="row-sub">${o.sub}</div>
+      </div>
+      <div class="row-price${o.cheap ? " cheap" : ""}">${short(o.price)}</div>
+      <div class="stepper${o.qty ? "" : " empty"}${grewRow === o.name ? " grew" : ""}">
+        <button class="step minus" ${o.qty ? "" : "disabled"} aria-label="${t`Less ${o.name}`}"></button>
+        <span class="qty${o.qty ? " on" : ""}">${o.qty}</span>
+        <button class="step plus" ${o.canAdd ? "" : "disabled"} aria-label="${t`More ${o.name}`}"><i></i></button>
+      </div>`;
+  // The same colour and icon as the item in the kitchen, so the two are easy to connect.
+  const sm = o.sample;
+  row.querySelector(".row-icon")!.innerHTML = `<i class="chip-ico${!sm || sm.dark ? " dark" : ""}" style="background:${sm ? sm.color : supplyColor(o.fallback!)}">${icon(sm ? sm.art : o.fallback!)}</i>`;
+  // How much room one package takes: its shape drawn in small squares, to plan the fridge and the shelf.
+  if (sm) {
+    const w = Math.max(...sm.cells.map((c) => c[0])) + 1;
+    const h = Math.max(...sm.cells.map((c) => c[1])) + 1;
+    row.querySelector(".row-shape")!.innerHTML = `<svg viewBox="0 0 ${w * 8} ${h * 8}" width="${w * 8}" height="${h * 8}" aria-hidden="true">${sm.cells.map((c) => `<rect x="${c[0] * 8 + 0.5}" y="${c[1] * 8 + 0.5}" width="7" height="7" rx="2"/>`).join("")}</svg>`;
+  }
+  row.querySelector(".minus")!.addEventListener("click", () => {
+    o.change(-1);
+    sfx.minus();
+    renderOrder();
+    save();
+  });
+  row.querySelector(".plus")!.addEventListener("click", () => {
+    if (!o.count()) grewRow = o.name; // the first one: minus and count slide out of the plus
+    o.change(1);
+    sfx.plus(o.count());
+    renderOrder();
+    save();
+  });
+  return row;
 }
 
 function renderOrder() {
@@ -741,68 +971,105 @@ function renderOrder() {
     state.day === 1 && !state.solo && !state.order.water ? t("Your barrel runs dry tonight. Add water first, then anything on its last day.") : "";
 
   const todayId = G.eventOf(state);
+  // Who feels like what tomorrow: the order arrives in the morning, so this is what to plan for.
+  const cravers = (want: string) => {
+    const who = G.PEOPLE.filter((m) => G.cravingFor(state.cal + 1, m) === want).map((m) => memberName(m));
+    // First in the line under the name: a heart and who ("♥ Kid"). The family tips say the order shows tomorrow's cravings.
+    return who.length ? `<span class="sub-crave" title="${t`${who.join(" + ")} · tomorrow`}">${icon("heart")}${who.join(" + ")}</span> · ` : "";
+  };
+  // How long what is at home lasts: a little house and the days ("⌂ 6 days"). Warnings stay in words.
+  const home = (n: number | string) => `<span class="sub-home">${icon("house")}${n}</span>`;
   const list = $("#order-list");
   list.innerHTML = "";
-  // Today's special goes first: it is the one row that is different every day.
-  // Then whatever is about to run out, so the urgent rows are on screen without scrolling.
-  const rank = (id: SupplyId) => (id === "special" ? 0 : G.daysLeft(state, id) <= 1 ? 1 : 2);
-  for (const id of [...SUPPLY_ORDER].sort((a, b) => rank(a) - rank(b))) {
-    const qty = state.order[id];
+  // Today's special is always on top, marked as the offer of the day. Then everything else in groups,
+  // the same order every day; whatever is about to run out is marked red in its group.
+  const supplyRow = (id: SupplyId) => {
     const now = G.daysLeft(state, id);
     const after = G.daysLeft(state, id, true);
+    const qty = state.order[id];
     const late = todayId === "rain" && (id === "water" || id === "gas");
-    const cheap = todayId === "sale" && id === "veg";
     // The special changes every day, so its row shows what it is today.
     const sp = id === "special" ? G.specialFor(state.cal) : null;
-    const name = t(sp ? sp.name : G.nameOf(id));
-    let sub = now <= 0 ? t("None at home") : now === 1 ? t("Runs out tonight") : t`Enough for ${plural(now, "day")}`;
-    if (id === "veg") sub += ` · ${t`${CONFIG.veg.perDay} a day`}`;
-    if (sp) sub = t`Today only · keeps ${plural(sp.freshDays, "day")}`;
-    const row = document.createElement("div");
-    row.className = "row" + (sp ? " special" : now <= 1 ? " low" : "");
-    row.innerHTML = `
-      <div class="row-icon"></div>
-      <div class="row-main">
-        <div class="row-name">${name}<span class="row-shape"></span></div>
-        <div class="row-sub">${sub}${qty && after !== now && !sp ? ` <b>→ ${after}</b>` : ""}${late ? ` <em>· ${t("a day late")}</em>` : ""}</div>
-      </div>
-      <div class="row-price${cheap ? " cheap" : ""}">${short(G.priceOf(state, id))}</div>
-      <div class="stepper">
-        <button class="step minus" ${qty ? "" : "disabled"} aria-label="${t`Less ${name}`}"></button>
-        <span class="qty${qty ? " on" : ""}">${qty}</span>
-        <button class="step plus" ${G.canAdd(state, id) ? "" : "disabled"} aria-label="${t`More ${name}`}"><i></i></button>
-      </div>`;
-    // The same colour and icon as the item in the kitchen, so the two are easy to connect.
-    const sample = id === "water" || id === "gas" ? null : G.sample(state, id);
-    row.querySelector(".row-icon")!.innerHTML = `<i class="chip-ico${!sample || sample.dark ? " dark" : ""}" style="background:${sample ? sample.color : supplyColor(id)}">${icon(sample ? sample.art : id)}</i>`;
-    // How much room one package takes: its shape drawn in small squares, to plan the fridge and the shelf.
-    if (sample && id !== "veg") {
-      const w = Math.max(...sample.cells.map((c) => c[0])) + 1;
-      const h = Math.max(...sample.cells.map((c) => c[1])) + 1;
-      row.querySelector(".row-shape")!.innerHTML = `<svg viewBox="0 0 ${w * 8} ${h * 8}" width="${w * 8}" height="${h * 8}" aria-hidden="true">${sample.cells.map((c) => `<rect x="${c[0] * 8 + 0.5}" y="${c[1] * 8 + 0.5}" width="7" height="7" rx="2"/>`).join("")}</svg>`;
-    }
-    row.querySelector(".minus")!.addEventListener("click", () => {
-      state.order[id]--;
-      sfx.minus();
-      renderOrder();
-      save();
+    const optional = G.OPTIONAL.has(id);
+    // Two different things, said two different ways: "⌂ 2 days" is how long what you have lasts,
+    // "Stays fresh 2 days" is how long a new piece keeps.
+    let sub = now <= 0 ? t("None at home") : now === 1 ? t("Runs out tonight") : home(plural(now, "day"));
+    if (sp) sub = t`Stays fresh ${plural(sp.freshDays, "day")} · up to ${CONFIG.specialMax}`;
+    else if (id === "treats") sub = now > 0 ? `${home(plural(now, "day"))} · ${low(t("Cats get happier faster"))}` : t("Cats get happier faster");
+    // Ordered: "⌂ 6 → 12 days", short enough for a phone now that − and the count take room.
+    else if (qty && after !== now) sub = now > 1 ? `${home(now)} <b>→ ${plural(after, "day")}</b>` : `${sub} <b>→ ${after}</b>`;
+    if (late) sub += ` <em>· ${t("a day late")}</em>`;
+    if (!sp) sub = cravers(id) + sub;
+    return orderRow({
+      name: t(sp ? sp.name : G.nameOf(id)),
+      tag: sp ? `${icon("tag")}<span>${t("Today's special")}</span>` : undefined,
+      sub,
+      price: G.priceOf(state, id),
+      cheap: false,
+      qty,
+      canAdd: G.canAdd(state, id),
+      sample: id === "water" || id === "gas" ? null : G.sample(state, id),
+      fallback: id,
+      cls: [sp ? "special" : "", now <= 1 && !optional ? "low" : ""].filter(Boolean).join(" "),
+      change: (d) => (state.order[id] += d),
+      count: () => state.order[id],
     });
-    row.querySelector(".plus")!.addEventListener("click", () => {
-      state.order[id]++;
-      sfx.plus(state.order[id]);
-      renderOrder();
-      save();
+  };
+  const produceRow = (p: G.Produce) =>
+    orderRow({
+      name: t(p.name),
+      sub: cravers(p.name) + t`Stays fresh ${plural(p.freshDays, "day")}`,
+      price: G.producePrice(state, p.name),
+      cheap: todayId === "sale",
+      qty: G.produceCount(state, p.name),
+      canAdd: G.canAddProduce(state, p.name),
+      sample: G.sample(state, "veg", p.name),
+      cls: "",
+      change: (d) => G.addProduce(state, p.name, d),
+      count: () => G.produceCount(state, p.name),
     });
-    list.appendChild(row);
-  }
+  const heading = (title: string, note = "", low = false) => {
+    const head = document.createElement("div");
+    head.className = "row-group" + (low ? " low" : "");
+    head.innerHTML = `<b>${title}</b>${note ? `<span>${note}</span>` : ""}`;
+    list.appendChild(head);
+  };
+  list.appendChild(supplyRow("special"));
+  heading(t("Essentials"));
+  for (const id of ["water", "gas"] as const) list.appendChild(supplyRow(id));
+  heading(t("Pantry"));
+  for (const id of ["rice", "noodles", "sauce", "coffee"] as const) list.appendChild(supplyRow(id));
+  heading(t("Eggs, meat and tofu"));
+  for (const id of ["eggs", "meat", "tofu"] as const) list.appendChild(supplyRow(id));
+  // Vegetables and fruit are eaten together: two pieces a day, any kind. Their heading says how long they last.
+  const now = G.daysLeft(state, "veg");
+  const after = G.daysLeft(state, "veg", true);
+  // The heading speaks for fruit and veg together, and says so.
+  const status = now <= 0 ? t("Fruit and veg at home: none") : now === 1 ? t("Fruit and veg run out tonight") : t`Fruit and veg at home: ${plural(now, "day")}`;
+  heading(t("Vegetables"), `${status}${after !== now ? ` <b>→ ${after}</b>` : ""} · ${t`the family eats ${plural(CONFIG.veg.perDay, "portion")} a day`}`, now <= 1);
+  for (const p of G.PRODUCE.filter((p) => p.group === "veg")) list.appendChild(produceRow(p));
+  heading(t("Fruit"), t("One square of the shape is one portion")); // said once here: the rows are too narrow on a phone
+  for (const p of G.PRODUCE.filter((p) => p.group === "fruit")) list.appendChild(produceRow(p));
+  heading(t("Drinks and snacks"), t("Nobody needs them, but someone may crave one"));
+  for (const id of ["beer", "wine", "chips", "crackers"] as const) list.appendChild(supplyRow(id));
+  heading(t("For the cats"));
+  for (const id of ["kibble", "catfood", "treats"] as const) list.appendChild(supplyRow(id));
 
-  const tomorrow = CONFIG.events[G.eventFor(state.cal + 1)];
-  $("#forecast").innerHTML = `<i style="background:${tomorrow.color}"></i><div><b>${t`Tomorrow: ${t(tomorrow.name)}`}</b><span>${t(tomorrow.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night")))}</span></div>`;
+  grewRow = "";
+  const tm = tomorrow();
+  $("#forecast").innerHTML = `<i style="background:${tm.color}"></i><div><b>${tm.title}</b><span>${tm.text}</span></div>`;
+}
+
+// Tomorrow's event, said the same way on the order screen and on the card of the day.
+function tomorrow() {
+  const ev = CONFIG.events[G.eventFor(state.cal + 1)];
+  return { color: ev.color, title: t`Tomorrow: ${t(ev.name)}`, text: t(ev.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"))), heat: G.eventFor(state.cal + 1) === "heat" };
 }
 
 function openOrder() {
   sfx.tap();
   renderOrder();
+  $("#order-list").scrollTop = 0; // every day starts at the top, not where yesterday's scrolling stopped
   open("order");
   orderEdges();
 }
@@ -828,7 +1095,7 @@ function renderAlley(reveal = false) {
 
   $("#alley-body").innerHTML = `
     <div class="a-gauges">${gauge("rice")}${gauge("water")}${gauge("gas")}</div>
-    <div class="a-info"><b>${a.neighbours}</b> neighbours chipped in today</div>
+    <div class="a-info">${t`Neighbours who chipped in today: ${`<b>${a.neighbours}</b>`}`}</div>
     <div class="a-held"><div class="held-dots">${held}</div><span>${t`Stocked ${a.held} of ${A.weekGoal} nights`}${a.badges ? ` · ${plural(a.badges, "badge")}` : ""}</span></div>
 
     <h3 class="a-title">${t("Give one day of yours")}</h3>
@@ -841,14 +1108,14 @@ function renderAlley(reveal = false) {
     <div class="a-votes${vote ? "" : " open"}">
       ${G.ALLEY_KINDS.map((k) => {
         const n = G.votesFor(state, k);
-        return `<button class="v-row${vote === k ? " on" : ""}" data-vote="${k}">
+        return `<button class="v-row${vote === k ? " on" : ""}" data-vote="${k}"${vote ? ` aria-disabled="true"` : ""}>
           <span>${alleyName(k)}</span>
           <div class="v-bar"><i data-w="${vote ? (n / most) * 100 : 0}" style="width:${vote && !reveal ? (n / most) * 100 : 0}%;background:${supplyColor(k)}"></i></div>
           <b data-n="${n}">${vote ? (reveal ? 0 : n) : "?"}</b>
         </button>`;
       }).join("")}
     </div>
-    <div class="a-hint">${vote ? t("You can still change your vote today.") : t("Tap one to vote. The winner gets more stock tonight. An alley that never runs empty for a week earns everyone a badge, and it lends you water when your barrel is dry.")}</div>
+    <div class="a-hint">${vote ? t("Your vote is in. Tomorrow you will see how it went.") : `${t("Tap one to vote. The winner gets more stock tonight.")} ${t`Vote with the majority and get ${dong(CONFIG.alley.voteBonus)} tomorrow.`}`}</div>
     ${
       realAlley() && streaks?.leaders.length
         ? `<div class="unit-label">${t("Longest water streaks")}</div>
@@ -856,7 +1123,7 @@ function renderAlley(reveal = false) {
     ${streaks.rank ? `<div class="a-hint">${t`You are number ${streaks.rank}.`}</div>` : ""}`
         : ""
     }
-    ${realAlley() ? "" : `<p class="a-note">${state.solo ? t("Solo kitchen: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated.")}</p>`}`;
+    ${realAlley() ? "" : `<p class="a-note">${state.solo ? t("Solo game: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated.")}</p>`}`;
 
   $("#alley-body").querySelectorAll<HTMLElement>("[data-give]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -892,13 +1159,14 @@ function renderAlley(reveal = false) {
   );
   $("#alley-body").querySelectorAll<HTMLElement>("[data-vote]").forEach((btn) =>
     btn.addEventListener("click", () => {
-      const first = state.today.vote === null;
+      // One vote a day, final: it pays a bonus when it matches the alley, so no switching to the leader.
+      if (state.today.vote !== null) return;
       state.today.vote = btn.dataset.vote as G.AlleyKind;
       if (realAlley()) void syncAlley("vote", state.today.vote);
       sfx.plus(2);
-      renderAlley(first);
+      renderAlley(true);
       save();
-      if (first) revealVotes();
+      revealVotes();
     }),
   );
 }
@@ -949,7 +1217,7 @@ function renderCard() {
   }
   $("#card").classList.toggle("is-daily", !state.solo);
   $("#card-note").textContent = state.solo
-    ? t("Solo kitchen. Nothing here changes your streak or the alley.")
+    ? t("Solo game. Nothing here changes your streak or the alley.")
     : t("Done for today. Your next delivery comes tomorrow.");
   $("#card-bored").classList.toggle("hidden", state.solo);
   $("#card-next").textContent = state.solo ? t("Next day") : solo ? t`Continue solo · Day ${solo.day}` : t("Keep playing solo");
@@ -979,10 +1247,19 @@ function renderCard() {
     mini.appendChild(g);
   }
 
+  // The running total and the best day. A new best is said out loud.
+  const best = state.top ?? 0;
+  const newBest = (state.total ?? 0) > 0 && sc.total > best;
+  $("#card-total").innerHTML = `<span>${t`Total ${`<b>${(state.total ?? 0) + sc.total}</b>`}`}</span><span>${newBest ? `<em>${t("New best day")}</em>` : t`Best day ${`<b>${Math.max(best, sc.total)}</b>`}`}</span>`;
+  // What tomorrow brings, so there is a reason to come back.
+  const tm = tomorrow();
+  const dry = G.daysLeft(state, "water", true) <= (tm.heat ? 2 : 1);
+  $("#card-tomorrow").innerHTML = `<i style="background:${tm.color}"></i><span><b>${tm.title}.</b> ${tm.text}${dry ? ` <em>${t("Your barrel will not last. Order water.")}</em>` : ""}</span>`;
+
   const a = state.alley;
   $("#card-body").innerHTML =
     sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}${REDUCED ? "" : " wait"}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
-    `<div class="c-foot"><span>${t`${`<b>${state.streak}</b>`} day streak`}</span><span>${t`Alley stocked ${`<b>${a.held}</b>`} of ${CONFIG.alley.weekGoal} nights`}</span></div>`;
+    `<div class="c-foot"><span><b>${state.streak}</b> ${form(state.streak, "streak")}</span><span>${t`Cat moments ${`<b>${state.moments?.length ?? 0}</b>`} of ${CAT_SCENES}`}</span><span>${t`Alley stocked ${`<b>${a.held}</b>`} of ${CONFIG.alley.weekGoal} nights`}</span></div>`;
   if (REDUCED) return;
 
   // The result arrives one line at a time: each part you earned rings a note higher and adds to the score.
@@ -1040,7 +1317,7 @@ function burst(from: HTMLElement) {
 
 function shareText(): string {
   const sc = G.score(state);
-  return G.shareText(state.cal, state.day, sc.total, sc.parts.map((p) => p.ok), state.streak);
+  return G.shareText(state.cal, state.day, sc.total, sc.parts.map((p) => p.ok), state.streak, "\n", G.kitchenSquares(state));
 }
 
 // ---------- night and morning ----------
@@ -1084,8 +1361,22 @@ function showMorning(report: G.Report | null) {
       const good = "money" in k || report.surprise.id === "gift";
       body.push(line("surprise", t(k.name), report.surprise.text, good ? "var(--good)" : "var(--bad)", SURPRISE_ART[report.surprise.id]));
     }
+    // The cats: a new moment is good news.
+    if (catNote > 0) body.push(line("surprise", t("New cat moment"), t`Banh Mi and Poki: ${catNote} of ${CAT_SCENES} moments seen.`, "var(--good)", "paw"));
+    catNote = 0;
+    // The family: fully happy pays; otherwise who is happier or sadder than yesterday.
+    const jb = report.joyBefore;
+    const ja = G.joyOf(state);
+    const up = G.MEMBERS.filter((m) => ja[m] > jb[m]).map((m) => memberName(m));
+    const down = G.MEMBERS.filter((m) => ja[m] < jb[m]).map((m) => memberName(m));
+    if (report.joyBonus) body.push(line("surprise", t("A happy family"), t`Everyone is fully happy: +${dong(report.joyBonus)}.`, "var(--good)", "heart"));
+    else if (down.length) body.push(line("warn", t("Long faces"), [t`Less happy: ${listOf(down)}.`, up.length ? t`Happier: ${listOf(up)}.` : ""].join(" ").trim(), undefined, "heart"));
+    else if (up.length) body.push(line("surprise", t("Smiles at home"), t`Happier: ${listOf(up)}.`, "var(--good)", "heart"));
+    // You voted with the majority: a small reward, green like all good news.
+    if (report.voteBonus) body.push(line("surprise", t("Your vote won"), t`The alley ordered what you voted for: +${dong(report.voteBonus)}.`, "var(--good)", "cash"));
     // What the night took, in words. The same things then leave the kitchen when this sheet closes.
-    if (report.dinner.length) {
+    if (report.feast) body.push(line("surprise", t("Last night's feast"), t("The meal was bought in: nothing from the kitchen was used."), "var(--good)", "confetti"));
+    else if (report.dinner.length) {
       // More than five things would be a long sentence: name the first four and count the rest.
       const all = report.dinner.map((n) => low(t(n.charAt(0).toUpperCase() + n.slice(1))));
       const d = all.length > 5 ? [...all.slice(0, 4), t`${all.length - 4} more`] : all;
@@ -1162,12 +1453,48 @@ let settleMorning: (() => void) | null = null;
 // How long the sunset, moon and sunrise take. Matches --night-ms in style.css.
 const NIGHT_MS = REDUCED ? 900 : 1500;
 
+// What the cats did tonight, told in the morning: a new moment (its number), Banh Mi stayed away (-1) or nothing (0).
+let catNote = 0;
 function goNextDay() {
   if (busy) return;
   busy = true;
   // First the evening: the family the kitchen is kept for sits down to dinner.
-  const special = state.items.find((i) => i.kind === "special" && i.where !== "box")?.name ?? null;
-  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED }).then(startNight);
+  const home = state.items.filter((i) => i.where !== "box");
+  const spItem = home.find((i) => i.kind === "special");
+  const special = spItem?.name ?? null;
+  // What the family remembers: did it come this morning, and when did they last have it?
+  const newSpecial = !!spItem && spItem.got === state.day;
+  const hadDay = special ? state.had?.[special] : undefined;
+  const hadAgo = hadDay === undefined ? undefined : state.day - hadDay;
+  // The table shows what is really in the kitchen: tonight's produce, eggs, meat or tofu, rice or noodles.
+  // Produce goes first (the piece that would spoil soonest); then eggs, pork or tofu, a different one each evening.
+  const veg = home.filter((i) => i.kind === "veg").sort((a, b) => a.left - b.left).map((i) => i.name);
+  const mains = [...new Set(home.filter((i) => i.kind === "eggs" || i.kind === "meat" || i.kind === "tofu").map((i) => i.name))];
+  const main = mains.length ? mains[state.day % mains.length] : null;
+  const food = {
+    dishes: [veg[0] ?? main, veg[0] ? (main ?? veg.find((n) => n !== veg[0]) ?? null) : null],
+    bowls: home.some((i) => i.kind === "rice") ? ("rice" as const) : home.some((i) => i.kind === "noodles") ? ("noodles" as const) : null,
+  };
+  // Each set-up of the cats the family sees is a cat moment.
+  catNote = 0;
+  const scene = catScene(state.day);
+  if (!state.moments?.includes(scene)) {
+    state.moments = [...(state.moments ?? []), scene];
+    catNote = state.moments.length;
+  }
+  const feast = state.feastDay === state.day;
+  // What is missing today shows on the faces at the table (water and gas have their own looks, cat food upsets the cats).
+  const gone = state.today.out;
+  const out = gone.filter((id) => id !== "water" && id !== "gas" && id !== "kibble" && id !== "catfood").map((id) => G.nameOf(id));
+  const hungry = gone.includes("kibble") || gone.includes("catfood");
+  const perfect = G.score(state).total === 100;
+  const cravings = G.PEOPLE.map((m) => ({ who: m, name: G.cravingName(G.wantToday(state, m)), got: G.hasCraving(state, m) }));
+  // The stove is heard while it is seen (1.3 s), then fades under the table. No gas, no cooking sound.
+  const quiet = state.gas > 0 && !REDUCED ? cooking(cooksInWok(state.day) ? "fry" : "boil", 2.2) : () => {};
+  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, hungry, perfect, newSpecial, hadAgo, cravings }).then(() => {
+    quiet();
+    startNight();
+  });
 }
 function startNight() {
   $("#night").classList.add("after-dinner");
@@ -1182,6 +1509,7 @@ function startNight() {
       applyAlley(res);
       if (res?.cal === state.cal) {
         if (res.lastWinner) report.alleyWinner = res.lastWinner;
+        G.payVoteBonus(state, report);
         report.alleyBadge = res.weekHeldOn === res.cal;
       }
     }
@@ -1239,11 +1567,22 @@ function renderTitle() {
   const saved = load();
   const cont = $("#continue");
   cont.classList.toggle("hidden", !saved);
-  if (saved) cont.textContent = t`Continue · Day ${saved.daily.day}`;
+  // The button names the day you will play: the kitchen that opens (daily or solo), and a daily kitchen
+  // saved on an earlier day moves on one night first.
+  if (saved) {
+    const k = saved.mode === "solo" && saved.solo ? saved.solo : saved.daily;
+    cont.textContent = t`Continue · Day ${k.day + (!k.solo && k.cal < todayCal() ? 1 : 0)}`;
+  }
   const fresh = $("#new");
   delete fresh.dataset.armed;
   fresh.textContent = saved ? t("New game") : t("Play");
   fresh.classList.toggle("outline", !!saved);
+  // What today brings, the same for every player: the event and the special at the market.
+  const cal = todayCal();
+  const ev = CONFIG.events[G.eventFor(cal)];
+  const sp = G.specialFor(cal);
+  $("#title-today").innerHTML = `<div class="tt-day">${t("Today in the alley")}</div>
+    <div class="tt-line"><span style="--d:${ev.color}">${icon(EVENT_ART[G.eventFor(cal)] ?? "calm")}${t(ev.name)}</span><span style="--d:${sp.color}">${icon(sp.art)}${t`${t(sp.name)} at the market`}</span></div>`;
 }
 
 function startNew() {
@@ -1283,6 +1622,23 @@ $("#open-pause").addEventListener("click", () => {
   renderChrome();
   open("pause");
 });
+$("#pause-settings").addEventListener("click", () => {
+  sfx.tap();
+  close("pause");
+  renderChrome();
+  open("settings");
+});
+// Settings open from the in-game menu or straight from the title screen; Done goes back to where they came from.
+$("#title-settings").addEventListener("click", () => {
+  sfx.tap();
+  renderChrome();
+  open("settings");
+});
+$("#settings-done").addEventListener("click", () => {
+  sfx.tap();
+  close("settings");
+  if (!$("#menu").classList.contains("is-active")) open("pause");
+});
 $("#pause-how").addEventListener("click", () => {
   close("pause");
   open("howto");
@@ -1297,8 +1653,7 @@ $("#pause-theme").addEventListener("click", () => {
   renderChrome();
   sfx.tap();
 });
-// Sound: the speaker in the corner of the menu opens two sliders, one for the music and one for the effects.
-// The small icon in front of each slider switches it off and back on.
+// Sound: two quick switches in the corner of the menu (music, effects). Volumes and the music style live in Settings.
 const keepVolumes = () => {
   try {
     localStorage.setItem("hem-music-vol", String(Math.round(musicVolume() * 100)));
@@ -1310,12 +1665,6 @@ const keepVolumes = () => {
 };
 let lastMusic = 0.6;
 let lastSfx = 1;
-$("#pause-audio").addEventListener("click", () => {
-  const panel = $("#audio-panel");
-  panel.classList.toggle("hidden");
-  $("#pause-audio").setAttribute("aria-expanded", String(!panel.classList.contains("hidden")));
-  sfx.tap();
-});
 $("#pause-music").addEventListener("click", () => {
   if (isMusic()) lastMusic = musicVolume();
   setMusicVolume(isMusic() ? 0 : lastMusic || 0.6);
@@ -1370,7 +1719,7 @@ function switchTo(next: G.State) {
   combo = 0;
   save();
   renderAll();
-  toast(state.solo ? t`Solo kitchen · Day ${state.day}` : t("Back in today's kitchen"));
+  toast(state.solo ? t`Solo game · Day ${state.day}` : t("Back in today's game"));
   checkNewDay();
 }
 
@@ -1397,7 +1746,7 @@ $("#pause-title").addEventListener("click", () => {
 
 // ---------- buttons ----------
 
-$("#event").addEventListener("click", () => toast(CONFIG.events[G.eventOf(state)].text));
+$("#event").addEventListener("click", () => toast(t(CONFIG.events[G.eventOf(state)].text)));
 $("#primary").addEventListener("click", () => {
   if (doneToday()) {
     sfx.tap();
@@ -1407,6 +1756,11 @@ $("#primary").addEventListener("click", () => {
   else openOrder();
 });
 $("#secondary").addEventListener("click", openOrder);
+// From the alley too: change the order without going back to the kitchen first.
+$("#alley-change").addEventListener("click", () => {
+  close("alley");
+  openOrder();
+});
 $("#order-confirm").addEventListener("click", () => {
   state.orderConfirmed = true;
   save();
@@ -1415,7 +1769,13 @@ $("#order-confirm").addEventListener("click", () => {
   close("order");
   openAlley();
 });
-$("#alley-done").addEventListener("click", () => {
+$("#alley-done").addEventListener("click", (e) => {
+  const left = G.boxCount(state);
+  // Things still in the box are lost tonight: one more tap to be sure.
+  if (left && !confirmTap(e.currentTarget as HTMLElement, t`Still in the box: ${left}. Finish?`)) {
+    sfx.reject();
+    return;
+  }
   sfx.tap();
   close("alley");
   renderCard();
@@ -1431,7 +1791,7 @@ $("#card-share").addEventListener("click", async () => {
   // On Reddit the daily result goes under the post as your comment. Elsewhere it is copied.
   if (realAlley()) {
     const sc = G.score(state);
-    const how = await store.share({ day: state.day, score: sc.total, parts: sc.parts.map((p) => p.ok), streak: state.streak });
+    const how = await store.share({ day: state.day, score: sc.total, parts: sc.parts.map((p) => p.ok), streak: state.streak, grid: G.kitchenSquares(state) });
     if (how !== "failed") return toast(how === "posted" ? t("Posted as your comment.") : t("You already shared today."));
   }
   try {
@@ -1455,7 +1815,7 @@ document.querySelectorAll(".icon-btn.back").forEach((b) => {
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>';
 });
 
-for (const id of ["pause", "howto", "card", "shop"]) {
+for (const id of ["pause", "howto", "card", "shop", "settings"]) {
   $(`#${id}`).addEventListener("click", (e) => {
     if (e.target === e.currentTarget) close(id);
   });
@@ -1476,6 +1836,18 @@ renderAll();
 
 // Ask where we are running. On Reddit the post has its own start screen (splash),
 // so the game opens straight in the kitchen. In a plain browser the title screen stays.
+// After a language change the page reloads: open Settings again, so the player sees where they were.
+try {
+  if (sessionStorage.getItem("hem-reopen") === "settings") {
+    sessionStorage.removeItem("hem-reopen");
+    window.setTimeout(() => {
+      renderChrome();
+      open("settings");
+    }, 300);
+  }
+} catch {
+  /* ignore */
+}
 void store.init().then(({ online, clockOffset: offset }) => {
   clockOffset = offset;
   renderTitle();

@@ -41,8 +41,8 @@ for (const file of ["src/client/game.html", "src/client/splash.html"]) {
   for (const m of body.matchAll(/>([^<>]+)</g)) if (m[1].trim() && /[A-Za-z]{2}/.test(m[1])) keys.add(m[1].trim());
   for (const m of body.matchAll(/aria-label="([^"]+)"/g)) keys.add(m[1]);
 }
-for (const k of ["Something special", "#day", "#badge", "#piece", "Water", "Gas", "Rice"]) keys.add(k);
-for (const k of ["Hẻm", "{money}", "", "Hummus"]) keys.delete(k);
+for (const k of ["Something special", "The box is empty", "#day", "#badge", "#piece", "#portion", "#streak", "Water", "Gas", "Rice"]) keys.add(k);
+for (const k of ["Hẻm", "{money}", "", "Hummus", "day streak"]) keys.delete(k);
 
 const all = [...keys].sort();
 if (process.argv[2] === "keys") {

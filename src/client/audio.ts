@@ -38,8 +38,17 @@ function audio(): AudioContext | null {
   return muted ? null : context();
 }
 
+// A volume knob that starts at silence. A new knob starts at full volume, and a sound can begin a fraction
+// of a sample before its first scheduled volume applies: one sample at full volume is a sharp click
+// in the speaker (it was loudest in the lo-fi drums and vinyl crackle). Starting at 0 removes it.
+function quiet(c: BaseAudioContext): GainNode {
+  const g = c.createGain();
+  g.gain.value = 0;
+  return g;
+}
+
 // ---------- music ----------
-// Music made in code, in three moods (piano, spa, beat). It has its own switch, separate from the sound effects.
+// Music made in code, in five moods (piano, spa, beat, lofi, arcade). It has its own switch, separate from the sound effects.
 
 let musicOn = false;
 let musicTimer = 0;
@@ -47,31 +56,30 @@ let musicOut: GainNode | null = null;
 let last = 2;
 let beat = 0;
 
-const MELODY = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25]; // C D E G A, a little over an octave
-const BASS = [130.81, 110, 87.31, 98]; // C, A, F, G: one for every eight beats
 
 function pianoNote(c: AudioContext, out: AudioNode, freq: number, at: number, gain: number, dur: number) {
-  // A sine with two quieter overtones, a quick soft start and a long fade, reads as a felt piano.
-  for (const [mult, share] of [[1, 1], [2, 0.22], [3, 0.06]] as const) {
+  // A warm piano: a quick hammer, a few overtones that die away faster than the note itself.
+  for (const [mult, share] of [[1, 1], [2, 0.34], [3, 0.12], [4, 0.05]] as const) {
     const osc = c.createOscillator();
-    const g = c.createGain();
-    osc.frequency.value = freq * mult;
+    const g = quiet(c);
+    osc.frequency.value = freq * mult * (mult === 2 ? 1.0015 : 1);
     g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur / mult);
+    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(gain * share * 0.45, at + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur / Math.sqrt(mult));
     osc.connect(g).connect(out);
     osc.start(at);
-    osc.stop(at + dur / mult + 0.05);
+    osc.stop(at + dur / Math.sqrt(mult) + 0.05);
   }
 }
 
 // Three moods to pick from in the menu. Each one schedules a little ahead and says when to come back.
-export type MusicStyle = "piano" | "spa" | "beat";
-export const MUSIC_STYLES: MusicStyle[] = ["piano", "spa", "beat"];
-let style: MusicStyle = "piano";
+export type MusicStyle = "piano" | "spa" | "beat" | "lofi" | "arcade";
+export const MUSIC_STYLES: MusicStyle[] = ["lofi", "beat", "arcade", "piano", "spa"];
+let style: MusicStyle = "lofi"; // the default
 let nextAt = 0; // when the next bar of the beat starts, in audio time
 export function setMusicStyle(m: string | null | undefined) {
-  const want = MUSIC_STYLES.includes(m as MusicStyle) ? (m as MusicStyle) : "piano";
+  const want = MUSIC_STYLES.includes(m as MusicStyle) ? (m as MusicStyle) : "lofi";
   if (want === style) return;
   style = want;
   nextAt = 0;
@@ -79,7 +87,10 @@ export function setMusicStyle(m: string | null | undefined) {
     // Let what is ringing fade, then start the new mood straight away.
     clearTimeout(musicTimer);
     if (ctx && musicOut) {
-      musicOut.disconnect();
+      // Fade the old mood out over a moment instead of cutting it (a cut is a click too).
+      const old = musicOut;
+      old.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      window.setTimeout(() => old.disconnect(), 400);
       musicOut = null;
     }
     musicStep();
@@ -87,25 +98,93 @@ export function setMusicStyle(m: string | null | undefined) {
 }
 export const musicStyle = () => style;
 
-// The slow piano: single notes from a five-note scale over a soft low note.
+// The piano: a cheerful little tune in C major at a walking pace, played low and warm. The left hand bounces (low note, chord,
+// low note, chord), the right hand plays a short melody. The melody is made up fresh, but it repeats in the
+// shape of a song (A A B A over sixteen bars), so it sounds like a tune and not like notes picked at random.
+const midi = (m: number) => 440 * 2 ** ((m - 69) / 12);
+const PIANO_BPM = 116;
+// Each chord: the low note, and the three notes of the chord just below the middle of the keyboard (a deep, warm piano).
+const CHORD = {
+  C: { low: 36, notes: [52, 55, 60] },
+  F: { low: 41, notes: [53, 57, 60] },
+  G: { low: 43, notes: [50, 55, 59] },
+  Am: { low: 45, notes: [52, 57, 60] },
+  Dm: { low: 38, notes: [50, 53, 57] },
+};
+type ChordName = keyof typeof CHORD;
+const PIANO_A: ChordName[] = ["C", "F", "G", "C"];
+const PIANO_B: ChordName[] = ["Am", "F", "Dm", "G"];
+const PIANO_FORM = ["A", "A", "B", "A"];
+// Where the melody notes fall in a bar of eight eighths (1 = a note starts there).
+const PIANO_RHYTHMS = [
+  [1, 0, 1, 1, 0, 1, 1, 0],
+  [1, 1, 1, 0, 1, 0, 1, 0],
+  [1, 0, 0, 1, 1, 1, 1, 0],
+  [1, 0, 1, 0, 1, 1, 0, 1],
+  [0, 1, 1, 1, 0, 1, 1, 0],
+];
+const C_MAJOR = [55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76]; // G3 up to E5
+type PianoNoteAt = { slot: number; m: number; len: number };
+let pianoTunes: Record<string, PianoNoteAt[][]> = {};
+// Four bars of melody over the chords: each bar starts on a note of its chord, then mostly steps along the scale,
+// climbing in the first half and coming home in the last bar, which ends on a long chord note.
+function pianoPhrase(chords: ChordName[]): PianoNoteAt[][] {
+  let at = C_MAJOR.indexOf(64);
+  return chords.map((name, bar) => {
+    const rhythm = PIANO_RHYTHMS[Math.floor(Math.random() * PIANO_RHYTHMS.length)];
+    const tones = CHORD[name].notes.map((n) => n % 12);
+    const slots = rhythm.flatMap((on, i) => (on ? [i] : []));
+    const last = bar === chords.length - 1;
+    const notes: PianoNoteAt[] = [];
+    slots.forEach((slot, k) => {
+      if (k === 0 || (last && k === slots.length - 1)) {
+        // land on the chord note nearest to where the tune is
+        const fits = (j: number) => j >= 0 && j < C_MAJOR.length && tones.includes(C_MAJOR[j] % 12);
+        for (let d = 0; d < C_MAJOR.length; d++) {
+          const j = [at + d, at - d].find(fits);
+          if (j !== undefined) {
+            at = j;
+            break;
+          }
+        }
+      } else {
+        const up = bar < 2 ? [1, 1, 2, -1] : [-1, -1, 1, -2];
+        at = Math.max(0, Math.min(C_MAJOR.length - 1, at + up[Math.floor(Math.random() * up.length)]));
+      }
+      const next = slots[k + 1] ?? 8;
+      notes.push({ slot, m: C_MAJOR[at], len: last && k === slots.length - 1 ? 1.8 : (next - slot) * 0.32 });
+    });
+    return notes;
+  });
+}
 function pianoStep(c: AudioContext, out: AudioNode): number {
-  const t = c.currentTime + 0.05;
-  if (beat % 8 === 0) pianoNote(c, out, BASS[(beat / 8) % BASS.length], t, 0.05, 6);
-  // Mostly a small step up or down, sometimes a rest.
-  if (Math.random() > 0.28) {
-    last = Math.max(0, Math.min(MELODY.length - 1, last + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
-    pianoNote(c, out, MELODY[last], t + Math.random() * 0.06, 0.045, 3.2);
-    if (Math.random() > 0.8) pianoNote(c, out, MELODY[Math.max(0, last - 2)], t + 0.42, 0.03, 2.8);
+  const eighth = 60 / PIANO_BPM / 2;
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const bar = beat % 16;
+  if (bar === 0 || !pianoTunes.A) pianoTunes = { A: pianoPhrase(PIANO_A), B: pianoPhrase(PIANO_B) }; // a new tune every sixteen bars
+  const part = PIANO_FORM[Math.floor(bar / 4)];
+  const chord = CHORD[(part === "A" ? PIANO_A : PIANO_B)[bar % 4]];
+  const t = nextAt;
+  // Left hand: oom-pah.
+  pianoNote(c, out, midi(chord.low), t, 0.06, 1.3);
+  pianoNote(c, out, midi(chord.low + 7), t + eighth * 4, 0.05, 1.2);
+  for (const slot of [2, 6]) for (const n of chord.notes) pianoNote(c, out, midi(n), t + eighth * slot + 0.008, 0.018, 0.5);
+  // Right hand: the tune, a little swung, and a bright extra octave on the last note of each half.
+  for (const n of pianoTunes[part][bar % 4]) {
+    const at = t + eighth * n.slot + (n.slot % 2 ? eighth * 0.12 : 0);
+    pianoNote(c, out, midi(n.m), at, 0.05, n.len + 0.6);
+    if (bar % 8 === 7 && n.len > 1) pianoNote(c, out, midi(n.m + 12), at + 0.01, 0.02, n.len);
   }
+  nextAt += eighth * 8;
   beat++;
-  return 1500 + Math.random() * 500;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
 }
 
 // A singing bowl: two sines a hair apart, so the sound slowly breathes, with a very long fade.
 function bowl(c: AudioContext, out: AudioNode, freq: number, at: number, gain: number, dur: number) {
   for (const [f, share] of [[freq, 1], [freq * 1.004, 0.7], [freq * 2.76, 0.12]] as const) {
     const osc = c.createOscillator();
-    const g = c.createGain();
+    const g = quiet(c);
     osc.frequency.value = f;
     g.gain.setValueAtTime(0.0001, at);
     g.gain.exponentialRampToValueAtTime(gain * share, at + 0.08);
@@ -115,51 +194,96 @@ function bowl(c: AudioContext, out: AudioNode, freq: number, at: number, gain: n
     osc.stop(at + dur + 0.05);
   }
 }
-const SPA = [293.66, 349.23, 392, 440, 523.25, 587.33]; // D F G A C D: a calm minor five-note scale
-const SPA_LOW = [73.42, 87.31, 65.41]; // D, F, C, very low
-
-// The spa: a soft low hum, a bowl now and then, and a few drops of water.
-function spaStep(c: AudioContext, out: AudioNode): number {
-  const t = c.currentTime + 0.05;
-  if (beat % 4 === 0) bowl(c, out, SPA_LOW[(beat / 4) % SPA_LOW.length], t, 0.035, 12);
-  if (Math.random() > 0.35) {
-    last = Math.max(0, Math.min(SPA.length - 1, last + [-1, -1, 1, 1, 2, -2][Math.floor(Math.random() * 6)]));
-    bowl(c, out, SPA[last], t + Math.random() * 0.3, 0.03, 7);
-  }
-  // A drop: a short high note that slides up.
-  if (Math.random() > 0.6) {
-    const at = t + 0.8 + Math.random() * 1.5;
+// A plucked zither, like the Vietnamese đàn tranh: a bright quick start and a long ring, and the note slides
+// up into its pitch the way a player presses the string. Long notes get a little vibrato.
+function zither(c: AudioContext, out: AudioNode, freq: number, at: number, gain: number, dur: number) {
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(3600, at);
+  lp.frequency.exponentialRampToValueAtTime(1400, at + dur);
+  lp.connect(out);
+  for (const [mult, share, type] of [[1, 1, "triangle"], [2, 0.25, "sine"], [3, 0.08, "sine"]] as const) {
     const osc = c.createOscillator();
-    const g = c.createGain();
-    const f = 900 + Math.random() * 500;
-    osc.frequency.setValueAtTime(f, at);
-    osc.frequency.exponentialRampToValueAtTime(f * 1.9, at + 0.08);
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(0.018, at + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
-    osc.connect(g).connect(out);
+    const g = quiet(c);
+    osc.type = type;
+    const f = freq * mult;
+    osc.frequency.setValueAtTime(f * 0.972, at); // half a step under, then up into the note
+    osc.frequency.exponentialRampToValueAtTime(f, at + 0.07);
+    if (dur > 1) {
+      const lfo = c.createOscillator();
+      const depth = quiet(c);
+      lfo.frequency.value = 5.2;
+      depth.gain.setValueAtTime(0, at);
+      depth.gain.linearRampToValueAtTime(f * 0.006, at + 0.5);
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start(at);
+      lfo.stop(at + dur + 0.05);
+    }
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain * share, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur / mult);
+    osc.connect(g).connect(lp);
     osc.start(at);
-    osc.stop(at + 0.2);
+    osc.stop(at + dur / mult + 0.05);
   }
+}
+// G major five-note scale (G A B D E), bright and open, the sound of a lot of East Asian folk music.
+const SPA = [293.66, 329.63, 392, 440, 493.88, 587.33, 659.25, 783.99, 880];
+const SPA_BASS = [98, 82.41, 65.41, 73.42]; // G, E, C, D: one bar each, a warm, hopeful turn
+// Where the melody notes fall in a bar of eight eighths. Some bars are busy, some leave room to breathe.
+const SPA_RHYTHMS = [
+  [0, 2, 3, 4, 6],
+  [0, 1, 2, 4, 6, 7],
+  [0, 3, 4, 6],
+  [0, 2, 4, 5, 6],
+  [0, 4, 6, 7],
+];
+
+// The spa: an unhurried, melodic tune on a plucked zither over a soft low string, with a bowl now and then.
+function spaStep(c: AudioContext, out: AudioNode): number {
+  const eighth = 60 / 92 / 2; // 92 beats a minute: easy, not sleepy
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const bar = beat % SPA_BASS.length;
+  const root = SPA_BASS[bar];
+  // A low string on the first beat and its fifth halfway, so the tune has something to stand on.
+  zither(c, out, root, nextAt, 0.05, eighth * 7);
+  zither(c, out, root * 1.5, nextAt + eighth * 4, 0.03, eighth * 4);
+  // The melody walks the scale in small steps; the last note of every fourth bar rests on the home note.
+  const rhythm = SPA_RHYTHMS[(beat * 3 + Math.floor(beat / 4)) % SPA_RHYTHMS.length];
+  rhythm.forEach((pos, k) => {
+    const lastOfPhrase = bar === 3 && k === rhythm.length - 1;
+    last = lastOfPhrase ? 2 : Math.max(0, Math.min(SPA.length - 1, last + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
+    const next = rhythm[k + 1] ?? 8;
+    const len = Math.max(0.35, (next - pos) * eighth * 1.6);
+    zither(c, out, SPA[last], nextAt + pos * eighth, 0.035, lastOfPhrase ? eighth * 6 : len);
+  });
+  // A bowl rings in softly at the start of every fourth bar, a little of the old calm.
+  if (bar === 0) bowl(c, out, SPA[5] * 2, nextAt, 0.008, eighth * 10);
+  nextAt += eighth * 8;
   beat++;
-  return 3200 + Math.random() * 900;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
 }
 
 // The beat: a kick on every quarter, ticks in between, a rolling bass and a short pluck line.
 let noise: AudioBuffer | null = null;
-function hat(c: AudioContext, out: AudioNode, at: number, gain: number) {
-  if (!noise) {
+function noiseBuffer(c: AudioContext): AudioBuffer {
+  if (!noise || noise.sampleRate !== c.sampleRate) {
     noise = c.createBuffer(1, c.sampleRate * 0.1, c.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
+  return noise;
+}
+function hat(c: AudioContext, out: AudioNode, at: number, gain: number) {
+  noiseBuffer(c);
   const src = c.createBufferSource();
   const hp = c.createBiquadFilter();
-  const g = c.createGain();
+  const g = quiet(c);
   src.buffer = noise;
   hp.type = "highpass";
   hp.frequency.value = 7000;
-  g.gain.setValueAtTime(gain, at);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.002);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
   src.connect(hp).connect(g).connect(out);
   src.start(at);
@@ -167,7 +291,7 @@ function hat(c: AudioContext, out: AudioNode, at: number, gain: number) {
 }
 function kick(c: AudioContext, out: AudioNode, at: number) {
   const osc = c.createOscillator();
-  const g = c.createGain();
+  const g = quiet(c);
   osc.frequency.setValueAtTime(140, at);
   osc.frequency.exponentialRampToValueAtTime(45, at + 0.12);
   g.gain.setValueAtTime(0.0001, at);
@@ -180,7 +304,7 @@ function kick(c: AudioContext, out: AudioNode, at: number) {
 function synth(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, bright: number) {
   const osc = c.createOscillator();
   const lp = c.createBiquadFilter();
-  const g = c.createGain();
+  const g = quiet(c);
   osc.type = "sawtooth";
   osc.frequency.value = freq;
   lp.type = "lowpass";
@@ -205,12 +329,117 @@ function beatStep(c: AudioContext, out: AudioNode): number {
   for (let i = 0; i < 16; i++) {
     const at = nextAt + i * sixteenth;
     if (i % 4 === 0 && !(quiet && i >= 8)) kick(c, out, at);
-    if (i % 2 === 1) hat(c, out, at, i % 4 === 2 ? 0.035 : 0.02);
+    if (i % 4 === 2) hat(c, out, at, 0.016); // one soft tick between the kicks, not a fast metronome
     if (i % 4 === 2) synth(c, out, root * 2, at, sixteenth * 1.6, 0.05, 900);
     if (i % 4 === 3) synth(c, out, root * 2, at, sixteenth * 0.9, 0.03, 700);
     if (beat % 2 === 1 && i % 3 === 0) synth(c, out, PLUCK[(i / 3 + bar) % PLUCK.length], at, 0.18, 0.018, 2600);
   }
   nextAt += sixteenth * 16;
+  beat++;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
+}
+
+// Lo-fi: a slow, lazy groove. Soft kick and snare with a swing, warm electric piano chords, a little vinyl hiss.
+const LOFI_CHORDS = [
+  [220, 261.63, 329.63, 392], // A minor 7
+  [174.61, 220, 261.63, 329.63], // F major 7
+  [196, 246.94, 293.66, 349.23], // G 7
+  [164.81, 207.65, 246.94, 293.66], // E 7
+];
+function keys(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number) {
+  // A rounded electric piano: a sine with a gentle wobble and a soft bell on top.
+  for (const [mult, share] of [[1, 1], [2, 0.18]] as const) {
+    const osc = c.createOscillator();
+    const g = quiet(c);
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    osc.frequency.value = freq * mult;
+    lfo.frequency.value = 4.5;
+    depth.gain.value = freq * mult * 0.004;
+    lfo.connect(depth).connect(osc.frequency);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g).connect(out);
+    osc.start(at);
+    lfo.start(at);
+    osc.stop(at + dur + 0.05);
+    lfo.stop(at + dur + 0.05);
+  }
+}
+function snare(c: AudioContext, out: AudioNode, at: number, gain: number) {
+  noiseBuffer(c);
+  const src = c.createBufferSource();
+  const bp = c.createBiquadFilter();
+  const g = quiet(c);
+  src.buffer = noise;
+  bp.type = "bandpass";
+  bp.frequency.value = 1800;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+  src.connect(bp).connect(g).connect(out);
+  src.start(at);
+  src.stop(at + 0.1);
+}
+function lofiStep(c: AudioContext, out: AudioNode): number {
+  const eighth = 60 / 78 / 2; // 78 beats a minute
+  const swing = eighth * 0.18; // every second eighth comes a little late
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const chord = LOFI_CHORDS[beat % LOFI_CHORDS.length];
+  for (let i = 0; i < 8; i++) {
+    const at = nextAt + i * eighth + (i % 2 ? swing : 0);
+    if (i === 0 || i === 5) kick(c, out, at);
+    if (i === 2 || i === 6) snare(c, out, at, 0.035);
+    hat(c, out, at, i % 2 ? 0.008 : 0.014);
+  }
+  // The chord, slightly rolled like a lazy hand, and once more softly in the second half.
+  chord.forEach((f, k) => keys(c, out, f, nextAt + k * 0.025, eighth * 7, 0.022));
+  chord.slice(1).forEach((f, k) => keys(c, out, f * 2, nextAt + eighth * 5 + swing + k * 0.02, eighth * 2.5, 0.009));
+  synth(c, out, chord[0] / 2, nextAt, eighth * 3, 0.04, 300);
+  synth(c, out, chord[0] / 2, nextAt + eighth * 4, eighth * 2.5, 0.03, 300);
+  // Vinyl: a few random clicks.
+  for (let k = 0; k < 3; k++) hat(c, out, nextAt + Math.random() * eighth * 8, 0.006);
+  nextAt += eighth * 8;
+  beat++;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
+}
+
+// Arcade: a quick, cheerful tune in square waves, like an old handheld console.
+function chip(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, type: OscillatorType = "square") {
+  const osc = c.createOscillator();
+  const g = quiet(c);
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(gain, at);
+  g.gain.setValueAtTime(gain, at + dur * 0.7);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(out);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+// Two bars of tune each round, picked from four phrases. 0 = rest. C major, a bright five-note scale.
+const ARCADE_TUNES = [
+  [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33],
+  [523.25, 0, 523.25, 587.33, 659.25, 0, 783.99, 0],
+  [880, 783.99, 659.25, 783.99, 659.25, 587.33, 523.25, 0],
+  [587.33, 659.25, 587.33, 523.25, 440, 523.25, 587.33, 0],
+];
+const ARCADE_BASS = [130.81, 110, 87.31, 98]; // C, A, F, G
+function arcadeStep(c: AudioContext, out: AudioNode): number {
+  const eighth = 60 / 140 / 2; // 140 beats a minute
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const tune = ARCADE_TUNES[(beat + Math.floor(beat / 4)) % ARCADE_TUNES.length];
+  const root = ARCADE_BASS[beat % ARCADE_BASS.length];
+  for (let i = 0; i < 8; i++) {
+    const at = nextAt + i * eighth;
+    if (tune[i]) chip(c, out, tune[i], at, eighth * 0.85, 0.014);
+    chip(c, out, i % 2 ? root * 2 : root, at, eighth * 0.6, 0.03, "triangle"); // a jumping bass
+    if (i % 2 === 1) hat(c, out, at, 0.012);
+  }
+  // A sparkle at the end of every fourth round.
+  if (beat % 4 === 3) [1046.5, 1318.51, 1567.98].forEach((f, k) => chip(c, out, f, nextAt + eighth * 6 + k * 0.05, 0.08, 0.008));
+  nextAt += eighth * 8;
   beat++;
   return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
 }
@@ -222,11 +451,12 @@ function musicStep() {
   // Nothing is queued while the page is hidden or sound is not allowed yet, so notes never pile up.
   if (c && c.state === "running" && !document.hidden) {
     if (!musicOut) {
-      musicOut = c.createGain();
+      musicOut = quiet(c);
       musicOut.connect(c.destination);
     }
     musicOut.gain.setTargetAtTime(musicVol * 1.6, c.currentTime, 0.4);
-    wait = style === "spa" ? spaStep(c, musicOut) : style === "beat" ? beatStep(c, musicOut) : pianoStep(c, musicOut);
+    const steps = { piano: pianoStep, spa: spaStep, beat: beatStep, lofi: lofiStep, arcade: arcadeStep };
+    wait = steps[style](c, musicOut);
   } else nextAt = 0;
   musicTimer = window.setTimeout(musicStep, wait);
 }
@@ -255,7 +485,7 @@ function tone(freq: number, { type = "sine", dur = 0.2, gain = 0.2, at = 0, slid
   if (!c) return;
   const t = c.currentTime + at;
   const osc = c.createOscillator();
-  const g = c.createGain();
+  const g = quiet(c);
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
@@ -265,6 +495,86 @@ function tone(freq: number, { type = "sine", dur = 0.2, gain = 0.2, at = 0, slid
   osc.connect(g).connect(c.destination);
   osc.start(t);
   osc.stop(t + dur + 0.02);
+}
+
+// ---------- cooking ----------
+// Under the evening picture of the stove: a wok sizzles and crackles, a pot of rice bubbles softly.
+// It fades in, plays for dur seconds and fades out. Gives a function that fades it out early (a skipped dinner).
+let hiss: AudioBuffer | null = null;
+export function cooking(kind: "fry" | "boil", dur: number): () => void {
+  const c = audio();
+  if (!c) return () => {};
+  if (!hiss || hiss.sampleRate !== c.sampleRate) {
+    hiss = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = hiss.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t0 = c.currentTime + 0.02;
+  const end = t0 + dur;
+  const out = quiet(c);
+  out.connect(c.destination);
+  out.gain.setValueAtTime(0, t0);
+  out.gain.linearRampToValueAtTime(sfxVol, t0 + 0.25);
+  out.gain.setValueAtTime(sfxVol, end - 0.6);
+  out.gain.linearRampToValueAtTime(0, end);
+  // A bed of noise that runs the whole time: bright and hissing for the wok, a low murmur for the pot.
+  const bed = c.createBufferSource();
+  bed.buffer = hiss;
+  bed.loop = true;
+  const filter = c.createBiquadFilter();
+  const level = quiet(c);
+  if (kind === "fry") {
+    filter.type = "highpass";
+    filter.frequency.value = 2600;
+    // The sizzle swells and settles as the food is tossed.
+    for (let at = t0; at < end; at += 0.12) level.gain.setTargetAtTime(0.035 + Math.random() * 0.035, at, 0.05);
+  } else {
+    filter.type = "lowpass";
+    filter.frequency.value = 450;
+    level.gain.setValueAtTime(0.08, t0);
+  }
+  bed.connect(filter).connect(level).connect(out);
+  bed.start(t0);
+  bed.stop(end + 0.05);
+  // On top: little events. Crackles of fat for the wok, round bubbles popping for the pot.
+  const count = Math.round(dur * (kind === "fry" ? 16 : 7));
+  for (let k = 0; k < count; k++) {
+    const at = t0 + 0.1 + Math.random() * (dur - 0.3);
+    const g = quiet(c);
+    if (kind === "fry") {
+      const pop = c.createBufferSource();
+      const bp = c.createBiquadFilter();
+      pop.buffer = hiss;
+      bp.type = "bandpass";
+      bp.frequency.value = 2500 + Math.random() * 3000;
+      const len = 0.008 + Math.random() * 0.02;
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.06 + Math.random() * 0.08, at + 0.002); // 2 ms: a crackle, not a sharp click
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      pop.connect(bp).connect(g).connect(out);
+      pop.start(at, Math.random() * 1.5);
+      pop.stop(at + len + 0.01);
+    } else {
+      const osc = c.createOscillator();
+      const f = 170 + Math.random() * 230;
+      const len = 0.05 + Math.random() * 0.05;
+      osc.frequency.setValueAtTime(f, at);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.8, at + len);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.05 + Math.random() * 0.04, at + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      osc.connect(g).connect(out);
+      osc.start(at);
+      osc.stop(at + len + 0.02);
+    }
+  }
+  return () => {
+    const now = c.currentTime;
+    if (now >= end) return;
+    out.gain.cancelScheduledValues(now);
+    out.gain.setValueAtTime(out.gain.value, now);
+    out.gain.linearRampToValueAtTime(0, now + 0.15);
+  };
 }
 
 // A soft mallet note: a body plus a short bright tap on top.
@@ -291,6 +601,8 @@ export const sfx = {
     tone(392, { dur: 0.7, gain: 0.12 });
     tone(293.66, { dur: 0.9, gain: 0.12, at: 0.22 });
   },
+  // A row of the fridge or the shelf is full: a quick rising chord.
+  row: () => [659.25, 783.99, 987.77, 1318.5].forEach((f, i) => mallet(f, i * 0.055, 0.12)),
   morning: () => [523.25, 659.25, 783.99].forEach((f, i) => mallet(f, i * 0.1, 0.14)),
   dry: () => {
     tone(330, { dur: 0.35, gain: 0.16, slideTo: 220 });

@@ -177,7 +177,7 @@ async function countPlayer(today: number, userId: string) {
 
 app.get("/api/alley", async (c) => c.json<AlleyResponse>(await alleyView(context.userId)));
 
-// give = one day of your own supply, once a day. vote = one vote, you may change it. rescue = borrow water.
+// give = one day of your own supply, once a day. vote = one vote, final. rescue = borrow water.
 app.post("/api/alley/:action", async (c) => {
   const { userId } = context;
   if (!userId) return c.json<ErrorResponse>({ type: "error", message: "Log in to join the alley." }, 401);
@@ -200,12 +200,8 @@ app.post("/api/alley/:action", async (c) => {
     if ((await redis.hSetNX(userKey(today, userId), "gave", kind)) === 1) await redis.hIncrBy(dayKey(today), `gave_${kind}`, 1);
   } else if (action === "vote") {
     await countPlayer(today, userId);
-    const old = await redis.hGet(userKey(today, userId), "vote");
-    if (old !== kind) {
-      await redis.hSet(userKey(today, userId), { vote: kind });
-      await redis.hIncrBy(dayKey(today), `vote_${kind}`, 1);
-      if (old) await redis.hIncrBy(dayKey(today), `vote_${old}`, -1);
-    }
+    // One vote a day and it cannot be changed (voting with the majority pays a bonus).
+    if ((await redis.hSetNX(userKey(today, userId), "vote", kind)) === 1) await redis.hIncrBy(dayKey(today), `vote_${kind}`, 1);
   } else {
     return c.json<ErrorResponse>({ type: "error", message: "Unknown action." }, 404);
   }
@@ -227,7 +223,9 @@ app.post("/api/share", async (c) => {
   const today = calOf(Date.now());
   if ((await redis.hSetNX(userKey(today, userId), "shared", "1")) !== 1) return c.json<ShareResponse>({ type: "shared", already: true });
   // The text is put together here, so the game can only ever post a result, never free text.
-  const text = shareText(today, b.day, b.score, b.parts.map(Boolean), b.streak, "  \n");
+  // The kitchen picture: at most 12 rows of 6 known colour codes, anything else is dropped.
+  const grid = Array.isArray(b.grid) && b.grid.length <= 12 ? b.grid.filter((r) => Array.isArray(r) && r.length <= 6 && r.every((c) => ok(c, 7))) : [];
+  const text = shareText(today, b.day, b.score, b.parts.map(Boolean), b.streak, "  \n", grid);
   try {
     await reddit.submitComment({ id: postId, text, runAs: "USER" });
   } catch (error) {
