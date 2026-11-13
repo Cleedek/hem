@@ -8,7 +8,38 @@ import "./style.css";
 import { CONFIG, GRID_IDS, SUPPLY_ORDER, type GridId, type SupplyId } from "../shared/config";
 import * as G from "../shared/rules";
 import * as store from "./store";
-import { isMuted, setMuted, sfx } from "./audio";
+import { LANGS, deviceLang, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
+import { playDinner } from "./dinner";
+import { isMusic, isMuted, musicStyle, musicVolume, setMusicStyle, setMusicVolume, setSfxVolume, sfx, sfxVolume } from "./audio";
+
+// Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
+try {
+  setLang(localStorage.getItem("hem-lang") ?? deviceLang());
+} catch {
+  setLang(deviceLang());
+}
+document.documentElement.lang = getLang();
+// The fixed texts of the page are written in English in game.html: swap each one for its translation.
+{
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const text = n.nodeValue?.trim();
+    if (text && n.parentElement?.tagName !== "SCRIPT") n.nodeValue = n.nodeValue!.replace(text, t(text));
+  }
+  for (const el of document.querySelectorAll("[aria-label]")) el.setAttribute("aria-label", t(el.getAttribute("aria-label")!));
+}
+{
+  const pick = document.querySelector<HTMLSelectElement>("#pause-lang")!;
+  pick.innerHTML = LANGS.map((l) => `<option value="${l.id}"${l.id === getLang() ? " selected" : ""}>${l.name}</option>`).join("");
+  pick.addEventListener("change", () => {
+    try {
+      localStorage.setItem("hem-lang", pick.value);
+    } catch {
+      /* private window */
+    }
+    location.reload(); // the simplest way to redraw every text; the game is saved after every move
+  });
+}
 import { icon } from "./icons";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -88,13 +119,20 @@ const syncAlley = (action?: "give" | "vote" | "rescue", kind?: G.AlleyKind) => (
 function checkNewDay() {
   if (state.solo || daily.cal >= todayCal()) return;
   if (!$("#kitchen").classList.contains("is-active")) return;
-  for (const id of ["order", "alley", "card", "pause", "howto"]) close(id);
+  for (const id of ["order", "alley", "card", "pause", "howto", "shop"]) close(id);
   goNextDay();
 }
 
 try {
   setTheme(localStorage.getItem("hem-theme") === "dark");
-  setMuted(localStorage.getItem("hem-muted") === "1");
+  // Volumes from 0 to 100. Older saves only knew on and off ("hem-muted", "hem-music").
+  const vol = (key: string, off: boolean, normal: number) => {
+    const v = localStorage.getItem(key);
+    return v === null ? (off ? 0 : normal) : Number(v) / 100;
+  };
+  setSfxVolume(vol("hem-sfx-vol", localStorage.getItem("hem-muted") === "1", 1));
+  setMusicStyle(localStorage.getItem("hem-music-style"));
+  setMusicVolume(vol("hem-music-vol", localStorage.getItem("hem-music") === "0", 0.6)); // it starts with the first tap
 } catch {
   /* ignore */
 }
@@ -103,15 +141,35 @@ try {
 
 const BOX_SCALE = 1; // items in the delivery box are drawn at full size so their labels stay readable
 
+const WIDE = window.matchMedia("(min-width: 760px) and (min-height: 520px)");
+// The order list fades out only on the side where there is more to scroll to.
+function orderEdges() {
+  const el = $("#order-list");
+  el.classList.toggle("more-up", el.scrollTop > 4);
+  el.classList.toggle("at-end", el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+}
+$("#order-list").addEventListener("scroll", orderEdges, { passive: true });
+
 function layout() {
   const w = app.clientWidth;
   const h = app.clientHeight;
   const sizes = { fridge: G.gridSize(state, "fridge"), shelf: G.gridSize(state, "shelf") };
+  // The delivery box is two squares tall, three when something that tall is waiting in it.
+  const boxRows = Math.max(2, ...state.items.filter((i) => i.where === "box").map((i) => i.h));
+  boxEl.style.setProperty("--boxrows", String(boxRows));
   const cols = Math.max(sizes.fridge.cols, sizes.shelf.cols);
   const rows = sizes.fridge.rows + sizes.shelf.rows;
-  const byWidth = (w - 32 - 60 - 14) / cols;
-  const byHeight = (h - 278) / (rows + 2 * BOX_SCALE); // 278 = header, labels, gaps and the footer with its two buttons
-  cell = Math.floor(Math.max(30, Math.min(byWidth, byHeight, 76)));
+  // The water and gas column grows with the squares: 0.9 of a square, never under 46 px.
+  const fit = (room: number) => Math.min((room - 32) / (cols + 0.9), (room - 32 - 46) / cols);
+  if (WIDE.matches) {
+    // Wide window: the kitchen on the left, the delivery and the buttons on the right.
+    const inner = w - 64 - 32;
+    const left = inner - Math.max(300, inner * 0.42);
+    cell = Math.floor(Math.max(30, Math.min(fit(left), (h - 170) / rows, 84)));
+  } else {
+    const byHeight = (h - 278) / (rows + boxRows * BOX_SCALE); // 278 = header, labels, gaps and the footer with its two buttons
+    cell = Math.floor(Math.max(30, Math.min(fit(w - 32), byHeight, 76)));
+  }
   const root = document.documentElement.style;
   root.setProperty("--cell", `${cell}px`);
   root.setProperty("--bcell", `${Math.round(cell * BOX_SCALE)}px`);
@@ -121,25 +179,63 @@ function layout() {
   }
 }
 
+// A nudge for a player who seems stuck: after a few seconds of doing nothing with a full box,
+// one short message says what to do. If nothing in the box fits anywhere, it says how to make room.
+let idleTimer = 0;
+let nudged = "";
+function fitsSomewhere(item: G.Item): boolean {
+  for (const grid of item.any ? GRID_IDS : [item.home]) {
+    const { cols, rows } = G.gridSize(state, grid);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (G.canPlace(state, item, grid, x, y)) return true;
+  }
+  return false;
+}
+function watchIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(() => {
+    if (!$("#kitchen").classList.contains("is-active") || document.querySelector(".sheet-wrap.is-active, .slide.is-active") || drag || busy) return;
+    const inBox = state.items.filter((i) => i.where === "box");
+    if (!inBox.length) return;
+    const stuck = inBox.every((i) => !fitsSomewhere(i));
+    const kind = stuck ? "stuck" : "drag";
+    if (nudged === `${state.day}${kind}` || (kind === "drag" && state.day > 2)) return;
+    nudged = `${state.day}${kind}`;
+    toast(stuck ? t("No room left. What stays in the box is gone by morning: buy a row in Upgrades, or drag it down to sell it.") : t("Drag the delivery into the fridge and onto the shelf."), 5200);
+  }, 5000);
+}
+window.addEventListener("pointerdown", watchIdle, { passive: true });
+
 // ---------- small helpers ----------
 
 const dong = (n: number) => `${n.toLocaleString("en-US")} ₫`;
 const short = (n: number) => `${Math.round(n / 1000)}k`;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function daysText(n: number): string {
-  if (n <= 0) return "empty";
-  if (n === 1) return "last day";
-  return `${n} days`;
+  if (n <= 0) return t("empty");
+  if (n === 1) return t("last day");
+  return plural(n, "day");
 }
 
 let toastTimer = 0;
-function toast(text: string) {
+// A short message at the top. With an action it also carries one button (and stays a little longer).
+function toast(text: string, ms = 2400, action?: { label: string; run: () => void }) {
   const el = $("#toast");
-  el.textContent = text;
+  el.textContent = "";
+  el.append(Object.assign(document.createElement("span"), { textContent: text }));
+  el.classList.toggle("has-action", !!action);
+  if (action) {
+    const btn = document.createElement("button");
+    btn.className = "toast-btn";
+    btn.innerHTML = `${icon("cut")}<span>${action.label}</span>`;
+    btn.addEventListener("click", () => {
+      el.classList.remove("show");
+      action.run();
+    });
+    el.append(btn);
+  }
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove("show"), 2400);
+  toastTimer = window.setTimeout(() => el.classList.remove("show"), action ? Math.max(ms, 4000) : ms);
 }
 
 function show(screen: "menu" | "kitchen") {
@@ -209,9 +305,9 @@ function buildShape(item: G.Item, className: string, withArt = false): HTMLEleme
     add(`--cx:${cx};--cy:${cy};border-radius:${corner(!L && !T)} ${corner(!R && !T)} ${corner(!R && !B)} ${corner(!L && !B)}`);
     // Neighbouring squares are joined by small bridges, so the shape reads as one piece.
     if (R) add(`--cx:${cx};--cy:${cy};left:calc(var(--c) * ${cx + 1} - var(--pad) - 0.5px);width:calc(var(--pad) * 2 + 1px)`);
-    if (B) add(`--cx:${cx};--cy:${cy};top:calc(var(--c) * ${cy + 1} - var(--pad) - 0.5px);height:calc(var(--pad) * 2 + 1px)`);
+    if (B) add(`--cx:${cx};--cy:${cy};top:calc(var(--ch, var(--c)) * ${cy + 1} - var(--pad) - 0.5px);height:calc(var(--pad) * 2 + 1px)`);
     if (R && B && has(cx + 1, cy + 1))
-      add(`left:calc(var(--c) * ${cx + 1} - var(--pad) - 0.5px);top:calc(var(--c) * ${cy + 1} - var(--pad) - 0.5px);width:calc(var(--pad) * 2 + 1px);height:calc(var(--pad) * 2 + 1px)`);
+      add(`left:calc(var(--c) * ${cx + 1} - var(--pad) - 0.5px);top:calc(var(--ch, var(--c)) * ${cy + 1} - var(--pad) - 0.5px);width:calc(var(--pad) * 2 + 1px);height:calc(var(--pad) * 2 + 1px)`);
   }
   const back = tile.cloneNode(true) as HTMLElement;
   back.className = "tile-back";
@@ -248,14 +344,14 @@ function setLevel(el: HTMLElement, item: G.Item) {
 }
 
 function daysLabel(item: G.Item): string {
-  return item.left === 1 ? "1 day" : `${item.left} days`;
+  return plural(item.left, "day");
 }
 
 function buildItem(item: G.Item): HTMLElement {
   const el = buildShape(item, `item k-${item.kind}${item.dark ? " dark" : ""}`, true);
   el.dataset.id = String(item.id);
-  el.dataset.name = item.name; // shown above the item while it is held
-  el.setAttribute("aria-label", `${item.name}, ${daysLabel(item)} left`);
+  el.dataset.name = t(item.name); // shown above the item while it is held
+  el.setAttribute("aria-label", `${t(item.name)}, ${t`${daysLabel(item)} left`}`);
   setLevel(el, item);
   // The icon says what it is. The text only says how long it still lasts.
   const label = document.createElement("div");
@@ -263,7 +359,7 @@ function buildItem(item: G.Item): HTMLElement {
   // On a small phone "3 days" is wider than a one-square item, so it shortens to "3d" there.
   let topRow = 0;
   while (item.cells.some((c) => c[0] === topRow && c[1] === 0)) topRow++;
-  label.textContent = topRow * cell < 52 ? `${item.left}d` : daysLabel(item);
+  label.textContent = topRow * cell < 52 ? t`${item.left}d` : daysLabel(item);
   el.querySelector(".body")!.appendChild(label);
   if (item.left <= 1) el.classList.add("last-day");
   el.addEventListener("pointerdown", (e) => beginDrag(e, item, el));
@@ -289,10 +385,9 @@ function balanceIcon(el: HTMLElement) {
 }
 
 function mount(el: HTMLElement, item: G.Item) {
-  el.style.removeProperty("--c");
+  el.style.removeProperty("--ch");
   if (item.where === "box") {
-    // The box is two squares tall. Anything taller is shown smaller there, and grows back when picked up.
-    if (item.h > 2) el.style.setProperty("--c", `calc(var(--bcell) * 2 / ${item.h})`);
+
     boxEl.appendChild(el);
   } else {
     el.style.setProperty("--x", String(item.x));
@@ -325,84 +420,98 @@ const HOW: { art: string; color: string; dark?: boolean; title: string; text: st
   { art: "basket", color: CONFIG.items.rice.color, title: "Order for tomorrow", text: "It arrives in the morning.<br>Too much? Drag it down to sell it." },
   { art: "water", color: "var(--water)", dark: true, title: "Keep the water", text: "Your streak counts the days with water<br>in the barrel." },
   { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little and vote on what the neighbours order." },
-  { art: "next", color: "var(--ink)", dark: true, title: "Want more?", text: "After your day, play on in a solo kitchen." },
+  { art: "next", color: "#26262B", dark: true, title: "Want more?", text: "After your day, play on in a solo kitchen." },
 ];
 $("#how-steps").innerHTML = HOW.map((h) => {
   const pic = h.art === "ring" ? `<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7" opacity=".25"/><circle cx="10" cy="10" r="7" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 10 10)"/></svg>` : icon(h.art);
-  return `<div class="how-step"><div class="how-pic${h.dark ? " dark" : ""}" style="background:${h.color}">${pic}</div><div><b>${h.title}</b><span>${h.text}</span></div></div>`;
+  return `<div class="how-step"><div class="how-pic${h.dark ? " dark" : ""}" style="background:${h.color}">${pic}</div><div><b>${t(h.title)}</b><span>${t(h.text)}</span></div></div>`;
 }).join("");
 
-// "+ row" next to the name of the fridge and the shelf, in a solo kitchen that can still grow.
-// The first tap asks, the second one buys.
-let growArmed: GridId | null = null;
-let growTimer = 0;
-function renderGrow() {
-  for (const id of GRID_IDS) {
-    const btn = $(`[data-grow="${id}"]`) as HTMLButtonElement;
+// The shop: one more row for the fridge or the shelf. Solo kitchen only.
+function renderShop() {
+  const free = state.money - G.orderTotal(state);
+  $("#shop-list").innerHTML = GRID_IDS.map((id) => {
     const can = G.canExpand(state, id);
-    btn.classList.toggle("hidden", can === "never");
-    btn.classList.toggle("poor", can === "no-money");
-    btn.classList.toggle("armed", growArmed === id);
-    btn.textContent = growArmed === id ? `Buy for ${short(CONFIG.expand.price)}?` : `+ row · ${short(CONFIG.expand.price)}`;
-  }
+    const size = G.gridSize(state, id);
+    const level = state.more?.[id] ?? 0;
+    const max = CONFIG.expand.max[id];
+    const full = level >= max;
+    const label = full ? t("Done") : can === "never" ? t("Solo only") : short(G.expandPrice(state, id));
+    const dots = Array.from({ length: max }, (_, i) => `<i class="${i < level ? "on" : ""}"></i>`).join("");
+    return `<div class="shop-row">
+      <i class="shop-pic ${id}"></i>
+      <div class="shop-text"><b>${id === "fridge" ? t("Taller fridge") : t("Taller shelf")}</b><span>${full ? t`${size.cols} × ${size.rows}, as big as it gets` : t`${size.cols} × ${size.rows} now · one more row`}</span><em class="shop-dots">${dots}</em></div>
+      <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-buy="${id}">${label}</button>
+    </div>`;
+  }).join("");
+  $("#shop-note").textContent = G.orderTotal(state) > 0 ? t`You have ${dong(Math.max(0, free))} free after today's order.` : t`You have ${dong(Math.max(0, free))} free.`;
+  $("#shop-list").querySelectorAll<HTMLElement>("[data-buy]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.buy as GridId;
+      const can = G.canExpand(state, id);
+      if (can === "never") return;
+      if (can === "no-money" || !G.expand(state, id)) {
+        sfx.reject();
+        $("#shop-note").textContent = id === "fridge" ? t`A taller fridge costs ${dong(G.expandPrice(state, id))}. Save up, or order less today.` : t`A taller shelf costs ${dong(G.expandPrice(state, id))}. Save up, or order less today.`;
+        if (!REDUCED) btn.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 220 });
+        return;
+      }
+      save();
+      renderAll();
+      renderShop();
+      sfx.morning();
+      close("shop");
+      toast(id === "fridge" ? t("The fridge is one row taller.") : t("The shelf is one row taller."));
+      gridEls[id].animate([{ transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.3,1.45,.5,1)" });
+    }),
+  );
 }
-for (const id of GRID_IDS) {
-  $(`[data-grow="${id}"]`).addEventListener("click", () => {
-    const can = G.canExpand(state, id);
-    if (can === "no-money") {
-      sfx.reject();
-      return toast(`A bigger ${id} costs ${dong(CONFIG.expand.price)}. Save up, or order less today.`);
-    }
-    clearTimeout(growTimer);
-    if (growArmed !== id) {
-      growArmed = id;
-      sfx.tap();
-      growTimer = window.setTimeout(() => {
-        growArmed = null;
-        renderGrow();
-      }, 3000);
-      return renderGrow();
-    }
-    growArmed = null;
-    if (!G.expand(state, id)) return renderGrow();
-    save();
-    renderAll();
-    sfx.morning();
-    toast(`The ${id} is one row taller.`);
-    gridEls[id].animate([{ transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.3,1.45,.5,1)" });
-  });
-}
+$("#open-shop").addEventListener("click", () => {
+  sfx.tap();
+  renderShop();
+  open("shop");
+});
 
 function renderChrome() {
-  renderGrow();
+  $("#open-shop").classList.toggle("hidden", !state.solo && !CONFIG.expand.daily);
   $("#day-num").textContent = String(state.day);
   $("#streak-num").textContent = String(state.streak);
   const ev = CONFIG.events[G.eventOf(state)];
   const evEl = $("#event");
   evEl.style.setProperty("--dot", ev.color);
-  evEl.querySelector("span")!.textContent = ev.name;
+  evEl.querySelector("span")!.textContent = t(ev.name);
   const inBox = G.boxCount(state);
   $("#box-count").textContent = inBox ? `· ${inBox}` : "";
   // The first day explains itself: one short hint at a time, right where the next step is.
   const first = state.day === 1 && !state.solo && !state.orderConfirmed;
-  $("#box-hint").textContent = first && inBox ? "Drag into the fridge or onto the shelf" : "";
+  $("#box-hint").textContent = "";
   $("#primary").classList.toggle("nudge", first && inBox === 0);
   boxEl.classList.toggle("is-empty", inBox === 0);
   $("#solo-tag").classList.toggle("hidden", !state.solo);
-  $("#primary").textContent = doneToday() ? "Today's card" : state.orderConfirmed ? "Finish the day" : "Order for tomorrow";
+  $("#primary").textContent = doneToday() ? t("Today's card") : state.orderConfirmed ? t("Finish the day") : t("Order for tomorrow");
   const mode = $("#pause-mode");
   mode.classList.toggle("hidden", !solo);
-  mode.textContent = state.solo ? "Back to today's kitchen" : `Solo kitchen · Day ${solo?.day ?? 1}`;
+  mode.textContent = state.solo ? t("Back to today's kitchen") : t`Solo kitchen · Day ${solo?.day ?? 1}`;
   const restart = $("#pause-restart");
-  if (!restart.dataset.armed) restart.textContent = state.solo ? "End the solo game" : "Start over";
+  if (!restart.dataset.armed) restart.textContent = state.solo ? t("End the solo game") : t("Start over");
   $("#secondary").classList.toggle("hidden", !state.orderConfirmed);
   const sound = $("#pause-sound");
   sound.innerHTML = icon(isMuted() ? "volumeOff" : "volume");
   sound.classList.toggle("off", isMuted());
-  sound.setAttribute("aria-label", isMuted() ? "Sound is off. Turn it on" : "Sound is on. Turn it off");
+  sound.setAttribute("aria-label", isMuted() ? t("Sound is off. Turn it on") : t("Sound is on. Turn it off"));
+  const music = $("#pause-music");
+  music.innerHTML = icon(isMusic() ? "music" : "musicOff");
+  music.classList.toggle("off", !isMusic());
+  music.setAttribute("aria-label", isMusic() ? t("Music is on. Turn it off") : t("Music is off. Turn it on"));
+  ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
+  ($("#vol-sfx") as HTMLInputElement).value = String(Math.round(sfxVolume() * 100));
+  for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) b.setAttribute("aria-checked", String(b.dataset.style === musicStyle()));
+  for (const id of ["vol-music", "vol-sfx"]) $(`#${id}`).style.setProperty("--v", `${($(`#${id}`) as HTMLInputElement).value}%`);
+  // The button in the corner shows a crossed speaker only when everything is silent.
+  $("#pause-audio").innerHTML = icon(isMuted() && !isMusic() ? "volumeOff" : "volume");
   const theme = $("#pause-theme");
   theme.innerHTML = icon(isDark() ? "sun" : "moon");
-  theme.setAttribute("aria-label", isDark() ? "Dark mode is on. Switch to light" : "Light mode is on. Switch to dark");
+  theme.setAttribute("aria-label", isDark() ? t("Dark mode is on. Switch to light") : t("Light mode is on. Switch to dark"));
 }
 
 // Light or dark. A plain switch in the menu, remembered on this device.
@@ -417,7 +526,16 @@ function setTheme(dark: boolean) {
 
 const doneToday = () => !state.solo && state.done;
 
+function cutInHalf(item: G.Item) {
+  if (!state.items.includes(item) || !G.halve(state, item)) return;
+  sfx.snap(0);
+  renderAll();
+  save();
+  toast(item.where === "box" ? t("Cut in half.") : t("Cut in half. The other half is in the delivery box."));
+}
+
 function renderAll() {
+  watchIdle();
   layout(); // the solo kitchen may have a taller fridge or shelf than the daily one
   renderItems();
   renderTank("water", state.water);
@@ -459,12 +577,12 @@ function beginDrag(e: PointerEvent, item: G.Item, el: HTMLElement) {
   const offX = ((e.clientX - r.left) / r.width) * item.w * cell;
   const offY = ((e.clientY - r.top) / r.height) * item.h * cell + (e.pointerType === "touch" ? cell * 0.8 : 0);
   drag = { item, el, ghost: buildShape(item, "ghost"), offX, offY, next: el.nextElementSibling, fromBox: el.parentElement === boxEl, startX: e.clientX, startY: e.clientY, moved: false, overSell: false, x: 0, y: 0, target: null };
-  el.style.removeProperty("--c");
+  el.style.removeProperty("--ch");
   layer.appendChild(el);
   el.classList.add("dragging");
   // While something is held, the bottom of the kitchen is a neighbour who will buy it.
   const offer = G.sellPrice(item);
-  sellEl.innerHTML = offer > 0 ? `${icon("coin")}<span>Sell to a neighbour · ${short(offer)}</span>` : "<span>Nobody wants to buy this</span>";
+  sellEl.innerHTML = offer > 0 ? `${icon("coin")}<span>${t`Sell to a neighbour · ${short(offer)}`}</span>` : `<span>${t("Nobody wants to buy this")}</span>`;
   sellEl.classList.toggle("none", offer <= 0);
   sellEl.classList.remove("over");
   $("#kitchen").classList.add("holding");
@@ -497,7 +615,14 @@ function moveDrag(e: PointerEvent) {
   drag.y = e.clientY - drag.offY;
   drag.el.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0)`;
   const s = sellEl.getBoundingClientRect();
-  drag.overSell = drag.moved && e.clientY > s.top - 6;
+  // Narrow screen: the buttons are the bottom edge, so anything dragged below them is sold.
+  // Wide window: the buttons sit in the right column, so the item must really be over the pill.
+  const near = 18;
+  drag.overSell =
+    drag.moved &&
+    (WIDE.matches
+      ? e.clientX > s.left - near && e.clientX < s.right + near && e.clientY > s.top - near && e.clientY < s.bottom + near
+      : e.clientY > s.top - 6);
   sellEl.classList.toggle("over", drag.overSell);
   const t = drag.overSell ? null : findTarget(drag.item, drag.x, drag.y);
   drag.target = t;
@@ -524,7 +649,7 @@ function endDrag(e: PointerEvent) {
       drag = null;
       ghost.remove();
       sfx.confirm();
-      toast(`Sold for ${dong(got)}`);
+      toast(t`Sold for ${dong(got)}`);
       el.animate([{ opacity: 1 }, { opacity: 0, transform: `${el.style.transform} scale(.6)` }], { duration: 220, easing: "ease-in", fill: "forwards" });
       window.setTimeout(() => el.remove(), 240);
       renderChrome();
@@ -539,9 +664,11 @@ function endDrag(e: PointerEvent) {
 
   let placed = false;
   if (!moved) {
-    toast(`${item.name} · ${daysLabel(item)} left · ${item.home === "fridge" ? "fridge" : "shelf"}`);
+    const about = `${t(item.name)} · ${t`${daysLabel(item)} left`} · ${item.any ? `${t("fridge")}, ${t("shelf")}` : item.home === "fridge" ? t("fridge") : t("shelf")}`;
+    // Something that can be cut offers a knife: one half stays, the other goes into the delivery box.
+    toast(about, 2400, G.canHalve(item) && !doneToday() ? { label: t("Cut in half"), run: () => cutInHalf(item) } : undefined);
   } else if (overSell) {
-    toast("Nobody wants to buy this");
+    toast(t("Nobody wants to buy this"));
     sfx.reject();
   } else if (target?.ok) {
     item.where = target.grid;
@@ -550,7 +677,7 @@ function endDrag(e: PointerEvent) {
     placed = true;
   } else if (target) {
     const home = item.home;
-    toast(home !== target.grid ? `That goes ${home === "fridge" ? "in the fridge" : "on the shelf"}` : "No room there");
+    toast(home !== target.grid ? (home === "fridge" ? t("That goes in the fridge") : t("That goes on the shelf")) : t("No room there"));
     const g = gridEls[target.grid];
     g.classList.remove("shake");
     void g.offsetWidth;
@@ -608,10 +735,10 @@ function supplyColor(id: SupplyId): string {
 function renderOrder() {
   const total = G.orderTotal(state);
   $("#budget-num").textContent = dong(state.money - total);
-  $("#budget-sub").textContent = total ? `${dong(total)} in the order` : `+${short(CONFIG.budget.perDay)} arrives every morning`;
-  $("#order-confirm").textContent = total ? "Confirm order" : "Order nothing";
+  $("#budget-sub").textContent = total ? t`${dong(total)} in the order` : t`+${short(CONFIG.budget.perDay)} arrives every morning`;
+  $("#order-confirm").textContent = total ? t("Confirm order") : t("Order nothing");
   $("#order-hint").textContent =
-    state.day === 1 && !state.solo && !state.order.water ? "Your barrel runs dry tonight. Add water first, then anything on its last day." : "";
+    state.day === 1 && !state.solo && !state.order.water ? t("Your barrel runs dry tonight. Add water first, then anything on its last day.") : "";
 
   const todayId = G.eventOf(state);
   const list = $("#order-list");
@@ -627,27 +754,33 @@ function renderOrder() {
     const cheap = todayId === "sale" && id === "veg";
     // The special changes every day, so its row shows what it is today.
     const sp = id === "special" ? G.specialFor(state.cal) : null;
-    const name = sp ? sp.name : G.nameOf(id);
-    let sub = now <= 0 ? "Empty" : now === 1 ? "Last day" : `${now} days left`;
-    if (id === "veg") sub += ` · ${CONFIG.veg.perDay} a day`;
-    if (sp) sub = `Today only · ${plural(sp.freshDays, "day")}`;
+    const name = t(sp ? sp.name : G.nameOf(id));
+    let sub = now <= 0 ? t("None at home") : now === 1 ? t("Runs out tonight") : t`Enough for ${plural(now, "day")}`;
+    if (id === "veg") sub += ` · ${t`${CONFIG.veg.perDay} a day`}`;
+    if (sp) sub = t`Today only · keeps ${plural(sp.freshDays, "day")}`;
     const row = document.createElement("div");
     row.className = "row" + (sp ? " special" : now <= 1 ? " low" : "");
     row.innerHTML = `
       <div class="row-icon"></div>
       <div class="row-main">
-        <div class="row-name">${name}</div>
-        <div class="row-sub">${sub}${qty && after !== now && !sp ? ` <b>→ ${after}</b>` : ""}${late ? " <em>· a day late</em>" : ""}</div>
+        <div class="row-name">${name}<span class="row-shape"></span></div>
+        <div class="row-sub">${sub}${qty && after !== now && !sp ? ` <b>→ ${after}</b>` : ""}${late ? ` <em>· ${t("a day late")}</em>` : ""}</div>
       </div>
       <div class="row-price${cheap ? " cheap" : ""}">${short(G.priceOf(state, id))}</div>
       <div class="stepper">
-        <button class="step minus" ${qty ? "" : "disabled"} aria-label="Less ${name}"></button>
+        <button class="step minus" ${qty ? "" : "disabled"} aria-label="${t`Less ${name}`}"></button>
         <span class="qty${qty ? " on" : ""}">${qty}</span>
-        <button class="step plus" ${G.canAdd(state, id) ? "" : "disabled"} aria-label="More ${name}"><i></i></button>
+        <button class="step plus" ${G.canAdd(state, id) ? "" : "disabled"} aria-label="${t`More ${name}`}"><i></i></button>
       </div>`;
     // The same colour and icon as the item in the kitchen, so the two are easy to connect.
     const sample = id === "water" || id === "gas" ? null : G.sample(state, id);
     row.querySelector(".row-icon")!.innerHTML = `<i class="chip-ico${!sample || sample.dark ? " dark" : ""}" style="background:${sample ? sample.color : supplyColor(id)}">${icon(sample ? sample.art : id)}</i>`;
+    // How much room one package takes: its shape drawn in small squares, to plan the fridge and the shelf.
+    if (sample && id !== "veg") {
+      const w = Math.max(...sample.cells.map((c) => c[0])) + 1;
+      const h = Math.max(...sample.cells.map((c) => c[1])) + 1;
+      row.querySelector(".row-shape")!.innerHTML = `<svg viewBox="0 0 ${w * 8} ${h * 8}" width="${w * 8}" height="${h * 8}" aria-hidden="true">${sample.cells.map((c) => `<rect x="${c[0] * 8 + 0.5}" y="${c[1] * 8 + 0.5}" width="7" height="7" rx="2"/>`).join("")}</svg>`;
+    }
     row.querySelector(".minus")!.addEventListener("click", () => {
       state.order[id]--;
       sfx.minus();
@@ -664,18 +797,19 @@ function renderOrder() {
   }
 
   const tomorrow = CONFIG.events[G.eventFor(state.cal + 1)];
-  $("#forecast").innerHTML = `<i style="background:${tomorrow.color}"></i><div><b>Tomorrow: ${tomorrow.name}</b><span>${tomorrow.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"))}</span></div>`;
+  $("#forecast").innerHTML = `<i style="background:${tomorrow.color}"></i><div><b>${t`Tomorrow: ${t(tomorrow.name)}`}</b><span>${t(tomorrow.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night")))}</span></div>`;
 }
 
 function openOrder() {
   sfx.tap();
   renderOrder();
   open("order");
+  orderEdges();
 }
 
 // ---------- the alley ----------
 
-const ALLEY_NAMES: Record<G.AlleyKind, string> = { water: "Water", rice: "Rice", gas: "Gas" };
+const alleyName = (k: G.AlleyKind) => (k === "water" ? t("Water") : k === "rice" ? t("Rice") : t("Gas"));
 
 // reveal = the player has just voted for the first time today: the bars grow and the numbers count up.
 function renderAlley(reveal = false) {
@@ -684,7 +818,7 @@ function renderAlley(reveal = false) {
   const gauge = (k: G.AlleyKind) => `
     <div class="a-gauge ${k}${a.stock[k] <= 0 ? " empty" : a.stock[k] <= A.dailyUse ? " low" : ""}">
       <div class="a-vessel"><div class="fill" style="height:${(a.stock[k] / A.cap) * 100}%"></div></div>
-      <div class="tank-name">${ALLEY_NAMES[k]}</div>
+      <div class="tank-name">${alleyName(k)}</div>
       <div class="tank-days">${daysText(a.stock[k])}</div>
     </div>`;
   const held = Array.from({ length: A.weekGoal }, (_, i) => `<i class="${i < a.held ? "on" : ""}"></i>`).join("");
@@ -695,34 +829,34 @@ function renderAlley(reveal = false) {
   $("#alley-body").innerHTML = `
     <div class="a-gauges">${gauge("rice")}${gauge("water")}${gauge("gas")}</div>
     <div class="a-info"><b>${a.neighbours}</b> neighbours chipped in today</div>
-    <div class="a-held"><div class="held-dots">${held}</div><span>Stocked ${a.held} of ${A.weekGoal} nights${a.badges ? ` · ${plural(a.badges, "badge")}` : ""}</span></div>
+    <div class="a-held"><div class="held-dots">${held}</div><span>${t`Stocked ${a.held} of ${A.weekGoal} nights`}${a.badges ? ` · ${plural(a.badges, "badge")}` : ""}</span></div>
 
-    <h3 class="a-title">Give one day of yours</h3>
+    <h3 class="a-title">${t("Give one day of yours")}</h3>
     <div class="a-chips">
-      ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${ALLEY_NAMES[k]}</button>`).join("")}
+      ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${alleyName(k)}</button>`).join("")}
     </div>
-    <div class="a-hint" id="give-hint">${gave ? `Thank you. The alley got your ${ALLEY_NAMES[gave].toLowerCase()}.` : "Costs you one day of that supply. You need at least two."}</div>
+    <div class="a-hint" id="give-hint">${gave ? t`Thank you. The alley got this from you: ${low(alleyName(gave))}.` : t("Costs you one day of that supply. You need at least two.")}</div>
 
-    <h3 class="a-title">What should the alley order?</h3>
+    <h3 class="a-title">${t("What should the alley order?")}</h3>
     <div class="a-votes${vote ? "" : " open"}">
       ${G.ALLEY_KINDS.map((k) => {
         const n = G.votesFor(state, k);
         return `<button class="v-row${vote === k ? " on" : ""}" data-vote="${k}">
-          <span>${ALLEY_NAMES[k]}</span>
+          <span>${alleyName(k)}</span>
           <div class="v-bar"><i data-w="${vote ? (n / most) * 100 : 0}" style="width:${vote && !reveal ? (n / most) * 100 : 0}%;background:${supplyColor(k)}"></i></div>
           <b data-n="${n}">${vote ? (reveal ? 0 : n) : "?"}</b>
         </button>`;
       }).join("")}
     </div>
-    <div class="a-hint">${vote ? "You can still change your vote today." : "Tap one to vote. Then you see how the neighbours voted."}</div>
+    <div class="a-hint">${vote ? t("You can still change your vote today.") : t("Tap one to vote. The winner gets more stock tonight. An alley that never runs empty for a week earns everyone a badge, and it lends you water when your barrel is dry.")}</div>
     ${
       realAlley() && streaks?.leaders.length
-        ? `<div class="unit-label">Longest water streaks</div>
+        ? `<div class="unit-label">${t("Longest water streaks")}</div>
     <div class="a-leaders">${streaks.leaders.map((l, i) => `<div><i>${i + 1}</i><span>${l.name.replace(/[<>&]/g, "")}</span><b>${plural(l.streak, "day")}</b></div>`).join("")}</div>
-    ${streaks.rank ? `<div class="a-hint">You are number ${streaks.rank}.</div>` : ""}`
+    ${streaks.rank ? `<div class="a-hint">${t`You are number ${streaks.rank}.`}</div>` : ""}`
         : ""
     }
-    ${realAlley() ? "" : `<p class="a-note">${state.solo ? "Solo kitchen: these neighbours are simulated." : "Outside Reddit the neighbours are simulated."}</p>`}`;
+    ${realAlley() ? "" : `<p class="a-note">${state.solo ? t("Solo kitchen: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated.")}</p>`}`;
 
   $("#alley-body").querySelectorAll<HTMLElement>("[data-give]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -731,13 +865,13 @@ function renderAlley(reveal = false) {
         // A greyed gift still answers: it says why it cannot be given.
         if (state.today.gave === k) return;
         const left = G.daysLeft(state, k);
-        const name = ALLEY_NAMES[k].toLowerCase();
+        const name = low(alleyName(k));
         const hint = $("#give-hint");
         hint.textContent = state.today.gave
-          ? "One gift a day. You can give again tomorrow."
+          ? t("One gift a day. You can give again tomorrow.")
           : left <= 0
-            ? `You have no ${name} to give.`
-            : `You only have ${plural(left, "day")} of ${name}. Keep it, you need at least two to give.`;
+            ? t`Nothing to give here: ${name}.`
+            : t`Only ${plural(left, "day")} left (${name}). Keep it, you need at least two to give.`;
         hint.classList.add("warn");
         sfx.tap();
         if (!REDUCED) {
@@ -815,15 +949,15 @@ function renderCard() {
   }
   $("#card").classList.toggle("is-daily", !state.solo);
   $("#card-note").textContent = state.solo
-    ? "Solo kitchen. Nothing here changes your streak or the alley."
-    : "Done for today. Your next delivery comes tomorrow.";
+    ? t("Solo kitchen. Nothing here changes your streak or the alley.")
+    : t("Done for today. Your next delivery comes tomorrow.");
   $("#card-bored").classList.toggle("hidden", state.solo);
-  $("#card-next").textContent = state.solo ? "Next day" : solo ? `Continue solo · Day ${solo.day}` : "Keep playing solo";
+  $("#card-next").textContent = state.solo ? t("Next day") : solo ? t`Continue solo · Day ${solo.day}` : t("Keep playing solo");
   $("#card-next").classList.toggle("outline", !state.solo);
   $("#card-share").classList.toggle("outline", state.solo);
-  $("#card-share").textContent = realAlley() ? "Share as a comment" : "Share result";
+  $("#card-share").textContent = realAlley() ? t("Share as a comment") : t("Share result");
   const sc = G.score(state);
-  $("#card-kicker").textContent = `Day ${state.day} · ${CONFIG.events[G.eventOf(state)].name}`;
+  $("#card-kicker").textContent = `${t`Day ${state.day}`} · ${t(CONFIG.events[G.eventOf(state)].name)}`;
   $("#card-score").textContent = String(REDUCED ? sc.total : 0);
   $("#card-score").classList.toggle("perfect", REDUCED && sc.total >= 100);
 
@@ -848,7 +982,7 @@ function renderCard() {
   const a = state.alley;
   $("#card-body").innerHTML =
     sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}${REDUCED ? "" : " wait"}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
-    `<div class="c-foot"><span><b>${state.streak}</b> day streak</span><span>Alley stocked <b>${a.held}</b> of ${CONFIG.alley.weekGoal} nights</span></div>`;
+    `<div class="c-foot"><span>${t`${`<b>${state.streak}</b>`} day streak`}</span><span>${t`Alley stocked ${`<b>${a.held}</b>`} of ${CONFIG.alley.weekGoal} nights`}</span></div>`;
   if (REDUCED) return;
 
   // The result arrives one line at a time: each part you earned rings a note higher and adds to the score.
@@ -911,9 +1045,12 @@ function shareText(): string {
 
 // ---------- night and morning ----------
 
-function line(kind: string, title: string, text: string, dot?: string) {
-  return `<div class="m-line ${kind}"${dot ? ` style="--dot:${dot}"` : ""}><i></i><div><b>${title}</b><span>${text}</span></div></div>`;
+// One line of the morning report. With "art" it gets a small icon in its colour instead of the dot.
+function line(kind: string, title: string, text: string, dot?: string, art?: string) {
+  return `<div class="m-line ${kind}${art ? " has-ico" : ""}"${dot ? ` style="--dot:${dot}"` : ""}>${art ? icon(art) : "<i></i>"}<div><b>${title}</b><span>${text}</span></div></div>`;
 }
+const EVENT_ART: Record<string, string> = { calm: "calm", heat: "sun", rain: "rain", power: "bolt", guests: "guests", sale: "tag", strait: "ship" };
+const SURPRISE_ART: Record<string, string> = { ants: "ants", blackout: "bolt", leak: "leak", gift: "gift", auntie: "cash", pocket: "cash", lottery: "cash", refund: "cash" };
 
 function showMorning(report: G.Report | null) {
   const body: string[] = [];
@@ -922,54 +1059,56 @@ function showMorning(report: G.Report | null) {
   $("#morning").classList.toggle("dry", !!report?.waterOut);
   $("#morning-rescue").classList.toggle("hidden", !G.canRescue(state));
   if (!report) {
-    $("#morning-kicker").textContent = "Day 1";
-    $("#morning-title").textContent = "Your first delivery is here.";
-    body.push(line("in", "Unpack the box", "Drag everything into the fridge and onto the shelf."));
-    body.push(line("warn", "The barrel is almost empty", "Order water today, it arrives tomorrow morning."));
-    ok.textContent = "Unpack";
+    $("#morning-kicker").textContent = t`Day ${1}`;
+    $("#morning-title").textContent = t("Your first delivery is here.");
+    body.push(line("in", t("Unpack the box"), t("Drag everything into the fridge and onto the shelf."), undefined, "basket"));
+    body.push(line("warn", t("The barrel is almost empty"), t("Order water today, it arrives tomorrow morning."), undefined, "water"));
+    ok.textContent = t("Unpack");
   } else {
-    $("#morning-kicker").textContent = `Day ${state.day}`;
+    $("#morning-kicker").textContent = t`Day ${state.day}`;
     if (report.waterOut) {
-      $("#morning-title").textContent = "The barrel ran dry.";
-      body.push(line("bad", "Out of water", report.streakBefore > 0 ? `Your ${report.streakBefore} day streak is back to 0.` : "Your streak stays at 0."));
+      $("#morning-title").textContent = t("The barrel ran dry.");
+      body.push(line("bad", t("Out of water"), report.streakBefore > 0 ? t`Your ${report.streakBefore} day streak is back to 0.` : t("Your streak stays at 0."), undefined, "leak"));
     } else {
-      $("#morning-title").textContent = `${plural(state.streak, "day")} with water.`;
+      $("#morning-title").textContent = t`${plural(state.streak, "day")} with water.`;
     }
     // First what yesterday's event did in the night, in plain words.
     if (report.eventText) {
       const was = CONFIG.events[report.nightEvent];
-      body.push(line("surprise", `Last night: ${was.name}`, report.eventText, was.color));
+      body.push(line("surprise", t`Last night: ${t(was.name)}`, report.eventText, "var(--bad)", EVENT_ART[report.nightEvent]));
     }
     // Then a surprise: nobody told you about it yesterday.
     if (report.surprise) {
       const k = CONFIG.surprises.kinds[report.surprise.id];
-      body.push(line("surprise", k.name, report.surprise.text, k.color));
+      // Good luck is green, bad luck is red, whatever it was.
+      const good = "money" in k || report.surprise.id === "gift";
+      body.push(line("surprise", t(k.name), report.surprise.text, good ? "var(--good)" : "var(--bad)", SURPRISE_ART[report.surprise.id]));
     }
     // What the night took, in words. The same things then leave the kitchen when this sheet closes.
     if (report.dinner.length) {
       // More than five things would be a long sentence: name the first four and count the rest.
-      const all = report.dinner;
-      const d = all.length > 5 ? [...all.slice(0, 4), `${all.length - 4} more`] : all;
-      const list = d.length > 1 ? `${d.slice(0, -1).join(", ")} and ${d[d.length - 1]}` : d[0];
-      body.push(line("mute", "Used yesterday", `${list[0].toUpperCase()}${list.slice(1)}.${report.noGas ? " No gas, so nothing was cooked." : ""}`));
+      const all = report.dinner.map((n) => low(t(n.charAt(0).toUpperCase() + n.slice(1))));
+      const d = all.length > 5 ? [...all.slice(0, 4), t`${all.length - 4} more`] : all;
+      const list = listOf(d);
+      body.push(line("mute", t("Used yesterday"), `${list[0].toUpperCase()}${list.slice(1)}.${report.noGas ? ` ${t("No gas, so nothing was cooked.")}` : ""}`, undefined, "dinner"));
     }
-    body.push(line("", `Today: ${ev.name}`, ev.text, ev.color));
+    body.push(line("", t`Today: ${t(ev.name)}`, t(ev.text), ev.color, EVENT_ART[G.eventOf(state)]));
     body.push(
       report.delivered.length
-        ? line("in", "Delivered", report.delivered.map((d) => (d.count > 1 ? `${d.count} × ${d.name}` : d.name)).join(", "))
-        : line("mute", "No delivery", report.delayed.length ? "The rain held everything up." : "You ordered nothing yesterday."),
+        ? line("in", t("Delivered"), report.delivered.map((d) => (d.count > 1 ? `${d.count} × ${t(d.name)}` : t(d.name))).join(", "), undefined, "truck")
+        : line("mute", t("No delivery"), report.delayed.length ? t("The rain held everything up.") : t("You ordered nothing yesterday."), undefined, "truck"),
     );
-    if (report.delayed.length) body.push(line("warn", "Held up by the rain", `${report.delayed.join(", ")} will come tomorrow.`));
-    if (report.spoiled) body.push(line("bad", "Spoiled", `${plural(report.spoiled, "piece")} of produce went bad.`));
-    if (report.lost.length) body.push(line("bad", "Left in the box", `${report.lost.join(", ")}. Gone by morning.`));
-    const out = report.out.filter((id) => id !== "water").map((id) => G.nameOf(id));
-    if (out.length) body.push(line("warn", "You are out of", out.join(", ")));
+    if (report.delayed.length) body.push(line("warn", t("Held up by the rain"), t`Coming tomorrow: ${report.delayed.map((n) => t(n)).join(", ")}.`, undefined, "rain"));
+    if (report.spoiled) body.push(line("bad", t("Spoiled"), t`Produce that went bad: ${plural(report.spoiled, "piece")}.`, undefined, "trash"));
+    if (report.lost.length) body.push(line("bad", t("Left in the box"), `${report.lost.map((n) => t(n)).join(", ")}. ${t("Gone by morning.")}`, undefined, "trash"));
+    const out = report.out.filter((id) => id !== "water").map((id) => t(G.nameOf(id)));
+    if (out.length) body.push(line("warn", t("You are out of"), out.join(", "), undefined, "alert"));
     body.push(
       report.alleyBadge
-        ? line("in", "The alley held for a week", "Everyone who chipped in gets a badge.")
-        : line("mute", "The alley", `Voted to order ${ALLEY_NAMES[report.alleyWinner].toLowerCase()}.`),
+        ? line("in", t("The alley held for a week"), t("Everyone who chipped in gets a badge."), undefined, "handshake")
+        : line("mute", t("The alley"), t`The neighbours voted to order: ${low(alleyName(report.alleyWinner))}.`, undefined, "handshake"),
     );
-    ok.textContent = G.boxCount(state) ? "Unpack" : "Start the day";
+    ok.textContent = G.boxCount(state) ? t("Unpack") : t("Start the day");
   }
   $("#morning-body").innerHTML = body.join("");
   open("morning");
@@ -993,10 +1132,10 @@ function showMorning(report: G.Report | null) {
     renderTank("water", state.water);
     renderChrome();
     $("#morning").classList.remove("dry");
-    $("#morning-title").textContent = "The alley shared its water.";
+    $("#morning-title").textContent = t("The alley shared its water.");
     $("#morning-rescue").classList.add("hidden");
     $("#morning-body").firstElementChild?.remove();
-    $("#morning-body").insertAdjacentHTML("afterbegin", line("in", "Streak saved", `You can borrow again in ${CONFIG.alley.rescueEveryDays} days.`, "var(--water)"));
+    $("#morning-body").insertAdjacentHTML("afterbegin", line("in", t("Streak saved"), t`You can borrow again in ${plural(CONFIG.alley.rescueEveryDays, "day")}.`, "var(--water)", "water"));
   };
 }
 
@@ -1026,6 +1165,12 @@ const NIGHT_MS = REDUCED ? 900 : 1500;
 function goNextDay() {
   if (busy) return;
   busy = true;
+  // First the evening: the family the kitchen is kept for sits down to dinner.
+  const special = state.items.find((i) => i.kind === "special" && i.where !== "box")?.name ?? null;
+  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED }).then(startNight);
+}
+function startNight() {
+  $("#night").classList.add("after-dinner");
   sfx.night();
   open("night");
   window.setTimeout(async () => {
@@ -1063,7 +1208,7 @@ function goNextDay() {
       for (const { el, now } of waiting) {
         if (now) {
           setLevel(el, now); // the level sinks to today's
-          if (report.extra[now.id]) floatNote(el, `−${report.extra[now.id]} ${report.extra[now.id] === 1 ? "day" : "days"}`);
+          if (report.extra[now.id]) floatNote(el, `−${plural(report.extra[now.id], "day")}`);
           if (hit.includes(now.id)) el.animate([{ transform: "translateX(0)" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "translateX(-2px)" }, { transform: "translateX(0)" }], { duration: 420, delay: 120, easing: "ease-in-out" });
           continue;
         }
@@ -1094,10 +1239,10 @@ function renderTitle() {
   const saved = load();
   const cont = $("#continue");
   cont.classList.toggle("hidden", !saved);
-  if (saved) cont.textContent = `Continue · Day ${saved.daily.day}`;
+  if (saved) cont.textContent = t`Continue · Day ${saved.daily.day}`;
   const fresh = $("#new");
   delete fresh.dataset.armed;
-  fresh.textContent = saved ? "New game" : "Play";
+  fresh.textContent = saved ? t("New game") : t("Play");
   fresh.classList.toggle("outline", !!saved);
 }
 
@@ -1117,7 +1262,7 @@ function startNew() {
 $("#new").addEventListener("click", (e) => {
   const btn = e.currentTarget as HTMLElement;
   const saved = load();
-  if (saved && !confirmTap(btn, `Erase day ${saved.daily.day}?`)) return;
+  if (saved && !confirmTap(btn, t`Erase day ${saved.daily.day}?`)) return;
   startNew();
 });
 
@@ -1152,18 +1297,60 @@ $("#pause-theme").addEventListener("click", () => {
   renderChrome();
   sfx.tap();
 });
-$("#pause-sound").addEventListener("click", () => {
-  setMuted(!isMuted());
+// Sound: the speaker in the corner of the menu opens two sliders, one for the music and one for the effects.
+// The small icon in front of each slider switches it off and back on.
+const keepVolumes = () => {
   try {
-    localStorage.setItem("hem-muted", isMuted() ? "1" : "0");
+    localStorage.setItem("hem-music-vol", String(Math.round(musicVolume() * 100)));
+    localStorage.setItem("hem-sfx-vol", String(Math.round(sfxVolume() * 100)));
   } catch {
     /* ignore */
   }
   renderChrome();
+};
+let lastMusic = 0.6;
+let lastSfx = 1;
+$("#pause-audio").addEventListener("click", () => {
+  const panel = $("#audio-panel");
+  panel.classList.toggle("hidden");
+  $("#pause-audio").setAttribute("aria-expanded", String(!panel.classList.contains("hidden")));
   sfx.tap();
 });
+$("#pause-music").addEventListener("click", () => {
+  if (isMusic()) lastMusic = musicVolume();
+  setMusicVolume(isMusic() ? 0 : lastMusic || 0.6);
+  keepVolumes();
+});
+$("#pause-sound").addEventListener("click", () => {
+  if (!isMuted()) lastSfx = sfxVolume();
+  setSfxVolume(isMuted() ? lastSfx || 1 : 0);
+  keepVolumes();
+  sfx.tap();
+});
+$("#vol-music").addEventListener("input", (e) => {
+  setMusicVolume(Number((e.target as HTMLInputElement).value) / 100);
+  keepVolumes();
+});
+// Which music: tapping a mood also turns the music on if it was off, so you hear what you picked.
+for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) {
+  b.addEventListener("click", () => {
+    setMusicStyle(b.dataset.style);
+    if (!isMusic()) setMusicVolume(lastMusic || 0.6);
+    try {
+      localStorage.setItem("hem-music-style", musicStyle());
+    } catch {
+      /* ignore */
+    }
+    keepVolumes();
+  });
+}
+$("#vol-sfx").addEventListener("input", (e) => {
+  setSfxVolume(Number((e.target as HTMLInputElement).value) / 100);
+  keepVolumes();
+});
+$("#vol-sfx").addEventListener("change", () => sfx.confirm()); // a sample at the new loudness
 $("#pause-restart").addEventListener("click", (e) => {
-  if (!confirmTap(e.currentTarget as HTMLElement, state.solo ? "Tap again to end the solo game" : "Tap again to erase this game")) return;
+  if (!confirmTap(e.currentTarget as HTMLElement, state.solo ? t("Tap again to end the solo game") : t("Tap again to erase this game"))) return;
   close("pause");
   if (!state.solo) return startNew();
   solo = null;
@@ -1183,7 +1370,7 @@ function switchTo(next: G.State) {
   combo = 0;
   save();
   renderAll();
-  toast(state.solo ? `Solo kitchen · Day ${state.day}` : "Back in today's kitchen");
+  toast(state.solo ? t`Solo kitchen · Day ${state.day}` : t("Back in today's kitchen"));
   checkNewDay();
 }
 
@@ -1245,11 +1432,11 @@ $("#card-share").addEventListener("click", async () => {
   if (realAlley()) {
     const sc = G.score(state);
     const how = await store.share({ day: state.day, score: sc.total, parts: sc.parts.map((p) => p.ok), streak: state.streak });
-    if (how !== "failed") return toast(how === "posted" ? "Posted as your comment." : "You already shared today.");
+    if (how !== "failed") return toast(how === "posted" ? t("Posted as your comment.") : t("You already shared today."));
   }
   try {
     await navigator.clipboard.writeText(shareText());
-    toast("Copied.");
+    toast(t("Copied."));
   } catch {
     toast(shareText());
   }
@@ -1268,7 +1455,7 @@ document.querySelectorAll(".icon-btn.back").forEach((b) => {
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>';
 });
 
-for (const id of ["pause", "howto", "card"]) {
+for (const id of ["pause", "howto", "card", "shop"]) {
   $(`#${id}`).addEventListener("click", (e) => {
     if (e.target === e.currentTarget) close(id);
   });

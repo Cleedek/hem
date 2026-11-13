@@ -7,6 +7,23 @@
 import avocado from "@tabler/icons/outline/avocado.svg?raw";
 import banana from "@tabler/icons/outline/banana.svg?raw";
 import beer from "@tabler/icons/outline/beer.svg?raw";
+import rainSvg from "@tabler/icons/outline/cloud-rain.svg?raw";
+import boltSvg from "@tabler/icons/outline/bolt.svg?raw";
+import guestsSvg from "@tabler/icons/outline/users.svg?raw";
+import tagSvg from "@tabler/icons/outline/tag.svg?raw";
+import antsSvg from "@tabler/icons/outline/bug.svg?raw";
+import cutSvg from "@tabler/icons/outline/scissors.svg?raw";
+import leakSvg from "@tabler/icons/outline/droplet-off.svg?raw";
+import giftSvg from "@tabler/icons/outline/gift.svg?raw";
+import cashSvg from "@tabler/icons/outline/cash.svg?raw";
+import trashSvg from "@tabler/icons/outline/trash.svg?raw";
+import alertSvg from "@tabler/icons/outline/alert-triangle.svg?raw";
+import shipSvg from "@tabler/icons/outline/ship.svg?raw";
+import dinnerSvg from "@tabler/icons/outline/tools-kitchen-2.svg?raw";
+import truckSvg from "@tabler/icons/outline/truck-delivery.svg?raw";
+import musicSvg from "@tabler/icons/outline/music.svg?raw";
+import musicOffSvg from "@tabler/icons/outline/music-off.svg?raw";
+import calmSvg from "@tabler/icons/outline/home.svg?raw";
 import bottle from "@tabler/icons/outline/bottle.svg?raw";
 import rice from "@tabler/icons/outline/bowl-chopsticks.svg?raw";
 import carrot from "@tabler/icons/outline/carrot.svg?raw";
@@ -40,6 +57,23 @@ import nut from "lucide-static/icons/nut.svg?raw";
 
 // The name on the left is what config.ts calls the icon ("art").
 const ICONS: Record<string, string> = {
+  rain: rainSvg,
+  bolt: boltSvg,
+  guests: guestsSvg,
+  tag: tagSvg,
+  ants: antsSvg,
+  cut: cutSvg,
+  leak: leakSvg,
+  gift: giftSvg,
+  cash: cashSvg,
+  trash: trashSvg,
+  alert: alertSvg,
+  ship: shipSvg,
+  dinner: dinnerSvg,
+  truck: truckSvg,
+  music: musicSvg,
+  musicOff: musicOffSvg,
+  calm: calmSvg,
   volume,
   volumeOff,
   sun,

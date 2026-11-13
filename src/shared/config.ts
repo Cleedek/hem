@@ -18,17 +18,19 @@ export const CONFIG = {
 
   // Size of the two storage grids (columns x rows).
   grids: {
-    fridge: { cols: 4, rows: 5 },
-    shelf: { cols: 4, rows: 3 },
+    fridge: { cols: 4, rows: 4 },
+    shelf: { cols: 4, rows: 2 },
   },
 
-  // In a solo kitchen the fridge and the shelf can each be made one row taller, for money.
-  // maxRows = how many extra rows each can get. The more rows, the smaller everything is drawn on a small phone.
-  expand: { price: 100_000, maxRows: 1 },
+  // The kitchen starts small and grows: the fridge and the shelf can be made taller, one row at a time, for money.
+  // prices = what the first, second... extra row costs. max = how many extra rows each can get.
+  // daily: true = the daily kitchen can grow too, false = only the solo kitchen.
+  // The more rows, the smaller everything is drawn on a small phone.
+  expand: { prices: [100_000, 220_000, 400_000], max: { fridge: 2, shelf: 2 }, daily: true },
 
   budget: {
     perDay: 100_000, // money you get every morning
-    start: 100_000, // money on day 1
+    start: 300_000, // money on day 1: enough to stock an empty kitchen once
     carryOver: true, // true = unspent money is kept for later (needed to afford gas)
   },
 
@@ -86,9 +88,9 @@ export const CONFIG = {
     { name: "Mango", art: "mango", price: 16_000, freshDays: 2, home: "fridge", color: "#F6B84B", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Passion fruit", art: "passion", price: 14_000, freshDays: 2, home: "fridge", color: "#7D4E8C", dark: true, cells: [[0, 0]] },
     { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", color: "#7FAECB", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
-    { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", color: "#5B8FCF", dark: true, cells: [[0, 0]] },
+    { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", any: true, color: "#5B8FCF", dark: true, cells: [[0, 0]] },
     { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
-    { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
+    { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", any: true, color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
   ],
 
@@ -101,6 +103,8 @@ export const CONFIG = {
     power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C" },
     guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E" },
     sale: { name: "Market sale", text: "Produce is half price today, but the pieces are big.", weight: 12, color: "#4FAE7B" },
+    // gasPrice = what gas costs today, times the normal price.
+    strait: { name: "Hummus Strait", text: "A tanker is stuck in the Strait of Hummus. Gas costs half as much again today.", weight: 7, color: "#C9A227", gasPrice: 1.5 },
   },
 
   // Night surprises: things nobody announced, that you only find out about in the morning.
@@ -110,15 +114,20 @@ export const CONFIG = {
     daily: false, // true = they also happen in the daily game (then everyone gets the same one on the same day)
     firstDay: 3, // no surprise before this day of your kitchen
     chance: 0.2, // how likely one is on firstDay (0.2 = one night in five)
-    chancePerDay: 0.03, // added to the chance every further day
-    maxChance: 0.6, // never more often than this
+    chancePerDay: 0.015, // added to the chance every further day
+    maxChance: 0.4, // never more often than this
     dailyChance: 0.2, // the fixed chance in the daily game, used only when daily is true
     // weight = how often it comes up compared with the others. days = how much it takes.
     kinds: {
-      ants: { name: "Ants on the shelf", weight: 30, days: 2, color: "#6A4A3C" },
-      blackout: { name: "The power went out overnight", weight: 30, days: 1, color: "#26262B" },
+      ants: { name: "Ants on the shelf", weight: 24, days: 2, color: "#6A4A3C" },
+      blackout: { name: "The power went out overnight", weight: 18, days: 1, color: "#26262B" },
       leak: { name: "The barrel leaked", weight: 20, days: 1, color: "#3E9BE0" },
       gift: { name: "A neighbour left something at the door", weight: 20, days: 0, color: "#4FAE7B" },
+      // Good luck. money = how much you find in the morning.
+      auntie: { name: "Auntie came by", weight: 10, days: 0, color: "#E8A2A6", money: 200_000, text: "She left an envelope on the table: {money}." },
+      pocket: { name: "Laundry day", weight: 14, days: 0, color: "#3E9BE0", money: 50_000, text: "{money} turned up in an old pair of trousers." },
+      lottery: { name: "A lucky ticket", weight: 8, days: 0, color: "#F2CB3D", money: 100_000, text: "The lottery ticket from the corner stall won {money}." },
+      refund: { name: "Bottle deposit", weight: 10, days: 0, color: "#4FAE7B", money: 30_000, text: "The shop paid {money} back for the empty bottles." },
     },
   },
 

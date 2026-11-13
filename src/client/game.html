@@ -56,11 +56,11 @@
           </aside>
           <div class="storage">
             <div class="unit">
-              <div class="unit-label">Fridge<button class="grow hidden" data-grow="fridge"></button></div>
+              <div class="unit-label">Fridge</div>
               <div class="grid fridge" data-grid="fridge"></div>
             </div>
             <div class="unit">
-              <div class="unit-label">Shelf<button class="grow hidden" data-grow="shelf"></button></div>
+              <div class="unit-label">Shelf</div>
               <div class="grid shelf" data-grid="shelf"></div>
             </div>
           </div>
@@ -74,7 +74,10 @@
         <footer class="bottom">
           <button class="btn" id="primary"></button>
           <div class="sell" id="sell"></div>
-          <button class="link" id="secondary">Change order</button>
+          <div class="links">
+            <button class="link" id="secondary">Change order</button>
+            <button class="link hidden" id="open-shop">Upgrades</button>
+          </div>
         </footer>
       </section>
 
@@ -146,16 +149,43 @@
             <div class="unit-label">Menu</div>
             <div class="sheet-tools">
               <button class="icon-btn tool" id="pause-theme" aria-label="Dark mode"></button>
+              <button class="icon-btn tool" id="pause-audio" aria-label="Sound and music" aria-expanded="false"></button>
+            </div>
+          </div>
+          <div class="audio-panel hidden" id="audio-panel">
+            <div class="audio-row">
+              <button class="icon-btn tool" id="pause-music" aria-label="Music"></button>
+              <input type="range" id="vol-music" min="0" max="100" step="10" aria-label="Music volume" />
+            </div>
+            <div class="music-styles" id="music-styles" role="radiogroup" aria-label="Music style">
+              <button data-style="piano" role="radio">Piano</button>
+              <button data-style="spa" role="radio">Spa</button>
+              <button data-style="beat" role="radio">Beat</button>
+            </div>
+            <div class="audio-row">
               <button class="icon-btn tool" id="pause-sound" aria-label="Sound"></button>
+              <input type="range" id="vol-sfx" min="0" max="100" step="10" aria-label="Sound effects volume" />
             </div>
           </div>
           <div class="menu-list">
             <button data-close="pause">Resume</button>
             <button id="pause-how">How to play</button>
             <button id="pause-mode" class="hidden"></button>
+            <label class="menu-lang"><span>Language</span><select id="pause-lang" aria-label="Language"></select></label>
             <button id="pause-restart">Start over</button>
             <button id="pause-title">Back to title</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Upgrades for the solo kitchen -->
+      <div class="sheet-wrap" id="shop">
+        <div class="sheet">
+          <div class="unit-label">Upgrades</div>
+          <h2>A bigger kitchen.</h2>
+          <div class="shop-list" id="shop-list"></div>
+          <p class="card-note" id="shop-note"></p>
+          <button class="btn outline" data-close="shop">Close</button>
         </div>
       </div>
 
@@ -169,6 +199,7 @@
         </div>
       </div>
 
+      <div class="dinner" id="dinner" aria-hidden="true"></div>
       <div class="night" id="night" aria-hidden="true">
         <div class="sky"><div class="orbit"><i class="sun"></i><i class="moon"></i></div></div>
       </div>

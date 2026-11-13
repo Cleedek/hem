@@ -9,6 +9,7 @@
   --fridge: #e6eef2;
   --shelf: #efe7da;
   --card: #fffdf9;
+  --good: #3f9a68;
   --night: #26262b;
   --night-ink: #f7f4ee;
   --cell: 56px;
@@ -406,7 +407,7 @@ button {
 .box-items {
   --c: var(--bcell);
   position: relative;
-  height: calc(var(--bcell) * 2 + 20px);
+  height: calc(var(--bcell) * var(--boxrows, 2) + 20px);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -434,7 +435,7 @@ button {
   --pad: 3px;
   --r: calc(var(--c) * 0.24);
   width: calc(var(--c) * var(--w));
-  height: calc(var(--c) * var(--h));
+  height: calc(var(--ch, var(--c)) * var(--h));
   flex: none;
 }
 .item {
@@ -457,9 +458,9 @@ button {
 .sq {
   position: absolute;
   left: calc(var(--c) * var(--cx) + var(--pad));
-  top: calc(var(--c) * var(--cy) + var(--pad));
+  top: calc(var(--ch, var(--c)) * var(--cy) + var(--pad));
   width: calc(var(--c) - var(--pad) * 2);
-  height: calc(var(--c) - var(--pad) * 2);
+  height: calc(var(--ch, var(--c)) - var(--pad) * 2);
   background: var(--color);
 }
 .label {
@@ -518,7 +519,7 @@ button {
   width: calc(var(--c) * 0.36);
   height: calc(var(--c) * 0.36);
   left: calc(var(--c) * var(--ix) - var(--c) * 0.36 - var(--pad) - var(--c) * 0.1);
-  top: calc(var(--c) * var(--iy) - var(--c) * 0.36 - var(--pad) - var(--c) * 0.1);
+  top: calc(var(--ch, var(--c)) * var(--iy) - var(--c) * 0.36 - var(--pad) - var(--c) * 0.1);
   color: var(--mark, rgba(38, 38, 43, 0.72));
   pointer-events: none;
 }
@@ -1493,7 +1494,7 @@ button {
 }
 /* The button underneath steps aside so only the pill shows. */
 .kitchen.holding .bottom > .btn,
-.kitchen.holding .bottom > .link {
+.kitchen.holding .bottom > .links {
   opacity: 0;
 }
 .kitchen.holding .sell {
@@ -1543,11 +1544,20 @@ button {
 
 /* ---------- order: more rows than fit, so the list fades out where it continues ---------- */
 
+@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 56px; }
 .order-list {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  --fade-top: 0px;
+  --fade-bottom: 56px;
+  /* A long, soft fade (three steps instead of one hard edge) that grows and shrinks smoothly. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
+  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
   padding-bottom: 24px;
+  transition: --fade-top 0.3s ease, --fade-bottom 0.3s ease;
 }
+/* The fade shows only on the side where the list continues. */
+.order-list.more-up { --fade-top: 56px; }
+.order-list.at-end { --fade-bottom: 0px; }
 
 /* A night surprise is the one line of the morning that stands out. */
 .m-line.surprise + .m-line {
@@ -1583,7 +1593,7 @@ button {
 .fill > .ico {
   bottom: calc(var(--vh) / 2);
   transform: translate(-50%, 50%);
-  color: #fff;
+  color: color-mix(in srgb, var(--liquid) 45%, #26262b);
 }
 
 /* The ring in the bottom left corner of an item: full when new, emptying as it is used up. */
@@ -1592,7 +1602,7 @@ button {
   width: calc(var(--c) * 0.26);
   height: calc(var(--c) * 0.26);
   left: calc(var(--c) * var(--rx) + var(--pad) + var(--c) * 0.11);
-  top: calc(var(--c) * var(--iy) - var(--c) * 0.26 - var(--pad) - var(--c) * 0.14);
+  top: calc(var(--ch, var(--c)) * var(--iy) - var(--c) * 0.26 - var(--pad) - var(--c) * 0.14);
   fill: none;
   stroke: var(--mark, rgba(38, 38, 43, 0.6));
   stroke-width: 2.2;
@@ -1702,29 +1712,6 @@ button {
   height: 26px;
 }
 
-/* "+ row" beside the name of the fridge and the shelf (solo kitchen). */
-.grow {
-  float: right;
-  height: 18px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: none;
-  color: var(--water);
-  position: relative;
-}
-/* a bigger area to tap than the small text */
-.grow::before {
-  content: "";
-  position: absolute;
-  inset: -13px -8px;
-}
-.grow.poor {
-  color: #b3ada2;
-}
-.grow.armed {
-  color: var(--ink);
-}
 .grid {
   transition: height 0.4s var(--ease);
 }
@@ -1785,7 +1772,8 @@ button {
   width: 22px;
   height: 22px;
 }
-#pause-sound.off {
+#pause-sound.off,
+#pause-music.off {
   color: #b3ada2;
 }
 .icon-btn.tool:active {
@@ -1848,6 +1836,8 @@ button {
   --fridge: #25303a;
   --shelf: #342e26;
   --card: #25252a;
+  --good: #5fc08a;
+  --bad: #e5676b;
   --night: #101013;
   color-scheme: dark;
 }
@@ -1879,12 +1869,498 @@ button {
 [data-theme="dark"] .c-line i { box-shadow: inset 0 0 0 1.5px #55524c; }
 [data-theme="dark"] .c-line.ok i { box-shadow: none; }
 [data-theme="dark"] .sell.none.over { background: #34343a; }
-[data-theme="dark"] .grow.poor,
-[data-theme="dark"] #pause-sound.off { color: #6f6b64; }
+[data-theme="dark"] #pause-sound.off,
+[data-theme="dark"] #pause-music.off { color: #6f6b64; }
 [data-theme="dark"] .c-line.hit b,
 [data-theme="dark"] .card-score b.perfect { color: #5fc08a; }
 @media (hover: hover) {
   [data-theme="dark"] .btn:hover { background: #ffffff; }
   [data-theme="dark"] .btn.outline:hover { background: #2a2a2f; }
   [data-theme="dark"] .chip:not(:disabled):not(.on):hover { box-shadow: 0 0 0 1px #4a4a52; }
+}
+
+/* ---------- wider water and gas ---------- */
+.tanks {
+  --tank: max(46px, calc(var(--cell) * 0.9));
+  width: calc(var(--tank) + 18px);
+}
+.water .vbody,
+.gas .vbody {
+  width: var(--tank);
+}
+.water .neck { width: calc(var(--tank) * 0.4); }
+.gas .neck { width: calc(var(--tank) * 0.55); }
+.vbody > .ico,
+.fill > .ico {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- footer links and the upgrade shop ---------- */
+.links {
+  display: flex;
+  gap: 22px;
+  min-height: 22px;
+}
+.shop-list {
+  display: flex;
+  flex-direction: column;
+}
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 72px;
+  border-top: 1px solid var(--line);
+}
+.shop-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.shop-pic {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background-image: radial-gradient(circle, var(--dot) 0 2px, transparent 2.5px);
+  background-size: 13.33px 13.33px;
+}
+.shop-pic.fridge { --dot: #a9bcc7; background-color: var(--fridge); }
+.shop-pic.shelf { --dot: #c4b497; background-color: var(--shelf); }
+.shop-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.shop-text b {
+  font-size: 16px;
+  font-weight: 500;
+}
+.shop-text span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.shop-buy {
+  flex: none;
+  min-width: 78px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 500;
+  transition: transform 0.12s var(--ease);
+}
+.shop-buy:active { transform: scale(0.95); }
+.shop-buy.poor {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}
+.shop-buy.owned {
+  background: none;
+  color: var(--muted);
+}
+#shop .card-note { margin: 14px 0 18px; }
+[data-theme="dark"] .shop-pic.fridge { --dot: #4b5c69; }
+[data-theme="dark"] .shop-pic.shelf { --dot: #62574a; }
+
+/* ---------- wide windows: desktop and full screen ---------- */
+/* Same game, same dragging. The kitchen sits on the left, the delivery and the buttons on the right. */
+@media (min-width: 760px) and (min-height: 520px) {
+  #app {
+    max-width: 1180px;
+    max-height: 860px;
+    top: max(0px, calc((100dvh - 860px) / 2));
+    border-radius: 0;
+  }
+  .kitchen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max(300px, 42%);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: 32px;
+    padding: 0 32px;
+  }
+  .kitchen .top {
+    grid-column: 1 / -1;
+    height: 76px;
+    padding-top: 22px;
+  }
+  .kitchen .top-right { height: 34px; }
+  .kitchen .room {
+    grid-column: 1;
+    grid-row: 2 / 4;
+    padding-bottom: 24px;
+    gap: 22px;
+  }
+  .kitchen .box {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 8px;
+  }
+  .kitchen .box-items {
+    flex: 1;
+    height: auto;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: flex-start;
+    gap: 12px;
+    padding: 18px;
+    border-radius: 22px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .kitchen .bottom {
+    grid-column: 2;
+    grid-row: 3;
+    padding: 18px 0 28px;
+  }
+  /* A little larger type where there is room for it. */
+  .day { font-size: 34px; }
+  .event { font-size: 12px; margin-top: 7px; }
+  .streak { font-size: 15px; }
+  .streak b { font-size: 17px; }
+  .unit-label { font-size: 12px; height: 20px; }
+  .tank-name { font-size: 12px; }
+  .tank-days { font-size: 15px; }
+  .tank-amount { font-size: 13px; }
+  .btn { font-size: 14px; }
+  .link { font-size: 14px; }
+
+  /* Order and alley keep a readable column in the middle. */
+  .slide {
+    padding-left: max(16px, calc((100% - 560px) / 2));
+    padding-right: max(16px, calc((100% - 560px) / 2));
+  }
+  /* Sheets become a card in the middle instead of a drawer from the bottom. */
+  .sheet-wrap {
+    align-items: center;
+    justify-content: center;
+  }
+  .sheet {
+    max-width: 520px;
+    max-height: 92%;
+    border-radius: 26px;
+    padding-bottom: 26px;
+    opacity: 0;
+    transform: translateY(28px);
+    transition: transform 0.35s cubic-bezier(0.25, 0.95, 0.3, 1), opacity 0.25s ease;
+  }
+  .sheet-wrap.is-active .sheet { opacity: 1; }
+}
+@media (min-width: 1181px) and (min-height: 861px) {
+  #app { border-radius: 28px; }
+}
+
+/* A fresh delivery is full by definition: the ring appears once the item is put away. */
+.box-items .ring { display: none; }
+
+/* Morning report: a small icon in the line's own colour instead of a dot. */
+.m-line.has-ico > .ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 -2px 0 -4px;
+  color: color-mix(in srgb, var(--dot, #4fae7b) 82%, var(--ink));
+}
+.m-line.mute.has-ico > .ico { color: var(--muted); }
+.m-line.has-ico { gap: 12px; }
+@media (min-width: 760px) and (min-height: 520px) {
+  .kitchen .box-items.is-empty { align-content: center; }
+}
+
+/* Upgrades: small dots show how many rows are bought and how many are left. */
+.shop-dots {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+.shop-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.shop-dots i.on { background: var(--ink); }
+.shop-row { height: 84px; }
+
+/* ---------- dinner: the evening before the night ---------- */
+.dinner {
+  position: absolute;
+  inset: 0;
+  z-index: 29;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--night);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.dinner.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+.d-svg {
+  width: 100%;
+  max-width: 600px;
+  max-height: 100%;
+  border-radius: 26px;
+  font-family: inherit;
+  clip-path: circle(130% at 50% 62%);
+  transition: clip-path 0.6s cubic-bezier(0.6, 0, 0.8, 0.4);
+}
+/* The picture closes in a circle on the child in the middle. */
+.dinner.closing .d-svg {
+  clip-path: circle(0% at 50% 62%);
+}
+.d-cook {
+  transition: opacity 0.3s ease;
+}
+.d-cook.out {
+  opacity: 0;
+}
+.d-svg * {
+  transform-box: fill-box;
+}
+.d-steam {
+  animation: d-rise 1.3s ease-out infinite;
+}
+.d-steam.s2 { animation-delay: 0.3s; }
+.d-steam.s3 { animation-delay: 0.6s; }
+.d-flame {
+  transform-origin: 50% 100%;
+  animation: d-flick 0.22s ease-in-out infinite alternate;
+}
+.d-lid {
+  animation: d-lid 0.4s ease-in-out infinite alternate;
+}
+.d-person {
+  animation: d-bob 1.1s ease-in-out infinite alternate;
+}
+.d-p-mum { animation-delay: -0.4s; }
+.d-p-kid { animation-duration: 0.7s; }
+.d-eye {
+  transform-origin: 50% 50%;
+  animation: d-blink 2.8s infinite;
+}
+.d-mum .d-eye { animation-delay: -1.1s; }
+.d-kid .d-eye { animation-delay: -1.9s; }
+.d-say {
+  transform-origin: 50% 0%;
+  animation: d-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--d-wait, 0ms) + 450ms);
+}
+.d-glow {
+  transform-origin: 50% 50%;
+  animation: d-glow 2.4s ease-in-out infinite alternate;
+}
+.d-toon { animation: d-toon 0.9s ease-in-out infinite alternate; }
+.d-blob { animation: d-blob 7s ease-in-out infinite alternate; }
+.d-blob.b2 { animation-direction: alternate-reverse; }
+.d-fish { animation: d-toon 1.8s ease-in-out infinite alternate; }
+@keyframes d-rise {
+  from { transform: translateY(4px); opacity: 0; }
+  30% { opacity: 0.95; }
+  to { transform: translateY(-10px); opacity: 0; }
+}
+@keyframes d-flick {
+  from { transform: scaleY(0.8); }
+  to { transform: scaleY(1.15); }
+}
+@keyframes d-lid {
+  from { transform: translateY(0) rotate(-1deg); }
+  to { transform: translateY(-3px) rotate(1deg); }
+}
+@keyframes d-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2.5px); }
+}
+@keyframes d-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes d-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes d-glow {
+  from { transform: scale(0.96); }
+  to { transform: scale(1.04); }
+}
+@keyframes d-toon {
+  from { transform: translateX(0); }
+  to { transform: translateX(16px); }
+}
+@keyframes d-blob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-18px); }
+}
+.dinner.still .d-svg * {
+  animation: none;
+}
+/* After dinner the picture is already dark, so the night starts at dusk instead of in daylight. */
+.night.after-dinner.is-active,
+.night.after-dinner.is-active .orbit {
+  animation-delay: calc(var(--night-ms) * -0.26);
+}
+
+/* ---------- sound and music volume in the menu ---------- */
+.audio-panel {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 6px -12px; /* the icons line up with the menu text, no box around the sliders */
+}
+.audio-panel.hidden { display: none; }
+.audio-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.audio-row input[type="range"] {
+  flex: 1;
+  height: 28px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.audio-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--ink) var(--v, 50%), var(--line) var(--v, 50%));
+}
+.audio-row input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--ink) var(--v, 50%), var(--line) var(--v, 50%));
+}
+.audio-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 0;
+}
+.audio-row input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 0;
+}
+
+/* Dinner: the hand with the chopsticks goes up to the mouth and back to the bowl. */
+.d-eat {
+  animation: d-eat 1.9s ease-in-out infinite;
+}
+.d-p-mum .d-eat { animation-delay: -0.8s; }
+.d-p-kid .d-eat { animation-duration: 1.4s; animation-delay: -0.4s; }
+@keyframes d-eat {
+  0%, 45%, 100% { transform: rotate(0deg); }
+  62%, 80% { transform: rotate(var(--turn)); }
+}
+.d-mouth {
+  transform-origin: 50% 0%;
+  animation: d-chew 0.38s ease-in-out infinite alternate;
+}
+@keyframes d-chew {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.55); }
+}
+
+/* Order: the shape of one package, drawn small after its name. */
+.row-shape {
+  display: inline-flex;
+  margin-left: 8px;
+  vertical-align: middle;
+  fill: var(--muted);
+  opacity: 0.55;
+}
+.m-line.surprise b { color: color-mix(in srgb, var(--dot) 70%, var(--ink)); }
+
+.d-toss { animation: d-toss 0.5s ease-out infinite alternate; }
+.d-toss.t2 { animation-delay: -0.2s; }
+.d-toss.t3 { animation-delay: -0.35s; }
+@keyframes d-toss {
+  from { transform: translateY(0); }
+  to { transform: translateY(-16px); }
+}
+
+/* Language row in the menu: looks like the other rows, the choice sits on the right. */
+.menu-lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 58px;
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  border-top: 1px solid var(--line);
+}
+.menu-lang select {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  max-width: 55%;
+}
+
+/* A message with one button in it (the knife when you tap something that can be cut). */
+.toast.has-action {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  text-align: left;
+  width: min(92%, 380px);
+  max-width: none;
+}
+.toast.has-action > span { flex: 1 1 auto; min-width: 0; }
+.toast:not(.show) { pointer-events: none; }
+.toast-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+.toast-btn svg { width: 16px; height: 16px; }
+
+/* Three music moods under the music slider: small pills, the chosen one filled. */
+.music-styles {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 8px 52px;
+}
+.music-styles button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: inherit;
+}
+.music-styles button[aria-checked="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
 }

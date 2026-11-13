@@ -35,7 +35,7 @@ function play(startDay, solo = false) {
   const s = G.newGame(startDay);
   s.solo = solo; // the solo kitchen gets night surprises, more often the longer it runs
   const surprises = {};
-  const r = { score: 0, perfect: 0, ranOut: 0, didNotFit: 0, fridge: 0, fridgeMax: 0, shelf: 0, shelfMax: 0 };
+  const r = { rows: 0, score: 0, perfect: 0, ranOut: 0, didNotFit: 0, fridge: 0, fridgeMax: 0, shelf: 0, shelfMax: 0 };
   for (let d = 0; d < DAYS; d++) {
     r.didNotFit += unpack(s);
     const f = filled(s, "fridge");
@@ -44,6 +44,15 @@ function play(startDay, solo = false) {
     r.shelf += h;
     r.fridgeMax = Math.max(r.fridgeMax, f);
     r.shelfMax = Math.max(r.shelfMax, h);
+    // The robot grows the kitchen when something did not fit and it can spare the money.
+    for (const grid of ["shelf", "fridge"]) {
+      const stuck = s.items.some((i) => i.where === "box" && i.home === grid);
+      if (stuck && G.canExpand(s, grid) === "yes" && s.money - G.expandPrice(s, grid) >= 60_000) {
+        G.expand(s, grid);
+        r.rows++;
+        unpack(s); // try again with the new row
+      }
+    }
     const add = (id) => G.canAdd(s, id) && (s.order[id]++, true);
     for (const id of G.SUPPLIES) {
       if (id === "veg") while (G.daysLeft(s, id, true) < 2 && add(id));
@@ -71,6 +80,7 @@ function play(startDay, solo = false) {
     "fridge squares used (avg / max)": `${(r.fridge / DAYS).toFixed(1)} / ${r.fridgeMax}`,
     "shelf squares used (avg / max)": `${(r.shelf / DAYS).toFixed(1)} / ${r.shelfMax}`,
     "money at the end": s.money,
+    "rows bought": r.rows,
     "night surprises": Object.entries(surprises).map(([k, n]) => `${k} ${n}`).join(", ") || "none",
   };
 }
