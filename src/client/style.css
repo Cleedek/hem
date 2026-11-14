@@ -2992,3 +2992,107 @@ button {
 /* On the card of the day the event of tomorrow is such a card too; the old sand box around it goes. */
 .card-tomorrow { display: block; padding: 0; background: none; }
 .card-tomorrow > em { display: block; margin: 6px 4px 0; }
+
+/* Upgrades: the barrel or canister you have next to the bigger one, drawn to scale. */
+.tank-cmp { flex: none; width: 56px; height: 42px; }
+.tank-cmp .old { fill: var(--line); stroke: var(--line); }
+.tank-cmp .new { fill: var(--water); stroke: var(--water); }
+.tank-cmp.gas .new { fill: var(--gas); stroke: var(--gas); }
+.tank-cmp .arrow { stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.tank-cmp.got .old { opacity: 0.5; }
+/* What you can spend, in the middle above the Close button. */
+#shop .card-note { text-align: center; font-size: 14px; }
+#shop .card-note b { font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ---------- header: Solo under the day, the clock in the middle ---------- */
+/* "Solo" sits on the second line, before the event, so the first line never gets crowded on a narrow screen. */
+.day-sub .solo-tag { margin: 5px 0 0; padding: 2px 8px; font-size: 10px; line-height: 1.4; }
+.day-sub { gap: 8px; }
+/* The clock has a line of its own under the header, in the middle. */
+.kitchen.has-clock .top { margin-bottom: 26px; }
+.speed {
+  right: auto;
+  left: 50%;
+  top: 100%;
+  margin-top: 2px;
+  transform: translateX(-50%);
+  height: 22px;
+  padding: 0 10px 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* A wide screen has empty room in the middle of the header: the clock goes there, bigger. */
+@media (min-width: 760px) and (min-height: 520px) {
+  .kitchen.has-clock .top { margin-bottom: 0; }
+  .speed {
+    top: 50%;
+    margin-top: 0;
+    transform: translate(-50%, -50%);
+    height: 36px;
+    padding: 0 16px 0 12px;
+    gap: 7px;
+    border-radius: 18px;
+    font-size: 17px;
+  }
+  .speed svg { width: 16px; height: 16px; }
+}
+
+/* ---------- the old man at the door: one centred column, roomier, no rule above the buttons ---------- */
+.door-sheet { align-items: center; text-align: center; padding-top: 30px; padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
+.door-sheet .unit-label { height: auto; }
+.door-sheet .door-art { width: 168px; height: 134px; margin: 18px auto 0; }
+.door-sheet h2 { margin: 20px 0 0; font-size: 30px; max-width: 13em; text-wrap: balance; }
+.door-sheet .door-text { margin: 12px 0 0; max-width: 30em; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.door-sheet .sheet-actions { border-top: 0; margin: 0; padding: 26px 0 0; gap: 8px; align-self: stretch; }
+.door-sheet .sheet-actions .btn { min-width: min(100%, 260px); }
+
+/* ---------- morning report: three levels ---------- */
+/* 1. An alert (the family, the water): the only filled line, on top. */
+.m-line.key {
+  margin: 0 -10px 8px;
+  padding: 13px 14px;
+  border-top: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--dot) 15%, var(--paper));
+  font-size: 15px;
+}
+.m-line.key b { font-size: 17px; font-weight: 600; line-height: 1.25; color: color-mix(in srgb, var(--dot) 72%, var(--ink)); }
+.m-line.key span { color: var(--ink); }
+.m-line.key.has-ico > .ico { width: 26px; height: 26px; margin: 0; }
+.m-line.key + .m-line, .ev-stack + .m-line { border-top: 0; }
+/* 2. The news of the night and of today: small boxes side by side, the icon on top, the text under it. */
+.ev-stack { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 6px; }
+.ev-stack .ev-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "pic big" "text text" "more more";
+  align-content: start;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tone) 9%, var(--paper));
+}
+.ev-stack .ev-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ev-stack .ev-pic { grid-area: pic; width: 30px; height: 30px; border-radius: 10px; }
+.ev-stack .ev-pic svg { width: 18px; height: 18px; }
+.ev-stack .ev-big { grid-area: big; justify-self: end; font-size: 17px; }
+.ev-stack .ev-text { grid-area: text; }
+.ev-stack .ev-text small { font-size: 9.5px; }
+.ev-stack .ev-text b { font-size: 15px; }
+.ev-stack .ev-text span { font-size: 12px; }
+.ev-stack .ev-more { grid-area: more; padding: 0; font-size: 12px; }
+/* Good news is a plain line with a green icon and figure, no longer a filled box. */
+.m-line.surprise { margin: 0; padding: 11px 0; border-radius: 0; background: none; border-top: 1px solid var(--line); }
+.m-line.surprise + .m-line { border-top: 1px solid var(--line); }
+.ev-stack + .m-line.surprise, .m-line.key + .m-line.surprise { border-top: 0; }
+/* 3. Routine (delivered, used yesterday, the alley): small and grey, at the end. */
+.m-quiet { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.m-quiet:first-child, .ev-stack + .m-quiet { border-top: 0; padding-top: 0; }
+.m-quiet .m-line { padding: 5px 0; border-top: 0; font-size: 13px; line-height: 1.35; }
+.m-quiet .m-line b { display: inline; margin-right: 6px; font-weight: 500; color: var(--muted); }
+.m-quiet .m-line span { color: var(--muted); }
+.m-quiet .m-line.has-ico > .ico { width: 16px; height: 16px; margin: 1px 0 0 -2px; align-self: flex-start; color: var(--muted); opacity: 0.8; }
+.speed.hidden { display: none; }
+/* The news boxes are as wide as the alert above them. */
+.ev-stack { margin-inline: -10px; }

@@ -404,7 +404,6 @@ const dict: Dict = {
   "Dark wood": "Tmavé dřevo",
   "Enamel": "Smalt",
   "Goldfish": "Zlatá rybka",
-  "Ha Long": "Ha Long",
   "In the room": "V pokoji",
   "Indigo": "Indigo",
   "Kitchen": "Kuchyň",
@@ -429,7 +428,6 @@ const dict: Dict = {
   "Wallpaper": "Tapeta",
   "White": "Bílá",
   "from {0}": "od {0}",
-  "{0} {1} · {2} · refill {3}": "{0} {1} · {2} · náplň {3}",
   "Time {0}": "Čas {0}",
   "Solo: unpack the delivery and finish the day fast for a bonus.": "Sólo: vybal dodávku a dokonči den rychle, dostaneš bonus.",
   "Time": "Čas",
@@ -441,6 +439,7 @@ const dict: Dict = {
   "Family. They need help, tap to see why.": "Rodina. Potřebují pomoc, klepni a uvidíš proč.",
   "Farewell": "Sbohem",
   "He will join you for dinner.": "Přijde k vám na večeři.",
+  "{0} of {1} people in the alley let him in today.": "Dnes ho pustilo dál {0} z {1} lidí z uličky.",
   "I have not eaten with a family in a long time.": "S rodinou jsem nejedl už dlouho.",
   "I miss Banh Mi and Poki.": "Stýská se mi po Banh Mi a Poki.",
   "Invite him to dinner": "Pozvat na večeři",
@@ -470,6 +469,12 @@ const dict: Dict = {
   "Last night": "V noci",
   "Water and gas": "Voda a plyn",
   "Rice, eggs, coffee": "Rýže, vejce, káva",
+  "refill {0} → {1}": "náplň {0} → {1}",
+  "Saigon": "Saigon",
+  "Second picture": "Druhý obraz",
+  "Ninh Binh": "Ninh Binh",
+  "Dog meme": "Psí meme",
+  "Reddit": "Reddit",
 };
 
 export default dict;

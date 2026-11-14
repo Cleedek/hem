@@ -250,7 +250,7 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
   const neck = `color-mix(in srgb, ${SKIN} 86%, #8A5A3C)`;
   const gran = who === "gran"; // a little smaller than the other grown-ups
   const r = kid ? 14 : gran ? 15.5 : 16.5; // head
-  const sh = kid ? 20 : gran ? 27 : 30; // half the width of the shoulders
+  const sh = kid ? 19 : gran ? 23 : 25; // half the width of the shoulders
   const top = kid ? 172 : gran ? 154 : 148; // where the shoulders start
   const cy = top - r - (kid ? 5 : 7);
   const hairColor = who === "mum" || who === "auntie" || who === "uncle" ? "#2B2326" : gran || who === "visitor" ? "#C9C4BA" : "#3A2A26";
@@ -288,17 +288,19 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
   // Arms: the upper arm hangs from the shoulder to the elbow on the table, the forearm lies towards the bowl.
   const arm = (side: 1 | -1, eat: boolean) => {
     const sx = x + side * (sh - 5);
-    const ex = x + side * (sh + 7);
+    const ex = x + side * (sh + 6);
     const hx = x + side * (kid ? 9 : 12);
     const sticks = eat ? `<path d="M${hx} 201 l${-side * 13} -17 M${hx + side * 3} 200 l${-side * 10} -19" stroke="#8A5A33" stroke-width="1.6" stroke-linecap="round"/>` : "";
-    return `<path d="M${sx} ${top + 12} L${ex} 205" fill="none" stroke="${shade(color)}" stroke-width="${kid ? 10 : 13}" stroke-linecap="round"/>
+    return `<path d="M${sx} ${top + 12} L${ex} 205" fill="none" stroke="${shade(color)}" stroke-width="${kid ? 9 : 10.5}" stroke-linecap="round"/>
       <g class="${eat ? "d-eat" : ""}" style="transform-box:view-box;transform-origin:${ex}px 205px;--turn:${side * 44}deg">
-        <path d="M${ex} 205 L${hx} 202" fill="none" stroke="${shade(color)}" stroke-width="${kid ? 10 : 13}" stroke-linecap="round"/>
+        <path d="M${ex} 205 L${hx} 202" fill="none" stroke="${shade(color)}" stroke-width="${kid ? 9 : 10.5}" stroke-linecap="round"/>
         ${sticks}
         <circle cx="${hx}" cy="202" r="${kid ? 5 : 6}" fill="${SKIN}"/>
       </g>`;
   };
-  const torso = `M${x - sh} 226 V${top + 16} a16 16 0 0 1 16 -16 h${2 * sh - 32} a16 16 0 0 1 16 16 V226 z`;
+  // Shoulders a little wider than the waist, so nobody looks like a box.
+  const waist = kid ? 2 : 4.5;
+  const torso = `M${x - sh + waist} 226 L${x - sh} ${top + 13} a13 13 0 0 1 13 -13 h${2 * sh - 26} a13 13 0 0 1 13 13 L${x + sh - waist} 226 z`;
   const clip = `d-wear-${who}`;
   const print = (inner: string) => `<clipPath id="${clip}"><path d="${torso}"/></clipPath><g clip-path="url(#${clip})">${inner}</g>`;
   const rows = (step: number, f: (y: number, n: number) => string) =>
@@ -329,13 +331,16 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
   const chair = kid
     ? post(x - 24, 228) + post(x + 24, 228)
     : `${post(x - sh - 4, top - 12)}${post(x + sh + 4, top - 12)}<rect x="${x - sh - 7}" y="${top - 12}" width="${2 * sh + 14}" height="9" rx="4.5" fill="${CHAIR}"/>`;
+  // The seat of the chair shows under the table, behind the knees: that is what they sit on.
+  const seatW = kid ? 27 : sh + 7;
+  const seat = `<rect x="${x - seatW}" y="232" width="${2 * seatW}" height="5.5" rx="2.75" fill="${CHAIR}"/><rect x="${x - seatW + 3}" y="237" width="${2 * seatW - 6}" height="2.5" fill="${INK}" opacity="0.14"/>`;
   // Legs under the table, seen from the front: the knees just under the table's edge, the shins a little apart and
   // narrowing to the ankle, the feet turned slightly out. The grown-ups' feet rest on the floor, each with a soft
   // shadow; the girl's do not reach it and swing. Long trousers, shorts or a skirt; flip-flops or bare feet.
   const b = outfit.bottom;
-  const kw = kid ? 8.4 : 11.6; // width at the knee
-  const aw = kid ? 5.6 : 7.4; // width at the ankle
-  const apart = kid ? 6.5 : 10; // half the distance between the knees
+  const kw = kid ? 8 : 9.6; // width at the knee
+  const aw = kid ? 5.4 : 6.4; // width at the ankle
+  const apart = kid ? 6.5 : 8.5; // half the distance between the knees
   const KNEE = 227;
   const footY = kid ? 251 : 264;
   const leg = (side: 1 | -1) => {
@@ -356,7 +361,14 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
     const strap = outfit.feet
       ? `<path d="M${fx - rx * 0.66} ${footY - 0.6} L${fx} ${footY + ry * 0.6} L${fx + rx * 0.66} ${footY - 0.6}" fill="none" stroke="${outfit.feet}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`
       : "";
-    const drawn = `${shin}${cloth}${sole}<ellipse cx="${fx}" cy="${footY}" rx="${rx}" ry="${ry}" fill="${SKIN}"/>${strap}`;
+    // The thigh points at us, so all we see of it is the knee: a round cap, wider than the shin that hangs from it,
+    // with a little shadow under it. That is what makes them sit instead of stand.
+    const capW = kw + (kid ? 3 : 4.4);
+    const capH = kid ? 11 : 14;
+    const knee = `<ellipse cx="${kx}" cy="${KNEE + capH - 0.4}" rx="${capW / 2 - 0.6}" ry="1.8" fill="${INK}" opacity="0.2"/>
+      <rect x="${kx - capW / 2}" y="${KNEE - 2}" width="${capW}" height="${capH}" rx="${capW / 2.3}" fill="${b.cut === "skirt" ? SKIN : b.color}"/>
+      <path d="M${kx - capW / 2 + 2} ${KNEE + capH - 4.6} q${capW / 2 - 2} 2.4 ${capW - 4} 0" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round" opacity="0.14"/>`;
+    const drawn = `${shin}${cloth}${knee}${sole}<ellipse cx="${fx}" cy="${footY}" rx="${rx}" ry="${ry}" fill="${SKIN}"/>${strap}`;
     return kid
       ? `<g class="d-swing" style="transform-box:view-box;transform-origin:${kx}px ${KNEE}px;animation-delay:${side > 0 ? -1 : 0}s">${drawn}</g>`
       : `<ellipse cx="${fx}" cy="${footY + 2.8}" rx="${rx + 2.6}" ry="1.5" fill="${INK}" opacity="0.12"/>${drawn}`;
@@ -365,7 +377,7 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
   const hemW = apart + kw / 2 + (kid ? 4 : 6);
   const skirt = b.cut === "skirt" ? `<path d="M${x - hemW + 3} ${KNEE - 3} H${x + hemW - 3} L${x + hemW} ${KNEE + (kid ? 9 : 13)} q${-hemW} 4.5 ${-2 * hemW} 0 Z" fill="${b.color}"/>` : "";
   const legs = leg(-1) + leg(1) + skirt;
-  return `${chair}${legs}<g class="d-person d-p-${who}">
+  return `${chair}${seat}${legs}<g class="d-person d-p-${who}">
     ${back}
     <path d="${torso}" fill="${color}"/>
     ${clothes}
@@ -495,43 +507,81 @@ function cornerPlant(kind: string | undefined) {
   </g>`;
 }
 
-// A framed picture on the wall between the lamp and mum: Ha Long Bay, Prague at dusk, or a printed cat meme.
-function wallPicture() {
-  const k = D.picture;
-  if (!k) return "";
-  const frame = (inside: string) =>
-    `<rect x="211" y="48" width="44" height="36" rx="5" fill="${INK}" opacity="0.1" transform="translate(1.5 2)"/>
-     <rect x="211" y="48" width="44" height="36" rx="5" fill="#FBF9F5"/>
-     <clipPath id="d-pic"><rect x="215" y="52" width="36" height="28" rx="2.5"/></clipPath>
-     <g clip-path="url(#d-pic)">${inside}</g>`;
-  if (k === "bay")
-    return frame(`<rect x="215" y="52" width="36" height="28" fill="#CDE6EE"/><circle cx="243" cy="59" r="3.2" fill="#FBE9A6"/>
-      <path d="M229 71 q2 -9 5 -2 q2 -6 5 2 z" fill="#8FB8A6"/>
-      <rect x="215" y="70" width="36" height="10" fill="#5FB3B3"/>
-      <path d="M215 72 v-7 q3 -9 6 -1 q2 -7 5 2 q1 3 2 6 z" fill="#3E7A50"/><path d="M240 72 q2 -14 6 -3 q2 -4 5 0 v3 z" fill="#4E8F4F"/>
-      <path d="M229 76 h9 l-1.6 2.6 h-5.8 z" fill="#6A4A3C"/><path d="M233.5 75.6 v-7 l4.4 6 z" fill="#EE6A3F"/><path d="M232.5 75.6 v-5 l-3 4.4 z" fill="#F3A47E"/>
-      <path d="M217 78 h5 M243 77.5 h5" stroke="#FFFFFF" stroke-width="0.7" opacity="0.6"/>`);
-  if (k === "prague")
-    return frame(`<rect x="215" y="52" width="36" height="28" fill="#57548A"/><rect x="215" y="62" width="36" height="9" fill="#E8A2A6"/><rect x="215" y="66" width="36" height="6" fill="#F3A47E"/>
-      <circle cx="221" cy="56" r="0.7" fill="#F7F4EE"/><circle cx="246" cy="55" r="0.7" fill="#F7F4EE"/><circle cx="238" cy="58" r="0.6" fill="#F7F4EE"/>
-      <path d="M215 71 v-4 h6 v-2 h4 v2 h3 v-5 l1.3 -6 l1.3 6 v2 h1.4 v-6 l1.5 -7 l1.5 7 v6 h1.4 v-2 l1.3 -5 l1.3 5 v5 h4 v-2 h5 v6 z" fill="#262F4D"/>
-      <rect x="215" y="71" width="36" height="9" fill="#3A446E"/>
-      <path d="M215 72 h36 v3 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a3 3 0 0 0 -4 -2 z" fill="#262F4D"/>
-      <path d="M220 78 h6 M236 78.5 h7" stroke="#F3A47E" stroke-width="0.7" opacity="0.7"/>`);
-  return frame(`<rect x="215" y="52" width="36" height="28" fill="#DCEBF6"/>
-      <path d="M224 80 q-1 -12 9 -12 q10 0 9 12 z" fill="#F3A47E"/>
-      <path d="M225.5 62 l1 -6.5 l5 4 z M240.5 62 l-1 -6.5 l-5 4 z" fill="#F3A47E"/>
-      <circle cx="233" cy="65" r="8" fill="#F3A47E"/><path d="M229 60 l1.5 3 M233 59.5 v3 M237 60 l-1.5 3" stroke="#D9824F" stroke-width="1"/>
-      <path d="M227.6 64 l3.4 1.2 M238.4 64 l-3.4 1.2" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>
-      <circle cx="229.8" cy="66.4" r="1" fill="${INK}"/><circle cx="236.2" cy="66.4" r="1" fill="${INK}"/>
-      <path d="M232.2 68.6 h1.6 l-0.8 0.9 z" fill="#C8605A"/><path d="M230.6 71.6 q2.4 -1.8 4.8 0" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>
-      <rect x="219" y="53.5" width="28" height="3.4" rx="1" fill="#FFFFFF"/><path d="M221 55.2 h9 M232 55.2 h5 M239 55.2 h6" stroke="${INK}" stroke-width="1.6"/>
-      <rect x="221" y="75" width="24" height="3.4" rx="1" fill="#FFFFFF"/><path d="M223 76.7 h6 M231 76.7 h12" stroke="${INK}" stroke-width="1.6"/>`);
+// Framed pictures on the wall between the lamp and mum. The first frame: Saigon at dusk, Prague at dusk, or a printed
+// cat meme. A second, smaller frame hangs below it to the left: Ninh Binh, a dog meme, or an abstract Reddit poster.
+// Every picture is drawn for a 36 x 28 window whose corner is at 0, 0, and moved and scaled into its frame.
+const PICTURES: Record<string, string> = {
+  saigon: `<rect width="36" height="28" fill="#4A4A80"/><rect y="10" width="36" height="9" fill="#E8A2A6"/><rect y="14" width="36" height="6" fill="#F3A47E"/>
+    <circle cx="5" cy="4" r="0.6" fill="#F7F4EE"/><circle cx="30" cy="3" r="0.6" fill="#F7F4EE"/><circle cx="24" cy="6" r="0.5" fill="#F7F4EE"/>
+    <path d="M0 20 v-5 h3 v-3 h3 v4 h2 v-7 h3 v7 h2 V5.5 q1.6 -3.5 3.2 0 V20 z" fill="#262F4D"/>
+    <path d="M14.4 9.6 h5.4 v1.3 h-5.4 z" fill="#262F4D"/>
+    <path d="M20 20 v-8 h3 v8 z M23.6 20 V8 l1 -1 V3.4 l0.9 -2.2 l0.9 2.2 V7 l1 1 V20 z M29 20 v-6 h3 v-2 h2 v2 h2 v6 z" fill="#262F4D"/>
+    ${[[1.2, 17], [4, 14.5], [9, 11.5], [9, 14.5], [14.4, 12.5], [14.4, 15.5], [16.4, 9], [21.2, 14.5], [25.2, 10], [25.2, 13.5], [25.2, 17], [30.4, 16.5], [33.4, 14.5]].map(([a, b]) => `<rect x="${a}" y="${b}" width="0.9" height="1.1" fill="#FBE9A6"/>`).join("")}
+    <rect y="20" width="36" height="8" fill="#3A446E"/>
+    <path d="M3 23 h7 M15 22 h5 M24 24 h8 M9 26 h6" stroke="#F3A47E" stroke-width="0.7" opacity="0.7"/>
+    <path d="M17 24.6 h7 l-1.2 1.8 h-4.6 z" fill="#262F4D"/><rect x="19" y="23" width="3" height="1.6" fill="#262F4D"/>`,
+  prague: `<rect width="36" height="28" fill="#57548A"/><rect y="10" width="36" height="9" fill="#E8A2A6"/><rect y="14" width="36" height="6" fill="#F3A47E"/>
+    <circle cx="6" cy="4" r="0.7" fill="#F7F4EE"/><circle cx="31" cy="3" r="0.7" fill="#F7F4EE"/><circle cx="23" cy="6" r="0.6" fill="#F7F4EE"/>
+    <path d="M0 19 v-4 h6 v-2 h4 v2 h3 v-5 l1.3 -6 l1.3 6 v2 h1.4 v-6 l1.5 -7 l1.5 7 v6 h1.4 v-2 l1.3 -5 l1.3 5 v5 h4 v-2 h5 v6 z" fill="#262F4D"/>
+    <rect y="19" width="36" height="9" fill="#3A446E"/>
+    <path d="M0 20 h36 v3 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a3 3 0 0 0 -4 -2 z" fill="#262F4D"/>
+    <path d="M5 26 h6 M21 26.5 h7" stroke="#F3A47E" stroke-width="0.7" opacity="0.7"/>`,
+  meme: `<rect width="36" height="28" fill="#DCEBF6"/>
+    <path d="M9 28 q-1 -12 9 -12 q10 0 9 12 z" fill="#F3A47E"/>
+    <path d="M10.5 10 l1 -6.5 l5 4 z M25.5 10 l-1 -6.5 l-5 4 z" fill="#F3A47E"/>
+    <circle cx="18" cy="13" r="8" fill="#F3A47E"/><path d="M14 8 l1.5 3 M18 7.5 v3 M22 8 l-1.5 3" stroke="#D9824F" stroke-width="1"/>
+    <path d="M12.6 12 l3.4 1.2 M23.4 12 l-3.4 1.2" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>
+    <circle cx="14.8" cy="14.4" r="1" fill="${INK}"/><circle cx="21.2" cy="14.4" r="1" fill="${INK}"/>
+    <path d="M17.2 16.6 h1.6 l-0.8 0.9 z" fill="#C8605A"/><path d="M15.6 19.6 q2.4 -1.8 4.8 0" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>
+    <rect x="4" y="1.5" width="28" height="3.4" rx="1" fill="#FFFFFF"/><path d="M6 3.2 h9 M17 3.2 h5 M24 3.2 h6" stroke="${INK}" stroke-width="1.6"/>
+    <rect x="6" y="23" width="24" height="3.4" rx="1" fill="#FFFFFF"/><path d="M8 24.7 h6 M16 24.7 h12" stroke="${INK}" stroke-width="1.6"/>`,
+  // Ninh Binh: limestone hills, a slow river between rice fields, and a small boat with a rower in a straw hat.
+  ninhbinh: `<rect width="36" height="28" fill="#CFE6EC"/><circle cx="29" cy="5" r="2.6" fill="#FBE9A6"/>
+    <path d="M0 18 v-7 q3 -8 6.5 -1 q2 -6 5 1 q1.5 3 2.5 7 z" fill="#5F9A6E"/><path d="M19 18 q2 -12 6 -3 q2 -7 5.5 0 q2 -3 5.5 0 v3 z" fill="#4E8F5C"/>
+    <path d="M10 18 q3 -9 6.5 -1 q1.4 -3 3.5 1 z" fill="#86B98A"/>
+    <rect y="18" width="36" height="10" fill="#C9D46A"/>
+    <path d="M0 21 h36 M0 24.5 h36" stroke="#AEBB4E" stroke-width="0.7"/>
+    <path d="M13 18 C19 20 9 23 15 28 H27 C19 24 29 21 21 18 Z" fill="#6FB6C9"/>
+    <path d="M15 24 h6.5 l-1.2 1.6 h-4.1 z" fill="#6A4A3C"/><path d="M17.2 23.9 v-1.6" stroke="${INK}" stroke-width="0.8"/><path d="M15.6 22.3 l1.6 -1.6 l1.6 1.6 z" fill="#E6D3A3"/>`,
+  // A dog meme: a tan dog giving a sideways look, with a caption above and below.
+  dog: `<rect width="36" height="28" fill="#F6E3B4"/>
+    <path d="M8 28 q-1 -11 10 -11 q11 0 10 11 z" fill="#E0A458"/>
+    <path d="M9.4 8.6 l-1.4 -6.2 l6.2 3.2 z M26.6 8.6 l1.4 -6.2 l-6.2 3.2 z" fill="#C98842"/>
+    <ellipse cx="18" cy="13.4" rx="9.4" ry="8.4" fill="#E0A458"/>
+    <path d="M10.4 15 q1.6 7 7.6 7 q6 0 7.6 -7 q-3.4 -2.6 -7.6 2.2 q-4.2 -4.8 -7.6 -2.2 z" fill="#FBF3DF"/>
+    <ellipse cx="13.8" cy="11.6" rx="1.9" ry="1.5" fill="#FFFFFF"/><ellipse cx="22.2" cy="11.6" rx="1.9" ry="1.5" fill="#FFFFFF"/>
+    <circle cx="14.8" cy="11.8" r="1" fill="${INK}"/><circle cx="23.2" cy="11.8" r="1" fill="${INK}"/>
+    <path d="M11.6 9.4 q2.2 -1.4 4.4 -0.2 M20 9.2 q2.2 -1.2 4.4 0.2" fill="none" stroke="#8A5A33" stroke-width="0.9" stroke-linecap="round"/>
+    <ellipse cx="18" cy="16.4" rx="1.7" ry="1.2" fill="${INK}"/><path d="M18 17.6 v1.4 M15.6 19.8 q2.4 1.4 4.8 0" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>
+    <rect x="4" y="1" width="28" height="3.2" rx="1" fill="#FFFFFF"/><path d="M6 2.6 h5 M13 2.6 h9 M24 2.6 h6" stroke="${INK}" stroke-width="1.5"/>
+    <rect x="8" y="23.6" width="20" height="3.2" rx="1" fill="#FFFFFF"/><path d="M10 25.2 h9 M21 25.2 h5" stroke="${INK}" stroke-width="1.5"/>`,
+  // An abstract poster in Reddit's orange: a round white head with two eyes and an antenna, cut into plain shapes.
+  reddit: `<rect width="36" height="28" fill="#FF5A1F"/><circle cx="6" cy="23" r="9" fill="#FF7A45"/><rect x="26" y="0" width="10" height="10" fill="#E8431A"/>
+    <ellipse cx="18" cy="16.5" rx="10" ry="7.4" fill="#FBF9F5"/>
+    <circle cx="8.6" cy="11.4" r="2.5" fill="#FBF9F5"/><circle cx="27.4" cy="11.4" r="2.5" fill="#FBF9F5"/>
+    <circle cx="14" cy="15.6" r="1.9" fill="#FF5A1F"/><circle cx="22" cy="15.6" r="1.9" fill="#FF5A1F"/>
+    <path d="M14 19.6 q4 2.6 8 0" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>
+    <path d="M18 9.2 L20 3.6 L25 4.8" fill="none" stroke="#FBF9F5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26.4" cy="5" r="2.1" fill="#FBF9F5"/>`,
+};
+function framed(id: string, kind: string | undefined, x: number, y: number, k: number) {
+  const art = kind && PICTURES[kind];
+  if (!art) return "";
+  const w = 36 * k;
+  const h = 28 * k;
+  return `<rect x="${x - 2.5}" y="${y - 1.5}" width="${w + 8}" height="${h + 8}" rx="5" fill="${INK}" opacity="0.1"/>
+    <rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="5" fill="#FBF9F5"/>
+    <clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5"/></clipPath>
+    <g clip-path="url(#${id})"><g transform="translate(${x} ${y}) scale(${k})" style="transform-box:view-box">${art}</g></g>`;
 }
+const wallPicture = () => framed("d-pic", D.picture, 215, 52, 1) + framed("d-pic2", D.picture2, 197, 97, 0.72);
 
 // The lamp over the table. A bare bulb to begin with; a shade can be bought: enamel in the colour of the evening,
 // a round paper lantern, or woven rattan.
 function ceilingLamp(color: string) {
+  return `<line x1="180" y1="0" x2="180" y2="${LAMP_DROP + 2}" stroke="${INK}" stroke-width="1.6"/><g transform="translate(0 ${LAMP_DROP})">${lampShape(color)}</g>`;
+}
+const LAMP_DROP = 11; // how far the lamp hangs below where it used to: about 15 % lower
+function lampShape(color: string) {
   const wire = (to: number) => `<line x1="180" y1="0" x2="180" y2="${to}" stroke="${INK}" stroke-width="1.6"/>`;
   if (D.lamp === "enamel")
     return `${wire(46)}<circle cx="180" cy="73" r="5.5" fill="#FBE9A6"/><path d="M152 70 a28 28 0 0 1 56 0 z" fill="${color}"/>`; // the bulb first: the shade hides its top
@@ -797,6 +847,14 @@ function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, f
   const dish = `<path d="M19.5 -6.4 h17 l-2.6 6.4 h-11.8 z" fill="${bowl}"/><rect x="18.8" y="-7.3" width="18.4" height="2" rx="1" fill="${shade(bowl)}"/>
     <path d="M22.4 -3.6 l0.9 2.2" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1" stroke-linecap="round"/>`;
   if (!fed) return `${sittingCat(c, x - (flip ? -5 : 5), y, delay, "sad")}<g ${at}><ellipse cx="28" cy="0.3" rx="10" ry="1.4" fill="${INK}" opacity="0.12"/>${dish}</g>`;
+  // The head is the same one the cat has when it sits and looks at us (same ears, same markings), bowed over
+  // the bowl with its eyes shut: the chin and the muzzle dip behind the rim, and show when it lifts its head to chew.
+  const headD = "M-11.5 -29 C-11.5 -36 -6 -39.5 0 -39.5 C6 -39.5 11.5 -36 11.5 -29 C11.5 -23.5 6.5 -20.5 0 -20.5 C-6.5 -20.5 -11.5 -23.5 -11.5 -29 Z";
+  const ear = (side: 1 | -1) => {
+    const tip = -36 - c.ears;
+    return `<path d="M${side * 10.5} -31 L${side * 9.4} ${tip + 1} Q${side * 9} ${tip - 0.6} ${side * 7.8} ${tip + 0.4} L${side * 2.5} -38.5 Z" fill="${c.fur}"/>
+      <path d="M${side * 8.9} -33.5 L${side * 8.6} ${tip + 3.4} L${side * 4.6} -37.6 Z" fill="#EFB0AE"/>`;
+  };
   const clip = `d-chow-${flip ? 1 : 0}`;
   const bodyD = "M-15 -6 C-17 -17 -6 -20.5 2 -17.5 C8 -15.5 12.5 -13 13.5 -9 L13.5 -3 L-10 -2 Z";
   return `<g class="d-cat" ${at}>
@@ -810,13 +868,14 @@ function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, f
     <rect x="6.2" y="-9.5" width="4.6" height="8.6" rx="2.3" fill="${c.fur}"/>
     <ellipse cx="9.6" cy="-1.4" rx="3.5" ry="1.8" fill="${c.chest}"/><ellipse cx="14.4" cy="-1.3" rx="3.3" ry="1.7" fill="${c.chest}"/>
     <path d="M21.5 -6.6 q6.5 -5.6 13 0 z" fill="#9C6B43"/>${[[25, -7.8], [28, -8.8], [31, -7.6], [28.6, -6.8]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.9" fill="#7A5034"/>`).join("")}
-    <g class="d-nibble" style="animation-delay:${delay}s"><g style="transform-box:view-box" transform="translate(18 -9) scale(1.25) translate(8 6)">
-      <path d="M-13.6 -9 l-1.6 -6.4 l5.4 3 z M-6.4 -11.6 l0.8 -6.4 l4 4.8 z" fill="${c.fur}"/>
-      <path d="M-13.4 -10.4 l-0.8 -3.4 l2.8 1.6 z M-5.8 -12.6 l0.4 -3.4 l2 2.4 z" fill="#EFB0AE"/>
-      <circle cx="-8" cy="-6" r="6.6" fill="${c.fur}" stroke="${INK}" stroke-opacity="0.12" stroke-width="0.8"/>
-      ${c.sleepHead}
-      <path d="M-11.6 -6.4 q1.3 1.2 2.6 0 M-6.6 -6.6 q1.3 1.2 2.6 0" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round"/>
-      <path d="M-9 -4.4 h1.8 l-0.9 1 z" fill="#E59497"/>
+    <g class="d-nibble" style="animation-delay:${delay}s"><g style="transform-box:view-box" transform="translate(23 -11.6) rotate(10) scale(0.8) translate(0 30)">
+      ${ear(-1)}${ear(1)}
+      <path d="${headD}" fill="${c.fur}"/>
+      ${c.head}
+      <path d="${headD}" fill="url(#d-side)" opacity="0.7"/>
+      <path d="M-7 -29.4 q2.6 2.6 5.2 0 M1.8 -29.4 q2.6 2.6 5.2 0" fill="none" stroke="${INK}" stroke-width="0.95" stroke-linecap="round"/>
+      <ellipse cx="-1.7" cy="-24" rx="2.4" ry="1.8" fill="#F6EFE4"/><ellipse cx="1.7" cy="-24" rx="2.4" ry="1.8" fill="#F6EFE4"/>
+      <path d="M-1.5 -26.4 h3 l-1.5 1.7 z" fill="#E59497"/>
     </g></g>
     ${dish}
     <circle class="d-crumb" cx="36" cy="-8" r="0.9" fill="#7A5034" style="animation-delay:${delay}s"/><circle class="d-crumb c2" cx="21" cy="-8" r="0.8" fill="#9C6B43" style="animation-delay:${delay - 1.1}s"/>
@@ -903,6 +962,14 @@ function cats(day: number, fed = true, bedX = 314, moods: CatMood[] = CAT_MOODS,
     back: [!floor(scene.poki[0]) ? poki : "", !floor(scene.banh[0]) ? banh : ""].join(""), // on the sill or the sideboard, behind the family
     front: (inBed ? catBed(inBed, both, bedAt) : "") + atBowls, // the bed or the bowls on the floor, by a table leg
     board: scene.poki[0] === "board" || scene.banh[0] === "board",
+    // The strip of floor the cats take up (left and right edge), so the speech bubble can keep out of it.
+    zone: (twoBowls
+      ? [Math.min(Math.max(bedX > 180 ? bedX - 6 : bedX + 4, 72), 274) - 76, Math.min(Math.max(bedX > 180 ? bedX - 6 : bedX + 4, 72), 274) + 84]
+      : scene.poki[0] === "bowl" || scene.banh[0] === "bowl"
+        ? [bedX - 44, bedX + 46]
+        : inBed
+          ? [bedAt - (both ? 56 : 38), bedAt + (both ? 56 : 38)]
+          : null) as [number, number] | null,
   };
 }
 
@@ -1033,7 +1100,7 @@ function dinnerShot(o: DinnerOpts) {
         ? ["calm", "happy", "crazy"]
         : ["calm", "bored"];
   const wear = outfits(o.day);
-  const pets = o.catsAway ? { back: "", front: "", board: false } : cats(o.day, !o.hungry, bedX, catMoods, guest ? [88, 112] : undefined);
+  const pets = o.catsAway ? { back: "", front: "", board: false, zone: null } : cats(o.day, !o.hungry, bedX, catMoods, guest ? [88, 112] : undefined);
   // The table shows what the kitchen has: produce on the first plate, the special or eggs, meat or tofu on the second.
   const f = o.food ?? { dishes: ["Greens", "Pork"], bowls: "rice" as const };
   const first = f.dishes[0] ?? null;
@@ -1099,7 +1166,7 @@ function dinnerShot(o: DinnerOpts) {
     ${bare ? "" : steam(L.bowls[0]) + steam(L.bowls[L.bowls.length - 1])}
     ${glass(L.glasses[0])}${glass(L.glasses[1])}
     ${pets.front}
-    <g class="d-say" data-who="${who}" data-at="${at}">
+    <g class="d-say" data-who="${who}" data-at="${at}"${pets.zone ? ` data-c0="${pets.zone[0]}" data-c1="${pets.zone[1]}"` : ""}>
       <rect x="${bx}" y="250" width="${w}" height="30" rx="15" fill="#FBF9F5"/>
       <path d="M${at - 6} 252 l6 -9 l6 9 z" fill="#FBF9F5"/>
       <text x="${tx}" y="270" text-anchor="${anchor}" font-size="13" font-weight="500" fill="${INK}">${said.replace(/[<>&]/g, "")}</text>
@@ -1183,17 +1250,37 @@ function fitBubble(host: HTMLElement) {
   const w = len + gap * 2;
   const who = say.dataset.who;
   const at = Number(say.dataset.at ?? 180); // the speaker's seat: the bubble of someone in the middle stays over them
-  const x = who === "dad" ? gap : who === "mum" ? 360 - gap - w : Math.min(Math.max(at - w / 2, gap), 360 - gap - w);
+  let x = who === "dad" ? gap : who === "mum" ? 360 - gap - w : Math.min(Math.max(at - w / 2, gap), 360 - gap - w);
+  let w2 = w;
+  // Cats on the floor (in their bed or at their bowls) are never covered: the bubble moves to the free side of them,
+  // and a long line is set a little smaller to fit there (never under 10.5, then it may touch a tail).
+  const c0 = Number(say.dataset.c0);
+  const c1 = Number(say.dataset.c1);
+  if (say.dataset.c0 && x < c1 && x + w > c0) {
+    const left = c0 - gap * 2; // room from the left edge of the picture to the cats
+    const right = 360 - gap * 2 - c1; // room from the cats to the right edge
+    const onRight = right >= left;
+    const space = Math.max(left, right);
+    if (w > space) {
+      const size = Math.max(10.5, 13 * ((space - gap * 2) / len));
+      text.setAttribute("font-size", String(size));
+      len = text.getComputedTextLength();
+      w2 = len + gap * 2;
+    }
+    x = onRight ? Math.min(Math.max(at - w2 / 2, c1 + gap), 360 - gap - w2) : Math.max(Math.min(at - w2 / 2, c0 - gap - w2), gap);
+  }
   const y = 266 - h / 2 - gap; // the bubble is centred on its line
   box.setAttribute("x", String(x));
   box.setAttribute("y", String(y));
-  box.setAttribute("width", String(w));
+  box.setAttribute("width", String(w2));
   box.setAttribute("height", String(h + gap * 2));
   box.setAttribute("rx", String((h + gap * 2) / 2));
-  text.setAttribute("x", String(who === "dad" ? x + gap : who === "mum" ? x + w - gap : x + w / 2));
+  text.setAttribute("x", String(who === "dad" ? x + gap : who === "mum" ? x + w2 - gap : x + w2 / 2));
   text.setAttribute("y", "266");
   text.setAttribute("dominant-baseline", "central");
-  say.querySelector("path")?.setAttribute("transform", `translate(0 ${y - 250})`);
+  // The little tail stays under the speaker when it can; otherwise it sits at the end of the bubble nearest to them.
+  const tail = Math.min(Math.max(at, x + 16), x + w2 - 16);
+  say.querySelector("path")?.setAttribute("transform", `translate(${tail - at} ${y - 250})`);
 }
 
 export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
@@ -1245,18 +1332,23 @@ export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
 // Banh Mi and Poki slip out to the right, to the neighbours. Tap to skip; it ends by itself after a few seconds.
 export function playFarewell(host: HTMLElement, o: { day: number; reduced: boolean; decor?: Decor }): Promise<void> {
   D = o.decor ?? {};
-  const ghost = (x: number, y: number, k: number, extra: string, delay: number) =>
-    `<g class="d-ghost" style="--gd:${delay}s"><g class="d-ghost-sway">
-      ${extra}
-      <path d="M${x - 14 * k} ${y + 20 * k} V${y - 2 * k} a${14 * k} ${14 * k} 0 0 1 ${28 * k} 0 V${y + 20 * k} q-${3.5 * k} ${5 * k} -${7 * k} 0 q-${3.5 * k} -${5 * k} -${7 * k} 0 q-${3.5 * k} ${5 * k} -${7 * k} 0 q-${3.5 * k} -${5 * k} -${7 * k} 0 Z" fill="#FBF9F5" opacity="0.94"/>
-      <path d="M${x - 6.5 * k} ${y} q${2 * k} ${2 * k} ${4 * k} 0 M${x + 2.5 * k} ${y} q${2 * k} ${2 * k} ${4 * k} 0" fill="none" stroke="#8F8A9E" stroke-width="${1.4 * k}" stroke-linecap="round"/>
-      <circle cx="${x - 8.5 * k}" cy="${y + 5 * k}" r="${2.2 * k}" fill="#E8A2A6" opacity="0.45"/><circle cx="${x + 8.5 * k}" cy="${y + 5 * k}" r="${2.2 * k}" fill="#E8A2A6" opacity="0.45"/>
+  // One ghost: a single soft shape (a round head that widens a little into a wavy hem), two small hands,
+  // closed eyes and a faint blush. The three differ only in size, with nothing stuck on top of them.
+  const ghost = (x: number, y: number, k: number, delay: number) => {
+    const n = (v: number) => +(v * k).toFixed(1);
+    const body = `M${x - n(13)} ${y + n(22)} C${x - n(15.5)} ${y + n(6)} ${x - n(14)} ${y - n(17)} ${x} ${y - n(17)} C${x + n(14)} ${y - n(17)} ${x + n(15.5)} ${y + n(6)} ${x + n(13)} ${y + n(22)} q-${n(3.25)} ${n(5)} -${n(6.5)} 0 q-${n(3.25)} -${n(5)} -${n(6.5)} 0 q-${n(3.25)} ${n(5)} -${n(6.5)} 0 q-${n(3.25)} -${n(5)} -${n(6.5)} 0 Z`;
+    return `<g class="d-ghost" style="--gd:${delay}s"><g class="d-ghost-sway" opacity="0.95">
+      <path d="${body}" fill="#FBF9F5" stroke="#FBF9F5" stroke-width="${n(5)}" stroke-linejoin="round" opacity="0.22"/>
+      <ellipse cx="${x - n(14)}" cy="${y + n(9)}" rx="${n(3.6)}" ry="${n(3)}" fill="#FBF9F5"/>
+      <ellipse cx="${x + n(14)}" cy="${y + n(9)}" rx="${n(3.6)}" ry="${n(3)}" fill="#FBF9F5"/>
+      <path d="${body}" fill="#FBF9F5"/>
+      <path d="M${x + n(6)} ${y - n(14)} C${x + n(12.5)} ${y - n(10)} ${x + n(13)} ${y + n(8)} ${x + n(11.5)} ${y + n(21)}" fill="none" stroke="#DDD8EA" stroke-width="${n(2.4)}" stroke-linecap="round" opacity="0.7"/>
+      <path d="M${x - n(7)} ${y - n(1)} q${n(2.2)} ${n(2.4)} ${n(4.4)} 0 M${x + n(2.6)} ${y - n(1)} q${n(2.2)} ${n(2.4)} ${n(4.4)} 0" fill="none" stroke="#8F8A9E" stroke-width="${n(1.4)}" stroke-linecap="round"/>
+      <ellipse cx="${x}" cy="${y + n(6)}" rx="${n(1.7)}" ry="${n(2.1)}" fill="#8F8A9E" opacity="0.75"/>
+      <ellipse cx="${x - n(8.6)}" cy="${y + n(4)}" rx="${n(2.4)}" ry="${n(1.6)}" fill="#E8A2A6" opacity="0.4"/><ellipse cx="${x + n(8.6)}" cy="${y + n(4)}" rx="${n(2.4)}" ry="${n(1.6)}" fill="#E8A2A6" opacity="0.4"/>
     </g></g>`;
-  const pale = "#E4E0EC";
-  const ghosts =
-    ghost(88, 150, 1.4, "", 0.3) + // dad
-    ghost(272, 152, 1.3, `<circle cx="272" cy="${152 - 22}" r="7.5" fill="${pale}"/>`, 0.9) + // mum, her hair up in a bun
-    ghost(180, 166, 1.05, `<circle cx="${180 - 14.5}" cy="161" r="5" fill="${pale}"/><circle cx="${180 + 14.5}" cy="161" r="5" fill="${pale}"/>`, 1.5); // the girl, two pigtails
+  };
+  const ghosts = ghost(88, 150, 1.4, 0.3) + ghost(272, 152, 1.28, 0.9) + ghost(180, 166, 0.98, 1.5); // dad, mum and the girl
   const runner = (c: Cat, x: number, delay: number) => `<g class="d-run" style="--rd:${delay}s">${sittingCat(c, x, BED_Y - 6, 0, "calm")}</g>`;
   host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table">
     ${room(o.day, false, false)}

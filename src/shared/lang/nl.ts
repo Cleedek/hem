@@ -404,7 +404,6 @@ const dict: Dict = {
   "Dark wood": "Donker hout",
   "Enamel": "Emaille",
   "Goldfish": "Goudvis",
-  "Ha Long": "Ha Long",
   "In the room": "In de kamer",
   "Indigo": "Indigo",
   "Kitchen": "Keuken",
@@ -429,7 +428,6 @@ const dict: Dict = {
   "Wallpaper": "Behang",
   "White": "Wit",
   "from {0}": "vanaf {0}",
-  "{0} {1} · {2} · refill {3}": "{0} {1} · {2} · vulling {3}",
   "Time {0}": "Tijd {0}",
   "Solo: unpack the delivery and finish the day fast for a bonus.": "Solo: pak de levering uit en maak de dag snel af voor een bonus.",
   "Time": "Tijd",
@@ -441,6 +439,7 @@ const dict: Dict = {
   "Family. They need help, tap to see why.": "Familie. Ze hebben hulp nodig, tik om te zien waarom.",
   "Farewell": "Afscheid",
   "He will join you for dinner.": "Hij eet vanavond mee.",
+  "{0} of {1} people in the alley let him in today.": "{0} van de {1} mensen in de steeg lieten hem vandaag binnen.",
   "I have not eaten with a family in a long time.": "Ik heb lang niet met een familie gegeten.",
   "I miss Banh Mi and Poki.": "Ik mis Banh Mi en Poki.",
   "Invite him to dinner": "Uitnodigen voor het eten",
@@ -470,6 +469,12 @@ const dict: Dict = {
   "Last night": "Vannacht",
   "Water and gas": "Water en gas",
   "Rice, eggs, coffee": "Rijst, eieren, koffie",
+  "refill {0} → {1}": "vulling {0} → {1}",
+  "Saigon": "Saigon",
+  "Second picture": "Tweede schilderij",
+  "Ninh Binh": "Ninh Binh",
+  "Dog meme": "Hondenmeme",
+  "Reddit": "Reddit",
 };
 
 export default dict;

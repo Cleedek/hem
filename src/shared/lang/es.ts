@@ -404,7 +404,6 @@ const dict: Dict = {
   "Dark wood": "Madera oscura",
   "Enamel": "Esmalte",
   "Goldfish": "Pez dorado",
-  "Ha Long": "Ha Long",
   "In the room": "En el salón",
   "Indigo": "Índigo",
   "Kitchen": "Cocina",
@@ -429,7 +428,6 @@ const dict: Dict = {
   "Wallpaper": "Papel pintado",
   "White": "Blanco",
   "from {0}": "desde {0}",
-  "{0} {1} · {2} · refill {3}": "{0} {1} · {2} · recarga {3}",
   "Time {0}": "Tiempo {0}",
   "Solo: unpack the delivery and finish the day fast for a bonus.": "Solo: desempaca la entrega y termina el día rápido para ganar un extra.",
   "Time": "Tiempo",
@@ -441,6 +439,7 @@ const dict: Dict = {
   "Family. They need help, tap to see why.": "Familia. Necesitan ayuda, toca para ver por qué.",
   "Farewell": "Despedida",
   "He will join you for dinner.": "Vendrá a cenar con vosotros.",
+  "{0} of {1} people in the alley let him in today.": "{0} de {1} personas del callejón lo han dejado pasar hoy.",
   "I have not eaten with a family in a long time.": "Hacía mucho que no cenaba con una familia.",
   "I miss Banh Mi and Poki.": "Echo de menos a Banh Mi y Poki.",
   "Invite him to dinner": "Invitarle a cenar",
@@ -470,6 +469,12 @@ const dict: Dict = {
   "Last night": "Anoche",
   "Water and gas": "Agua y gas",
   "Rice, eggs, coffee": "Arroz, huevos, café",
+  "refill {0} → {1}": "recarga {0} → {1}",
+  "Saigon": "Saigón",
+  "Second picture": "Segundo cuadro",
+  "Ninh Binh": "Ninh Binh",
+  "Dog meme": "Meme de perro",
+  "Reddit": "Reddit",
 };
 
 export default dict;

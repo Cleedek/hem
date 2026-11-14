@@ -2,7 +2,7 @@
 // On Reddit: on Reddit's servers, tied to the player's account (so it follows them across devices).
 // In a plain browser (npm run local): in the browser's own storage.
 
-import type { AlleyKind, AlleyResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
+import type { AlleyKind, AlleyResponse, DoorResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
 import { VERSION, type State } from "../shared/rules";
 
 // Everything that is kept: the daily kitchen, the optional solo kitchen, and which one was open.
@@ -85,6 +85,19 @@ export async function alley(action?: "give" | "vote" | "rescue", kind?: AlleyKin
     if (!res.ok) return null;
     const data = (await res.json()) as AlleyResponse;
     return data.type === "alley" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+// Tell the alley how you answered the old man. Gives how many people let him in today, or null when not on Reddit.
+export async function door(answer: "in" | "no"): Promise<DoorResponse | null> {
+  if (!online) return null;
+  try {
+    const res = await fetch("/api/door", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }), signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as DoorResponse;
+    return data.type === "door" ? data : null;
   } catch {
     return null;
   }

@@ -608,6 +608,44 @@ export const sfx = {
     tone(330, { dur: 0.35, gain: 0.16, slideTo: 220 });
     tone(247, { dur: 0.5, gain: 0.16, at: 0.28, slideTo: 150 });
   },
+  // The ghosts leave: a soft, wavering "wooo" like a toy Halloween ghost, twice, the second one lower.
+  // Two sine voices a little apart, with a slow wobble in the pitch. Quiet, never a jump scare.
+  spooky: () => {
+    const c = audio();
+    if (!c) return;
+    const wail = (at: number, notes: number[], dur: number) => {
+      const t0 = c.currentTime + at;
+      const g = quiet(c);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.13 * sfxVol), t0 + 0.35);
+      g.gain.setValueAtTime(Math.max(0.0002, 0.13 * sfxVol), t0 + dur - 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      g.connect(c.destination);
+      const wobble = c.createOscillator();
+      const depth = c.createGain();
+      wobble.frequency.value = 5.2;
+      depth.gain.value = 9;
+      wobble.connect(depth);
+      for (const detune of [0, 7]) {
+        const osc = c.createOscillator();
+        osc.type = "sine";
+        osc.detune.value = detune;
+        notes.forEach((f, i) => {
+          const when = t0 + (dur * i) / (notes.length - 1);
+          if (i === 0) osc.frequency.setValueAtTime(f, when);
+          else osc.frequency.exponentialRampToValueAtTime(f, when);
+        });
+        depth.connect(osc.frequency);
+        osc.connect(g);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.05);
+      }
+      wobble.start(t0);
+      wobble.stop(t0 + dur + 0.05);
+    };
+    wail(0.5, [392, 587, 494, 370], 2.4);
+    wail(2.7, [330, 466, 392, 262], 2.8);
+  },
   bubbles: () => {
     for (let i = 0; i < 7; i++) {
       const f = 260 + Math.random() * 380;

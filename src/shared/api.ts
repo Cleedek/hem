@@ -55,6 +55,18 @@ export type ShareResponse = {
   already: boolean; // true = you had already shared today, nothing new was posted
 };
 
+// ---------- the old man at the door ----------
+
+export type DoorRequest = {
+  answer: "in" | "no";
+};
+
+export type DoorResponse = {
+  type: "door";
+  invited: number; // how many people let him in today, you included
+  answered: number; // how many people answered him today, you included
+};
+
 export type AlleyRequest = {
   kind: AlleyKind;
 };

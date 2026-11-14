@@ -404,7 +404,6 @@ const dict: Dict = {
   "Dark wood": "Gỗ sẫm",
   "Enamel": "Tráng men",
   "Goldfish": "Cá vàng",
-  "Ha Long": "Hạ Long",
   "In the room": "Đang bày",
   "Indigo": "Chàm",
   "Kitchen": "Bếp",
@@ -429,7 +428,6 @@ const dict: Dict = {
   "Wallpaper": "Giấy dán tường",
   "White": "Trắng",
   "from {0}": "từ {0}",
-  "{0} {1} · {2} · refill {3}": "{0} {1} · {2} · đổi bình {3}",
   "Time {0}": "Thời gian {0}",
   "Solo: unpack the delivery and finish the day fast for a bonus.": "Chơi riêng: dỡ hết hàng và xong ngày thật nhanh để được thưởng.",
   "Time": "Thời gian",
@@ -441,6 +439,7 @@ const dict: Dict = {
   "Family. They need help, tap to see why.": "Gia đình. Mọi người cần giúp, chạm để xem vì sao.",
   "Farewell": "Tạm biệt",
   "He will join you for dinner.": "Ông sẽ ăn tối cùng nhà mình.",
+  "{0} of {1} people in the alley let him in today.": "Hôm nay {0} trên {1} người trong hẻm đã mời ông vào.",
   "I have not eaten with a family in a long time.": "Lâu lắm rồi tôi mới được ăn cùng một gia đình.",
   "I miss Banh Mi and Poki.": "Con nhớ Bánh Mì và Poki.",
   "Invite him to dinner": "Mời ông ăn tối",
@@ -470,6 +469,12 @@ const dict: Dict = {
   "Last night": "Đêm qua",
   "Water and gas": "Nước và ga",
   "Rice, eggs, coffee": "Gạo, trứng, cà phê",
+  "refill {0} → {1}": "đổi bình {0} → {1}",
+  "Saigon": "Sài Gòn",
+  "Second picture": "Tranh thứ hai",
+  "Ninh Binh": "Ninh Bình",
+  "Dog meme": "Meme chó",
+  "Reddit": "Reddit",
 };
 
 export default dict;

@@ -5,7 +5,7 @@ import { serve } from "@hono/node-server";
 import { context, createServer, getServerPort, reddit, redis } from "@devvit/web/server";
 import type { TriggerResponse, UiResponse } from "@devvit/web/shared";
 import { Hono } from "hono";
-import type { AlleyKind, AlleyRequest, AlleyResponse, ErrorResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
+import type { AlleyKind, AlleyRequest, AlleyResponse, DoorRequest, DoorResponse, ErrorResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
 import { CONFIG } from "../shared/config";
 import { ALLEY_KINDS, SCORE_LABELS, calOf, eventFor, shareText, specialFor } from "../shared/rules";
 
@@ -206,6 +206,24 @@ app.post("/api/alley/:action", async (c) => {
     return c.json<ErrorResponse>({ type: "error", message: "Unknown action." }, 404);
   }
   return c.json<AlleyResponse>(await alleyView(userId));
+});
+
+// ---------- the old man at the door ----------
+// He knocks on the same days for everyone. Each player's answer is counted once a day, so the game can say
+// how many people in the alley let him in. (Not counted as one of the alley's players: that would thin out the gifts.)
+app.post("/api/door", async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<ErrorResponse>({ type: "error", message: "Log in to answer the door." }, 401);
+  const body = await c.req.json<DoorRequest>().catch(() => null);
+  const answer = body?.answer;
+  if (answer !== "in" && answer !== "no") return c.json<ErrorResponse>({ type: "error", message: "Unknown answer." }, 400);
+  const today = calOf(Date.now());
+  if ((await redis.hSetNX(userKey(today, userId), "door", answer)) === 1) {
+    await Promise.all([redis.hIncrBy(dayKey(today), "door_answered", 1), answer === "in" ? redis.hIncrBy(dayKey(today), "door_in", 1) : Promise.resolve(0)]);
+    await Promise.all([redis.expire(userKey(today, userId), KEEP_SECONDS), redis.expire(dayKey(today), KEEP_SECONDS)]);
+  }
+  const day = await redis.hGetAll(dayKey(today));
+  return c.json<DoorResponse>({ type: "door", invited: num(day, "door_in"), answered: num(day, "door_answered") });
 });
 
 // ---------- sharing ----------

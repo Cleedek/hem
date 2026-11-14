@@ -404,7 +404,6 @@ const dict: Dict = {
   "Dark wood": "Lemn închis",
   "Enamel": "Email",
   "Goldfish": "Peștișor auriu",
-  "Ha Long": "Ha Long",
   "In the room": "În cameră",
   "Indigo": "Indigo",
   "Kitchen": "Bucătărie",
@@ -429,7 +428,6 @@ const dict: Dict = {
   "Wallpaper": "Tapet",
   "White": "Alb",
   "from {0}": "de la {0}",
-  "{0} {1} · {2} · refill {3}": "{0} {1} · {2} · umplere {3}",
   "Time {0}": "Timp {0}",
   "Solo: unpack the delivery and finish the day fast for a bonus.": "Solo: despachetează livrarea și termină ziua repede pentru un bonus.",
   "Time": "Timp",
@@ -441,6 +439,7 @@ const dict: Dict = {
   "Family. They need help, tap to see why.": "Familia. Au nevoie de ajutor, atinge ca să vezi de ce.",
   "Farewell": "Rămas bun",
   "He will join you for dinner.": "Va cina cu voi.",
+  "{0} of {1} people in the alley let him in today.": "Azi l-au primit {0} din {1} oameni de pe alee.",
   "I have not eaten with a family in a long time.": "N-am mai mâncat cu o familie de mult timp.",
   "I miss Banh Mi and Poki.": "Mi-e dor de Banh Mi și Poki.",
   "Invite him to dinner": "Invită-l la cină",
@@ -470,6 +469,12 @@ const dict: Dict = {
   "Last night": "Azi-noapte",
   "Water and gas": "Apă și gaz",
   "Rice, eggs, coffee": "Orez, ouă, cafea",
+  "refill {0} → {1}": "umplere {0} → {1}",
+  "Saigon": "Saigon",
+  "Second picture": "Al doilea tablou",
+  "Ninh Binh": "Ninh Binh",
+  "Dog meme": "Meme cu câine",
+  "Reddit": "Reddit",
 };
 
 export default dict;

@@ -150,6 +150,7 @@ function orderEdges() {
 }
 $("#order-list").addEventListener("scroll", orderEdges, { passive: true });
 
+const CLOCK_ROW = 26; // the height of that line, the same as in style.css (.kitchen.has-clock .top)
 function layout() {
   const w = app.clientWidth;
   const h = app.clientHeight;
@@ -167,7 +168,8 @@ function layout() {
     const left = inner - Math.max(300, inner * 0.42);
     cell = Math.floor(Math.max(30, Math.min(fit(left), (h - 170) / rows, 84)));
   } else {
-    const byHeight = (h - 278) / (rows + boxRows * BOX_SCALE); // 278 = header, labels, gaps and the footer with its two buttons
+    // 278 = header, labels, gaps and the footer with its two buttons; the solo clock has a line of its own under the header
+    const byHeight = (h - 278 - (state.solo ? CLOCK_ROW : 0)) / (rows + boxRows * BOX_SCALE);
     cell = Math.floor(Math.max(30, Math.min(fit(w - 32), byHeight, 76)));
   }
   const root = document.documentElement.style;
@@ -465,7 +467,8 @@ function renderShop() {
       $("#shop-list").scrollTop = 0;
     }),
   );
-  $("#shop-note").textContent = G.orderTotal(state) > 0 ? t`You have ${dong(Math.max(0, free))} free after today's order.` : t`You have ${dong(Math.max(0, free))} free.`;
+  const have = `<b>${dong(Math.max(0, free))}</b>`;
+  $("#shop-note").innerHTML = G.orderTotal(state) > 0 ? t`You have ${have} free after today's order.` : t`You have ${have} free.`;
   $("#shop-room").classList.toggle("hidden", shopTab !== "room");
   if (shopTab === "room") return renderRoomShop();
   $("#shop-room").innerHTML = "";
@@ -487,11 +490,19 @@ function renderShop() {
   $("#shop-list").insertAdjacentHTML(
     "beforeend",
     (["water", "gas"] as const).map((id) => {
-      const big = CONFIG.tanks[id].big;
+      const now = CONFIG.tanks[id];
+      const big = now.big;
       const can = G.canBig(state, id);
+      // Two little vessels side by side, the one you have and the bigger one, drawn to scale: the difference at a glance.
+      const vessel = (x: number, w: number, h: number, cls: string) =>
+        id === "water"
+          ? `<g class="${cls}"><rect x="${x + w * 0.3}" y="${40 - h - 3}" width="${w * 0.4}" height="4" rx="1.5"/><rect x="${x}" y="${40 - h}" width="${w}" height="${h}" rx="${w * 0.28}"/></g>`
+          : `<g class="${cls}"><path d="M${x + w * 0.28} ${40 - h} v-2.5 a${w * 0.22} 2.5 0 0 1 ${w * 0.44} 0 v2.5" fill="none" stroke-width="1.6"/><rect x="${x}" y="${40 - h}" width="${w}" height="${h}" rx="${w * 0.3}"/></g>`;
+      const ratio = now.size / big.size;
+      const pic = `<svg class="tank-cmp ${id}${can === "never" ? " got" : ""}" viewBox="0 0 56 42" aria-hidden="true">${vessel(2, 13 + 4 * ratio, 34 * ratio, "old")}<path d="M24 26 h7 m-3 -3 l3 3 l-3 3" fill="none" class="arrow"/>${vessel(36, 18, 34, "new")}</svg>`;
       return `<div class="shop-row">
-        <i class="shop-pic tank ${id}">${icon(id)}</i>
-        <div class="shop-text"><b>${id === "water" ? t("Bigger water barrel") : t("Bigger gas canister")}</b><span>${t`${big.size} ${CONFIG.tanks[id].unit} · ${plural(big.lastsDays, "day")} · refill ${short(big.price)}`}</span></div>
+        ${pic}
+        <div class="shop-text"><b>${id === "water" ? t("Bigger water barrel") : t("Bigger gas canister")}</b><span>${now.size} → ${big.size} ${now.unit} · ${now.lastsDays} → ${plural(big.lastsDays, "day")}</span><span>${t`refill ${short(now.price)} → ${short(big.price)}`}</span></div>
         <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-big="${id}">${can === "never" ? t("Done") : short(big.cost)}</button>
       </div>`;
     }).join(""),
@@ -630,6 +641,7 @@ const clockRuns = () =>
 function renderSpeed() {
   const el = $("#speed");
   el.classList.toggle("hidden", !state.solo);
+  $("#kitchen").classList.toggle("has-clock", state.solo);
   if (!state.solo) return;
   const ms = state.today.ms ?? 0;
   const done = state.today.fast !== undefined;
@@ -1571,10 +1583,10 @@ function showMorning(report: G.Report | null) {
     $("#morning-kicker").textContent = t`Day ${state.day}`;
     if (report.waterOut) {
       $("#morning-title").textContent = t("The barrel ran dry.");
-      body.push(line("bad", t("Out of water"), report.streakBefore > 0 ? t`Your ${report.streakBefore} day streak is back to 0.` : t("Your streak stays at 0."), undefined, "leak"));
+      body.push(line("bad key", t("Out of water"), report.streakBefore > 0 ? t`Your ${report.streakBefore} day streak is back to 0.` : t("Your streak stays at 0."), undefined, "leak"));
     }
     // Too long without water or food: said right at the top, in red.
-    for (const d of dangerLines()) body.push(line("bad danger", d.title, d.text, undefined, "alert"));
+    for (const d of dangerLines()) body.push(line("bad danger key", d.title, d.text, undefined, "alert"));
     if (!report.waterOut) {
       $("#morning-title").textContent = t`${plural(state.streak, "day")} with water.`;
     }
@@ -1604,7 +1616,7 @@ function showMorning(report: G.Report | null) {
     const up = G.MEMBERS.filter((m) => ja[m] > jb[m]).map((m) => memberName(m));
     const down = G.MEMBERS.filter((m) => ja[m] < jb[m]).map((m) => memberName(m));
     if (report.joyBonus) body.push(line("surprise", t("A happy family"), t("Everyone is fully happy."), "var(--good)", "heart", report.joyBonus));
-    else if (down.length) body.push(line("warn", t("Long faces"), [t`Less happy: ${listOf(down)}.`, up.length ? t`Happier: ${listOf(up)}.` : ""].join(" ").trim(), undefined, "heart"));
+    else if (down.length) body.push(line("warn key", t("Long faces"), [t`Less happy: ${listOf(down)}.`, up.length ? t`Happier: ${listOf(up)}.` : ""].join(" ").trim(), undefined, "heart"));
     else if (up.length) body.push(line("surprise", t("Smiles at home"), t`Happier: ${listOf(up)}.`, "var(--good)", "heart"));
     // You voted with the majority: a small reward, green like all good news.
     if (report.voteBonus) body.push(line("surprise", t("Your vote won"), t("The alley ordered what you voted for."), "var(--good)", "cash", report.voteBonus));
@@ -1617,7 +1629,7 @@ function showMorning(report: G.Report | null) {
       const list = listOf(d);
       body.push(line("mute", t("Used yesterday"), `${list[0].toUpperCase()}${list.slice(1)}.${report.noGas ? ` ${t("No gas, so nothing was cooked.")}` : ""}`, undefined, "dinner"));
     }
-    news.unshift(eventCard(G.eventOf(state), t("Today")));
+    news.push(eventCard(G.eventOf(state), t("Today"))); // last: what happened in the night comes first, then today
     body.push(
       report.delivered.length
         ? line("in", t("Delivered"), report.delivered.map((d) => (d.count > 1 ? `${d.count} × ${t(d.name)}` : t(d.name))).join(", "), undefined, "truck")
@@ -1640,7 +1652,16 @@ function showMorning(report: G.Report | null) {
     );
     ok.textContent = G.boxCount(state) ? t("Unpack") : t("Start the day");
   }
-  $("#morning-body").innerHTML = (news.length ? `<div class="ev-stack">${news.join("")}</div>` : "") + body.join("");
+  // Three levels, so that not everything shouts: alerts in a filled box on top, then the news of the night and of today
+  // as small boxes side by side, then what needs a look, the good news, and last the routine lines, small and grey.
+  const has = (l: string, k: string) => new RegExp(`class="m-line [^"]*\\b${k}\\b`).test(l);
+  const key = report ? body.filter((l) => has(l, "key")) : [];
+  const quiet = report ? body.filter((l) => !has(l, "key") && (has(l, "mute") || has(l, "in"))) : [];
+  const rest = body.filter((l) => !key.includes(l) && !quiet.includes(l));
+  const rank = (l: string) => (has(l, "bad") ? 0 : has(l, "warn") ? 1 : 2);
+  if (report) rest.sort((a, b) => rank(a) - rank(b));
+  $("#morning-body").innerHTML =
+    key.join("") + (news.length ? `<div class="ev-stack">${news.join("")}</div>` : "") + rest.join("") + (quiet.length ? `<div class="m-quiet">${quiet.join("")}</div>` : "");
   open("morning");
 
   ok.onclick = () => {
@@ -1772,6 +1793,7 @@ function startNight() {
     if (report.gone) {
       close("night");
       busy = false;
+      sfx.spooky();
       await playFarewell($("#dinner"), { day: state.day, reduced: REDUCED, decor: state.decor });
       return showFarewell();
     }
@@ -1867,6 +1889,12 @@ function answerDoor(v: "in" | "no") {
     sfx.confirm();
     toast(t("He will join you for dinner."));
   } else sfx.tap();
+  // On Reddit everyone gets the same knock: say how the alley answered him so far (you included).
+  if (!realAlley()) return;
+  void store.door(v).then((res) => {
+    if (!res || res.answered < 2) return;
+    window.setTimeout(() => toast(t`${res.invited} of ${res.answered} people in the alley let him in today.`, 3600), v === "in" ? 1800 : 0);
+  });
 }
 $("#door-in").addEventListener("click", () => answerDoor("in"));
 $("#door-no").addEventListener("click", () => answerDoor("no"));
