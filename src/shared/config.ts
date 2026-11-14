@@ -35,6 +35,15 @@ export const CONFIG = {
   // A special at home makes the people happier, anything missing makes them sadder, fed cats purr.
   // A feast makes everyone fully happy. Every night the whole family is fully happy, the kitchen gets `bonus`.
   joy: { start: 3, max: 5, bonus: 50_000 },
+  // How long the family can go without. Water: mornings with an empty barrel in a row; the first one warns,
+  // the second is the last warning, the third is the end. Food: nights with nothing to eat in a row; warned from
+  // the second, the end at the fourth (unless food arrived that morning). Cats with no food for `catsLeave` mornings
+  // go to live with the neighbours, and come back once there is cat food again.
+  danger: { dryWarn: 1, dryEnd: 3, hungerWarn: 2, hungerEnd: 4, catsLeave: 3 },
+  // An old man from the end of the alley sometimes knocks and asks to eat with the family. Never in the first
+  // `fromDay` days, about one day in `every`, the same days for everyone. Invited, he eats one more bowl of rice
+  // (or noodles) and leaves one of `gifts` under his bowl, and everyone at home is a little happier.
+  visitor: { fromDay: 4, every: 9, gifts: [10_000, 20_000, 30_000] },
 
   budget: {
     perDay: 150_000, // money you get every morning (50k of it feeds the two cats, see kibble and catfood)
@@ -45,8 +54,23 @@ export const CONFIG = {
   // Water and gas are not in the grids, they are gauges on the left.
   tanks: {
     // size + unit are only for the label under the gauge (20 L barrel, 12 kg canister).
-    water: { name: "Water barrel", short: "Water", price: 30_000, lastsDays: 5, startDays: 1, size: 20, unit: "L" },
-    gas: { name: "Gas canister", short: "Gas", price: 90_000, lastsDays: 14, startDays: 6, size: 12, unit: "kg" },
+    // big = the bigger one from Upgrades: cost = what the upgrade costs once, then every refill has this size, lasts this long
+    // and costs this price (a little cheaper per day than the small one).
+    water: { name: "Water barrel", short: "Water", price: 30_000, lastsDays: 5, startDays: 1, size: 20, unit: "L", big: { cost: 200_000, size: 32, lastsDays: 8, price: 45_000 } },
+    gas: { name: "Gas canister", short: "Gas", price: 90_000, lastsDays: 14, startDays: 6, size: 12, unit: "kg", big: { cost: 260_000, size: 18, lastsDays: 21, price: 130_000 } },
+  },
+
+  // The living room, where the family has dinner. It starts bare; every thing here is bought in Upgrades.
+  // One thing of each kind is in the room at a time. A variant you bought stays yours: switching back is free.
+  // They change nothing in the game, they only make the room nicer. The drawings are in src/client/dinner.ts.
+  decor: {
+    plant: { name: "Plant", options: { monstera: { name: "Monstera", price: 80_000 }, kumquat: { name: "Kumquat", price: 100_000 }, bamboo: { name: "Bamboo", price: 90_000 } } },
+    picture: { name: "Picture", options: { bay: { name: "Ha Long", price: 60_000 }, prague: { name: "Prague", price: 70_000 }, meme: { name: "Cat meme", price: 80_000 } } },
+    board: { name: "On the sideboard", options: { fish: { name: "Goldfish", price: 120_000 }, radio: { name: "Radio", price: 150_000 }, tv: { name: "TV", price: 250_000 } } },
+    lamp: { name: "Lampshade", options: { enamel: { name: "Enamel", price: 70_000 }, paper: { name: "Paper", price: 90_000 }, rattan: { name: "Rattan", price: 110_000 } } },
+    curtains: { name: "Curtains", options: { peach: { name: "Peach", price: 60_000 }, indigo: { name: "Indigo", price: 70_000 }, stripes: { name: "Stripes", price: 80_000 } } },
+    wall: { name: "Wallpaper", options: { stripes: { name: "Stripes", price: 150_000 }, sage: { name: "Sage", price: 160_000 }, blossom: { name: "Blossom", price: 180_000 } } },
+    table: { name: "Table and chairs", options: { dark: { name: "Dark wood", price: 250_000 }, white: { name: "White", price: 280_000 }, bamboo: { name: "Bamboo", price: 320_000 } } },
   },
 
   // Things that go into the grids.
@@ -62,15 +86,17 @@ export const CONFIG = {
     noodles: { name: "Noodles", price: 20_000, lastsDays: 4, w: 2, h: 1, home: "shelf", color: "#E3B26A", dark: false, art: "noodles" },
     sauce: { name: "Fish sauce", price: 45_000, lastsDays: 9, w: 1, h: 2, home: "shelf", color: "#B8703A", dark: true, art: "sauce" },
     // Food for Banh Mi and Poki. Two cats eat about 1.5 million dong a month, so 50k a day:
-    // a bag of dry food (20k a day) and a pack of wet food pouches, kept cold once open (30k a day).
+    // a bag of dry food (20k a day) and a pack of wet food pouches (30k a day).
+    // openCold: true = sealed, it keeps on the shelf or in the fridge. Once opened (after its first night of use)
+    // it belongs in the fridge: left on the shelf for a whole day, it goes off that night.
     kibble: { name: "Dry cat food", price: 70_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#7E6BB0", dark: true, art: "kibble" },
-    catfood: { name: "Wet cat food", price: 60_000, lastsDays: 2, w: 1, h: 1, home: "fridge", color: "#5FB3B3", dark: false, art: "catfood" },
+    catfood: { name: "Wet cat food", price: 60_000, lastsDays: 2, w: 1, h: 1, home: "fridge", openCold: true, color: "#5FB3B3", dark: false, art: "catfood" },
     // A pack of lickable cat treats: not needed (running out does not count), but cats with treats at home get happier faster.
     treats: { name: "Cat treats", price: 35_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#E58FB4", dark: false, art: "treats" },
     // Drinks and snacks: never needed (running out does not count), but someone may crave one (see CRAVINGS in rules.ts).
     // A few cans of local beer, a bottle of Da Lat red wine, a bag of chips, a bag of prawn crackers (banh phong tom).
     beer: { name: "Beer", price: 60_000, lastsDays: 3, w: 2, h: 1, home: "fridge", color: "#E9B949", dark: false, art: "beer" },
-    wine: { name: "Wine", price: 90_000, lastsDays: 5, w: 1, h: 2, home: "shelf", color: "#8E3B54", dark: true, art: "wine" },
+    wine: { name: "Wine", price: 90_000, lastsDays: 5, w: 1, h: 2, home: "shelf", openCold: true, color: "#8E3B54", dark: true, art: "wine" },
     chips: { name: "Chips", price: 15_000, lastsDays: 3, w: 1, h: 1, home: "shelf", color: "#F2B84B", dark: false, art: "chips" },
     crackers: { name: "Prawn crackers", price: 20_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#F3C9A8", dark: false, art: "crackers" },
   },
@@ -116,15 +142,17 @@ export const CONFIG = {
 
   // Daily events. weight = how often it comes up (bigger = more often).
   // A player's own first day is always a quiet day. What each event does is written in src/shared/rules.ts.
+  // The card of the event shows it in a glance: tone = good news (green), bad news (red) or plain;
+  // short = what it touches; big = the figure on the right (days = a number of days instead, written "+1 day").
   events: {
-    calm: { name: "Quiet day", text: "Nothing special today.", weight: 30, color: "#B9B3A8" },
-    heat: { name: "Heat", text: "Water drains twice as fast tonight.", weight: 18, color: "#EE6A3F" },
-    rain: { name: "Downpour", text: "Water and gas ordered today arrive a day late.", weight: 14, color: "#3E9BE0" },
-    power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C" },
-    guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E" },
-    sale: { name: "Market sale", text: "Produce is half price today.", weight: 12, color: "#4FAE7B" },
+    calm: { name: "Quiet day", text: "Nothing special today.", weight: 30, color: "#B9B3A8", tone: "plain" },
+    heat: { name: "Heat", text: "Water drains twice as fast tonight.", weight: 18, color: "#EE6A3F", tone: "bad", short: "Water", big: "×2" },
+    rain: { name: "Downpour", text: "Water and gas ordered today arrive a day late.", weight: 14, color: "#3E9BE0", tone: "bad", short: "Water and gas", days: 1 },
+    power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C", tone: "bad", short: "Produce", days: -1 },
+    guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E", tone: "plain", short: "Rice, eggs, coffee", big: "×2" },
+    sale: { name: "Market sale", text: "Produce is half price today.", weight: 12, color: "#4FAE7B", tone: "good", short: "Produce", big: "−50%" },
     // gasPrice = what gas costs today, times the normal price.
-    strait: { name: "Hummus Strait", text: "A tanker is stuck in the Strait of Hummus. Gas costs half as much again today.", weight: 7, color: "#C9A227", gasPrice: 1.5 },
+    strait: { name: "Hummus Strait", text: "A tanker is stuck in the Strait of Hummus. Gas costs half as much again today.", weight: 7, color: "#C9A227", gasPrice: 1.5, tone: "bad", short: "Gas", big: "+50%" },
   },
 
   // Night surprises: things nobody announced, that you only find out about in the morning.
@@ -144,10 +172,10 @@ export const CONFIG = {
       leak: { name: "The barrel leaked", weight: 20, days: 1, color: "#3E9BE0" },
       gift: { name: "A neighbour left something at the door", weight: 20, days: 0, color: "#4FAE7B" },
       // Good luck. money = how much you find in the morning.
-      auntie: { name: "Auntie came by", weight: 10, days: 0, color: "#E8A2A6", money: 200_000, text: "She left an envelope on the table: {money}." },
-      pocket: { name: "Laundry day", weight: 14, days: 0, color: "#3E9BE0", money: 50_000, text: "{money} turned up in an old pair of trousers." },
-      lottery: { name: "A lucky ticket", weight: 8, days: 0, color: "#F2CB3D", money: 100_000, text: "The lottery ticket from the corner stall won {money}." },
-      refund: { name: "Bottle deposit", weight: 10, days: 0, color: "#4FAE7B", money: 30_000, text: "The shop paid {money} back for the empty bottles." },
+      auntie: { name: "Auntie came by", weight: 10, days: 0, color: "#E8A2A6", money: 200_000, text: "She left an envelope on the table." },
+      pocket: { name: "Laundry day", weight: 14, days: 0, color: "#3E9BE0", money: 50_000, text: "It turned up in an old pair of trousers." },
+      lottery: { name: "A lucky ticket", weight: 8, days: 0, color: "#F2CB3D", money: 100_000, text: "The lottery ticket from the corner stall was a winner." },
+      refund: { name: "Bottle deposit", weight: 10, days: 0, color: "#4FAE7B", money: 30_000, text: "The shop paid it back for the empty bottles." },
     },
   },
 
@@ -177,6 +205,11 @@ export const CONFIG = {
   // false = items keep their full colour and only the "3 days" text says how long they last.
   // The water barrel and the gas canister always show their level.
   itemLevels: false,
+
+  // Solo game only: a clock runs through the day, from the morning report to the last button of the alley
+  // (it stands still in the menu, in Upgrades and while the app is in the background).
+  // steps = [finished in under this many seconds, money for it]. The first one that fits is paid. Slower, or with things left in the box: nothing, no penalty.
+  speed: { steps: [[30, 30_000], [45, 15_000], [60, 10_000], [75, 5_000]] },
 
   // Points on the card of the day (five parts).
   scorePerPart: 20,

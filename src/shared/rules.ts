@@ -56,10 +56,20 @@ export interface State {
   top?: number; // the best single day
   feastDay?: number; // the day of the last family feast
   moments?: number[]; // which of the cat scenes the family has seen at dinner
+  dinnerDay?: number; // the day whose dinner has already been shown (it plays when the day is finished, not again in the morning)
+  catNew?: number; // a new cat moment seen at that dinner, told the next morning
   catFood?: boolean; // the kitchen has been given its first cat food (kitchens saved before cat food get some once)
   had?: Record<string, number>; // the last day each special was at home, so the family remembers what they had
   produce?: Record<string, number>; // produce in tomorrow's order, by name ("Greens": 2)
+  big?: { water?: boolean; gas?: boolean }; // the bigger barrel and canister from Upgrades
+  decor?: Record<string, string>; // what stands in the living room now, by kind ("plant": "monstera")
+  decorOwned?: string[]; // every variant ever bought, as "plant.monstera": switching back to one is free
   joy?: Joy; // how happy each one in the family is (missing in kitchens saved before it existed: everyone at the start value)
+  dry?: number; // mornings in a row with no water (see CONFIG.danger)
+  hunger?: number; // nights in a row with nothing to eat
+  catsHungry?: number; // mornings in a row the cats had no food
+  catsAway?: boolean; // the cats went to live with the neighbours until there is cat food again
+  gone?: "water" | "food"; // the family could not go on: this kitchen is over (the farewell shows until a new one starts)
   // What happened this morning and what you did today (feeds the score).
   today: {
     spoiled: number;
@@ -67,7 +77,10 @@ export interface State {
     gave: AlleyKind | null;
     vote: AlleyKind | null;
     streakBefore: number;
+    ms?: number; // solo: how long this day has been played, in milliseconds
+    fast?: number; // solo: the day was finished and this much was paid for its speed (0 = too slow for a bonus)
     rows?: string[]; // full rows already paid today, as "fridge0", "shelf1"
+    visitor?: "in" | "no"; // the old man knocked today: invited to dinner, or not today
   };
   alley: {
     stock: Record<AlleyKind, number>;
@@ -85,6 +98,8 @@ export interface Report {
   delivered: { name: string; count: number }[];
   delayed: string[];
   lost: string[]; // left in the box
+  wentOff?: string[]; // opened and left on the shelf all day: thrown away
+  openedIds?: number[]; // opened last night and standing on the shelf: they must go to the fridge today
   spoiled: number;
   spoiledIds: number[];
   usedUp: string[]; // packages finished overnight
@@ -106,6 +121,11 @@ export interface Report {
   joyBefore: Joy; // the family's happiness before the night
   joyBonus: number; // money for a fully happy family
   feast: boolean; // last night was a family feast: nothing was taken from the kitchen
+  ate: boolean; // the family had something to eat last night
+  visitorGift: number; // the old man ate with the family and left this under his bowl (0 = he did not come)
+  gone: "water" | "food" | null; // the family could not go on: the game is over
+  catsLeft: boolean; // the cats went to the neighbours this morning
+  catsBack: boolean; // the cats came home this morning
 }
 
 // ---------- the family's happiness ----------
@@ -149,6 +169,30 @@ export function hasCraving(s: State, m: Person): boolean {
   return daysLeft(s, want as SupplyId) > 0;
 }
 export const cravingName = (want: string) => (produceDef(want) ? want : nameOf(want as SupplyId));
+// What counts as a meal: anything the family can eat for dinner (not coffee, sauce, drinks or snacks).
+const FOOD = new Set<string>(["rice", "noodles", "eggs", "meat", "tofu"]);
+export const foodAtHome = (s: State) => s.items.some((i) => FOOD.has(i.kind) || i.kind === "veg" || i.kind === "special");
+
+// How close the family is to the end: 0 = fine, 1 = a warning, 2 = the last warning.
+export function danger(s: State): { water: 0 | 1 | 2; food: 0 | 1 | 2 } {
+  const X = CONFIG.danger;
+  const dry = s.water > 0 ? 0 : (s.dry ?? 0);
+  const hunger = foodAtHome(s) ? 0 : (s.hunger ?? 0);
+  return {
+    water: dry >= X.dryEnd - 1 ? 2 : dry >= X.dryWarn ? 1 : 0,
+    food: hunger >= X.hungerEnd - 1 ? 2 : hunger >= X.hungerWarn ? 1 : 0,
+  };
+}
+
+// The old man knocks on some days, the same days for everyone: never early on, never when guests are coming.
+export function visitorFor(s: State): boolean {
+  const V = CONFIG.visitor;
+  if (s.day < V.fromDay || eventOf(s) === "guests" || s.feastDay === s.day) return false;
+  // Once every `every` days of the calendar, nudged a day or two either way so it does not feel like clockwork.
+  const block = Math.floor(s.cal / V.every);
+  return s.cal === block * V.every + 2 + Math.floor(seeded(block * 613 + 5)() * (V.every - 4));
+}
+
 export const catsFed = (s: State) => daysLeft(s, "kibble") > 0 && daysLeft(s, "catfood") > 0;
 
 export function joyOf(s: State): Joy {
@@ -368,6 +412,46 @@ export function expand(s: State, grid: GridId): boolean {
   return true;
 }
 
+// The barrel or canister this kitchen has: the usual one, or the bigger one once it is bought.
+export function tank(s: State, id: "water" | "gas"): { size: number; lastsDays: number; price: number; unit: string } {
+  const t = CONFIG.tanks[id];
+  return s.big?.[id] ? { ...t, ...t.big } : t;
+}
+
+export function canBig(s: State, id: "water" | "gas"): "yes" | "no-money" | "never" {
+  if (s.big?.[id]) return "never";
+  return s.money - orderTotal(s) >= CONFIG.tanks[id].big.cost ? "yes" : "no-money";
+}
+
+// The new one comes empty of extras: what is in the old one is poured over, the next refill fills it up.
+export function buyBig(s: State, id: "water" | "gas"): boolean {
+  if (canBig(s, id) !== "yes") return false;
+  s.money -= CONFIG.tanks[id].big.cost;
+  s.big = { ...s.big, [id]: true };
+  return true;
+}
+
+// ---------- the living room ----------
+export type DecorSlot = keyof typeof CONFIG.decor;
+export const DECOR_SLOTS = Object.keys(CONFIG.decor) as DecorSlot[];
+export const decorOptions = (slot: DecorSlot) => CONFIG.decor[slot].options as Record<string, { name: string; price: number }>;
+export const ownsDecor = (s: State, slot: DecorSlot, v: string) => !!s.decorOwned?.includes(`${slot}.${v}`);
+
+// Put a variant into the room. One already bought costs nothing; a new one is paid from the free money.
+export function setDecor(s: State, slot: DecorSlot, v: string): "set" | "bought" | "no-money" {
+  const def = decorOptions(slot)[v];
+  if (!def) return "no-money";
+  if (!ownsDecor(s, slot, v)) {
+    if (s.money - orderTotal(s) < def.price) return "no-money";
+    s.money -= def.price;
+    s.decorOwned = [...(s.decorOwned ?? []), `${slot}.${v}`];
+    s.decor = { ...s.decor, [slot]: v };
+    return "bought";
+  }
+  s.decor = { ...s.decor, [slot]: v };
+  return "set";
+}
+
 // ---------- shrinking as it is used ----------
 // Only things that really come in pieces get smaller as they are used: eggs, pork, tofu, packs of noodles,
 // and the specials marked "shrinks" (mangoes, fish, avocados, cans of beer). At half used, half the squares,
@@ -419,8 +503,21 @@ export function shrink(item: Item): boolean {
   return changed;
 }
 
+// ---------- opened things go in the fridge ----------
+// A sealed pack of wet cat food or a bottle of wine (openCold in config) keeps on the shelf or in the fridge.
+// Once opened, after its first night of use, it belongs in the fridge. On the shelf it is marked in the morning,
+// and if it is still there in the evening, it goes off that night.
+export const opened = (i: Item) => i.left < i.max;
+export const keepsCold = (i: Item) => i.kind !== "veg" && i.kind !== "special" && !!(CONFIG.items[i.kind] as { openCold?: boolean }).openCold;
+export const goingOff = (i: Item) => keepsCold(i) && opened(i) && i.where === "shelf";
+// Where an item may be put right now.
+export function placesFor(i: Item): GridId[] {
+  if (keepsCold(i)) return opened(i) ? ["fridge"] : ["fridge", "shelf"];
+  return i.any ? ["fridge", "shelf"] : [i.home];
+}
+
 export function canPlace(s: State, item: Item, grid: GridId, x: number, y: number): boolean {
-  if (item.home !== grid && !item.any) return false;
+  if (!placesFor(item).includes(grid)) return false;
   const { cols, rows } = gridSize(s, grid);
   const taken = new Set<string>();
   for (const o of s.items) {
@@ -451,7 +548,8 @@ function vegDays(fresh: number[]): number {
 
 export function daysLeft(s: State, id: SupplyId, withOrder = false): number {
   const q = withOrder ? s.order[id] : 0;
-  if (id === "water" || id === "gas") return q > 0 ? CONFIG.tanks[id].lastsDays : s[id];
+  // A barrel or canister the rain held up arrives tomorrow morning, just like one ordered today.
+  if (id === "water" || id === "gas") return q > 0 || (withOrder && s.delayed[id]) ? tank(s, id).lastsDays : s[id];
   const mine = s.items.filter((i) => i.kind === id);
   if (id === "veg") {
     const portions = (name: string) => produceDef(name)?.cells.length ?? 1;
@@ -465,9 +563,9 @@ export function daysLeft(s: State, id: SupplyId, withOrder = false): number {
 export function priceOf(s: State, id: SupplyId): number {
   if (id === "gas") {
     const ev = CONFIG.events[eventOf(s)] as { gasPrice?: number };
-    return Math.round((CONFIG.tanks.gas.price * (ev.gasPrice ?? 1)) / 1000) * 1000;
+    return Math.round((tank(s, "gas").price * (ev.gasPrice ?? 1)) / 1000) * 1000;
   }
-  if (id === "water") return CONFIG.tanks[id].price;
+  if (id === "water") return tank(s, id).price;
   if (id === "veg") return 0; // produce is priced kind by kind (producePrice)
   if (id === "special") return specialFor(s.cal).price;
   return CONFIG.items[id].price;
@@ -488,7 +586,11 @@ export function orderTotal(s: State): number {
   return SUPPLY_ORDER.reduce((sum, id) => sum + s.order[id] * priceOf(s, id), produce);
 }
 
+// Held up by yesterday's rain and arriving tomorrow morning: no need to order another one.
+export const onTheWay = (s: State, id: SupplyId) => (id === "water" || id === "gas") && s.delayed[id];
+
 export function canAdd(s: State, id: SupplyId): boolean {
+  if (onTheWay(s, id)) return false;
   return s.order[id] < maxOf(id) && orderTotal(s) + priceOf(s, id) <= s.money;
 }
 
@@ -567,6 +669,7 @@ export function rescue(s: State) {
   s.water = CONFIG.alley.rescueGives;
   s.alley.stock.water -= CONFIG.alley.rescueGives;
   s.rescueDay = s.day;
+  s.dry = 0;
   s.streak = s.today.streakBefore + 1;
   s.best = Math.max(s.best, s.streak);
   s.today.out = s.today.out.filter((id) => id !== "water");
@@ -635,13 +738,30 @@ function applySurprise(s: State, id: SurpriseId, report: Report): boolean {
   return id === "gift";
 }
 
+// ---------- the clock of the solo game ----------
+
+// What a day finished in this time is worth.
+export function speedBonus(ms: number): number {
+  for (const [sec, money] of CONFIG.speed.steps) if (ms < sec * 1000) return money;
+  return 0;
+}
+
+// The day is finished: the clock stops and the bonus is paid, once, and only when the delivery was unpacked. Gives null when there is nothing to stop.
+export function finishTime(s: State): number | null {
+  if (!s.solo || s.today.fast !== undefined) return null;
+  const bonus = boxCount(s) === 0 ? speedBonus(s.today.ms ?? 0) : 0; // rushing past a full box earns nothing
+  s.today.fast = bonus;
+  s.money += bonus;
+  return bonus;
+}
+
 // ---------- score ----------
 
 export function score(s: State) {
   const left = boxCount(s);
   const parts = [
     { label: t("Nothing ran out"), ok: s.today.out.length === 0 },
-    { label: left ? t`Everything put away (${left} still in the box)` : t("Everything put away"), ok: left === 0 },
+    { label: left ? t`Delivery not unpacked: ${left} left in the box` : t("Delivery unpacked"), ok: left === 0 },
     { label: t("Nothing spoiled"), ok: s.today.spoiled === 0 },
     { label: t("Gave to the alley"), ok: s.today.gave !== null },
     { label: t("Something special at home"), ok: s.feastDay === s.day || s.items.some((i) => i.kind === "special" && i.where !== "box") },
@@ -681,6 +801,11 @@ export function nextDay(s: State, cal?: number): Report {
     joyBefore: joyOf(s),
     joyBonus: 0,
     feast: false,
+    ate: false,
+    visitorGift: 0,
+    gone: null,
+    catsLeft: false,
+    catsBack: false,
   };
 
   // 0. The day's score goes into the total, if the day was played at all.
@@ -714,6 +839,15 @@ export function nextDay(s: State, cal?: number): Report {
   report.waterBefore = s.water;
   report.gasBefore = s.gas;
 
+  // Opened and left on the shelf all day (it was marked since the morning): it has gone off before dinner.
+  const off = s.items.filter(goingOff);
+  if (off.length) {
+    report.wentOff = off.map((i) => i.name);
+    report.spoiled += off.length;
+    report.spoiledIds.push(...off.map((i) => i.id));
+    s.items = s.items.filter((i) => !off.includes(i));
+  }
+
   // The night of a family feast the meal is bought in: nothing from the fridge or the shelf is used.
   // (Produce still ages, and the barrel and the canister are still used.)
   const feasting = s.feastDay === s.day;
@@ -724,11 +858,26 @@ export function nextDay(s: State, cal?: number): Report {
       const open = s.items.filter((i) => i.kind === kind).sort((a, b) => a.left - b.left)[0];
       if (!open) continue;
       if (round === 0) report.dinner.push(open.name);
+      if (FOOD.has(kind)) report.ate = true;
       open.left--;
       if (round > 0) report.extra[open.id] = 1;
       if (open.left <= 0) {
         s.items = s.items.filter((i) => i !== open);
         report.usedUp.push(open.name);
+      }
+    }
+  }
+
+  // The old man was invited: one more bowl of rice, or of noodles if there is no rice.
+  const invited = s.today.visitor === "in" && !feasting;
+  if (invited) {
+    const bowl = s.items.filter((i) => i.kind === "rice").sort((a, b) => a.left - b.left)[0] ?? s.items.filter((i) => i.kind === "noodles").sort((a, b) => a.left - b.left)[0];
+    if (bowl) {
+      bowl.left--;
+      report.extra[bowl.id] = (report.extra[bowl.id] ?? 0) + 1;
+      if (bowl.left <= 0) {
+        s.items = s.items.filter((i) => i !== bowl);
+        report.usedUp.push(bowl.name);
       }
     }
   }
@@ -743,6 +892,7 @@ export function nextDay(s: State, cal?: number): Report {
     const n = Math.min(want, v.cells.length);
     want -= n;
     report.dinner.push(v.name);
+    report.ate = true;
     if (n === v.cells.length) eaten.add(v);
     else bite(v, n);
   }
@@ -761,6 +911,7 @@ export function nextDay(s: State, cal?: number): Report {
   // A special is enjoyed a little every day until it is finished.
   for (const sp of s.items.filter((i) => i.kind === "special" && !feasting)) {
     report.dinner.push(sp.name);
+    report.ate = true;
     sp.left--;
   }
   s.items = s.items.filter((i) => i.kind !== "special" || i.left > 0);
@@ -779,6 +930,9 @@ export function nextDay(s: State, cal?: number): Report {
   const surprise = surpriseFor(s);
   const gift = surprise ? applySurprise(s, surprise, report) : false;
 
+  // Whatever was opened tonight and stands on the shelf has one day to be moved into the fridge.
+  report.openedIds = s.items.filter(goingOff).map((i) => i.id);
+
   // 4. Delivery. First what the rain held up yesterday, then today's order.
   s.day++;
   s.cal = cal ?? s.cal + 1;
@@ -792,7 +946,7 @@ export function nextDay(s: State, cal?: number): Report {
   for (const id of ["water", "gas"] as const) {
     if (!s.delayed[id]) continue;
     s.delayed[id] = false;
-    s[id] = CONFIG.tanks[id].lastsDays;
+    s[id] = tank(s, id).lastsDays;
     report.delivered.push({ name: nameOf(id), count: 1 });
   }
   for (const id of SUPPLY_ORDER) {
@@ -804,7 +958,7 @@ export function nextDay(s: State, cal?: number): Report {
         report.delayed.push(nameOf(id));
         continue;
       }
-      s[id] = CONFIG.tanks[id].lastsDays;
+      s[id] = tank(s, id).lastsDays;
     } else {
       // Specials and produce are what was on offer on the day of the order (the order screen named them).
       for (let i = 0; i < count; i++) s.items.push(makeItem(id, id === "special" ? was : s.cal, i));
@@ -828,6 +982,34 @@ export function nextDay(s: State, cal?: number): Report {
   report.waterOut = s.water <= 0;
   s.streak = report.waterOut ? 0 : s.streak + 1;
   s.best = Math.max(s.best, s.streak);
+
+  // How long the family has gone without. Water held up by the rain is on its way: that morning does not count.
+  if (feasting) report.ate = true;
+  const X = CONFIG.danger;
+  s.dry = !report.waterOut ? 0 : s.delayed.water ? (s.dry ?? 0) : (s.dry ?? 0) + 1;
+  s.hunger = report.ate ? 0 : (s.hunger ?? 0) + 1;
+  if (s.dry >= X.dryEnd) report.gone = "water";
+  else if (s.hunger > X.hungerEnd || (s.hunger === X.hungerEnd && !foodAtHome(s))) report.gone = "food";
+  if (report.gone) s.gone = report.gone;
+  // The cats: hungry for a few mornings, they leave; fed again, they come home.
+  const catsOut = report.out.includes("kibble") || report.out.includes("catfood");
+  s.catsHungry = catsOut ? (s.catsHungry ?? 0) + 1 : 0;
+  if (!catsOut && s.catsAway) {
+    s.catsAway = false;
+    report.catsBack = true;
+  } else if (catsOut && !s.catsAway && s.catsHungry >= X.catsLeave) {
+    s.catsAway = true;
+    report.catsLeft = true;
+  }
+
+  // The old man leaves something under his bowl, and everyone is glad they asked him in.
+  if (invited) {
+    const V = CONFIG.visitor;
+    report.visitorGift = V.gifts[Math.floor(seeded(s.cal * 7907 + s.day * 31)() * V.gifts.length)];
+    s.money += report.visitorGift;
+    const j = joyOf(s);
+    s.joy = { ...j, dad: Math.min(CONFIG.joy.max, j.dad + 1), mum: Math.min(CONFIG.joy.max, j.mum + 1), kid: Math.min(CONFIG.joy.max, j.kid + 1) };
+  }
 
   // 6. The alley: the vote winner is ordered, everything is used a little.
   const A = CONFIG.alley;
@@ -914,7 +1096,7 @@ export function kitchenSquares(s: State): number[][] {
 }
 
 // What each square of a shared result stands for, in the order score() lists the parts.
-export const SCORE_LABELS = ["Nothing ran out", "Everything put away", "Nothing spoiled", "Gave to the alley", "Something special at home"];
+export const SCORE_LABELS = ["Nothing ran out", "Delivery unpacked", "Nothing spoiled", "Gave to the alley", "Something special at home"];
 
 // The shared result as text: one line per part, so a reader who has not played still understands it.
 // `br` is the line break: Reddit comments need two spaces before a new line.

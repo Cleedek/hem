@@ -12,12 +12,16 @@ export interface DinnerOpts {
   special: string | null; // name of today's special, if there is one in the kitchen
   reduced: boolean; // no motion: one still picture
   food?: { dishes: (string | null)[]; bowls: "rice" | "noodles" | null }; // what the kitchen really has tonight: two shared dishes (item names) and the bowls
-  feast?: boolean; // the family feast: more dishes and lanterns
+  feast?: boolean; // the family feast: red lanterns, a kumquat tree, a red tablecloth and the table piled with food
   out?: string[]; // names of the food that ran out today (not water, gas or cat food): the family notices
   hungry?: boolean; // the cat food ran out: the cats are not amused
   perfect?: boolean; // a 100-point day: nobody at the table has a reason to be sad
   newSpecial?: boolean; // the special arrived this morning (not a leftover from yesterday)
   hadAgo?: number; // how many days ago they last had this special before (undefined = never)
+  decor?: Decor; // what the family bought for the living room (see CONFIG.decor). Nothing = a bare room.
+  guest?: boolean; // the event of the day is "Guests": someone joins the family at the table (grandma or a neighbour)
+  visitor?: boolean; // the old man from the end of the alley was invited tonight: he takes the guest's seat
+  catsAway?: boolean; // the cats went to live with the neighbours: no cats in the room
   cravings?: { who: "dad" | "mum" | "kid"; name: string; got: boolean }[]; // what each of them felt like today, and if it was there
 }
 
@@ -35,10 +39,40 @@ const ROOMS = [
   { sky: "#4A5687", low: "#F3A47E", lamp: "#F2CB3D", night: false },
 ] as const;
 
+// What stands in the living room, by kind: { plant: "monstera", lamp: "paper" }. A kind that is missing is not there.
+// It is set at the start of every picture and read by the drawing functions below.
+export type Decor = Record<string, string | undefined>;
+let D: Decor = {};
+// The table and the chairs: the plain set the family starts with, and the three from the shop.
+const SETS: Record<string, { top: string; apron: string; leg: string; chair: string }> = {
+  plain: { top: "#B8956A", apron: "#A5825A", leg: "#8A6B48", chair: "#6E5540" },
+  dark: { top: "#7C543A", apron: "#69452F", leg: "#553726", chair: "#3F2A1F" },
+  white: { top: "#F4EEE2", apron: "#DDD4C3", leg: "#C7BDAA", chair: "#8FA9B5" },
+  bamboo: { top: "#DDBD6E", apron: "#C9A857", leg: "#B08F45", chair: "#8E7434" },
+};
+const tableSet = () => SETS[D.table ?? "plain"] ?? SETS.plain;
+
 type Who = "dad" | "mum" | "kid";
+// Who comes for dinner on a "Guests" day: mum's mother, or a neighbour from the alley. A different one each time.
+type Guest = "gran" | "auntie" | "uncle" | "visitor";
+type Seat = Who | Guest;
+const GUESTS: Guest[] = ["gran", "auntie", "uncle"]; // the visitor only comes when he is invited
+const GUEST_WEAR: Record<Guest, Outfit> = {
+  gran: { color: "#9A7FB8", kind: "dots", bottom: { color: "#2F2F35", cut: "long" }, feet: "#D9473F" },
+  auntie: { color: "#D98A5F", kind: "cardigan", bottom: { color: "#3A446E", cut: "skirt" }, feet: "#F2CB3D" },
+  uncle: { color: "#5C7C8A", kind: "shirt", bottom: { color: "#8C7B66", cut: "shorts" }, feet: null },
+  visitor: { color: "#A08C6E", kind: "shirt", bottom: { color: "#6E6A62", cut: "long" }, feet: "#4A3A2E" }, // a faded shirt, worn sandals
+};
+// What the guest says at the table.
+const GUEST_TALK: Record<Guest, { text: string }[]> = {
+  gran: [{ text: "Eat more, you are all too thin." }, { text: "I brought fruit from the garden." }],
+  auntie: [{ text: "Thank you for having me." }, { text: "Next time, dinner is at our place." }],
+  uncle: [{ text: "Next time, dinner is at our place." }, { text: "Thank you for having me." }],
+  visitor: [{ text: "Thank you for sharing your table." }, { text: "I have not eaten with a family in a long time." }],
+};
 type Mood = "happy" | "meh" | "laugh" | "surprised" | "tired" | "sad";
 // fresh = only on the day it arrived; ages = only when they have not had it for a week or more.
-interface Line { who: Who; text: string; mood?: Mood; fresh?: boolean; ages?: boolean }
+interface Line { who: Seat; text: string; mood?: Mood; fresh?: boolean; ages?: boolean }
 
 // Everyday talk at the table. They come in a mixed order, so the same one does not return for two weeks.
 const TALK: Line[] = [
@@ -113,12 +147,13 @@ const FEAST: Line[] = [
 const SHADING = `<defs>
   <filter id="d-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.3"/></filter>
   <linearGradient id="d-side" x1="0" x2="1" y1="0" y2="0"><stop offset="0.5" stop-color="${INK}" stop-opacity="0"/><stop offset="1" stop-color="${INK}" stop-opacity="0.16"/></linearGradient>
+  <linearGradient id="d-under" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${INK}" stop-opacity="0.24"/><stop offset="1" stop-color="${INK}" stop-opacity="0"/></linearGradient>
   <clipPath id="d-loaf"><ellipse cx="0" cy="-7" rx="14" ry="7.2"/></clipPath>
   <linearGradient id="d-low" x1="0" x2="0" y1="0" y2="1"><stop offset="0.45" stop-color="${INK}" stop-opacity="0"/><stop offset="1" stop-color="${INK}" stop-opacity="0.14"/></linearGradient>
 </defs>`;
 const shade = (hex: string) => `color-mix(in srgb, ${hex} 78%, #26262B)`;
 
-function face(cx: number, cy: number, r: number, who: Who, mood: Mood) {
+function face(cx: number, cy: number, r: number, who: Seat, mood: Mood) {
   const e = r * 0.4;
   const meh = mood === "meh";
   const brows = meh
@@ -167,18 +202,26 @@ function face(cx: number, cy: number, r: number, who: Who, mood: Mood) {
 }
 
 // Dad is fair, freshly shaved on top, with a short beard and glasses. Mum has dark hair. Their girl is about six.
-const SKINS: Record<Who, string> = { dad: "#F3CFB8", mum: "#E3AE86", kid: "#EDC09E" };
+const SKINS: Record<Seat, string> = { dad: "#F3CFB8", mum: "#E3AE86", kid: "#EDC09E", gran: "#DDAE8A", auntie: "#E6B691", uncle: "#D9A27C", visitor: "#C68E66" };
 
-// One person sitting behind the table (its top is at y = 210). dir = which side the eating hand is on: 1 right, -1 left.
 // What they wear tonight. tee = plain t-shirt; shirt = a collar and buttons; stripes and dots = a print;
 // cardigan = open over a light top; pinafore = a dress with straps over a light t-shirt.
 type Garment = "tee" | "shirt" | "stripes" | "dots" | "cardigan" | "pinafore";
-interface Outfit { color: string; kind: Garment }
+// Under the table: long trousers, shorts (bare shins) or a skirt or dress (only bare shins show),
+// and on their feet flip-flops or nothing at all, as at home in Vietnam.
+type Bottom = { color: string; cut: "long" | "shorts" | "skirt" };
+interface Outfit { color: string; kind: Garment; bottom: Bottom; feet: string | null } // feet = flip-flop colour, null = barefoot
 const WARDROBE: Record<Who, { colors: string[]; kinds: Garment[] }> = {
   dad: { colors: ["#3E9BE0", "#4FAE7B", "#7C6FA8", "#3A446E", "#C96F53", "#8A9A5B"], kinds: ["tee", "shirt", "stripes", "shirt"] },
   mum: { colors: ["#E8A2A6", "#F2CB3D", "#4FAE7B", "#7FAECB", "#C96F53", "#7C6FA8"], kinds: ["tee", "cardigan", "dots", "tee", "stripes"] },
   kid: { colors: ["#F2CB3D", "#EE6A3F", "#E58FB4", "#4FAE7B", "#7FAECB", "#F3A47E"], kinds: ["tee", "pinafore", "stripes", "dots", "pinafore"] },
 };
+const BOTTOMS: Record<Who, Bottom[]> = {
+  dad: [{ color: "#3A3F55", cut: "long" }, { color: "#8C7B66", cut: "shorts" }, { color: "#5E6B4A", cut: "long" }, { color: "#2F2F35", cut: "shorts" }, { color: "#B89F7A", cut: "long" }],
+  mum: [{ color: "#2F2F35", cut: "long" }, { color: "#6B6299", cut: "skirt" }, { color: "#C9B08E", cut: "long" }, { color: "#3A446E", cut: "skirt" }],
+  kid: [{ color: "#3E9BE0", cut: "shorts" }, { color: "#E58FB4", cut: "long" }, { color: "#4FAE7B", cut: "shorts" }, { color: "#7C6FA8", cut: "long" }],
+};
+const FLIPFLOPS = ["#3E9BE0", "#D9473F", "#4FAE7B", null, "#F2CB3D", null];
 // A different combination every evening: each of them steps through their own colours and clothes at their own pace,
 // so the same look comes back only rarely. Nobody wears the same colour as someone else at the table.
 function outfits(day: number): Record<Who, Outfit> {
@@ -188,29 +231,51 @@ function outfits(day: number): Record<Who, Outfit> {
     let i = (day * a + b) % w.colors.length;
     while (used.includes(w.colors[i])) i = (i + 1) % w.colors.length;
     used.push(w.colors[i]);
-    return { color: w.colors[i], kind: w.kinds[(day * (a + 2) + b) % w.kinds.length] };
+    const kind = w.kinds[(day * (a + 2) + b) % w.kinds.length];
+    const bottoms = BOTTOMS[who];
+    const bottom = kind === "pinafore" ? { color: w.colors[i], cut: "skirt" as const } : bottoms[(day * (a + 1) + b) % bottoms.length];
+    return { color: w.colors[i], kind, bottom, feet: FLIPFLOPS[(day * (a + 3) + b * 2) % FLIPFLOPS.length] };
   };
   return { dad: pick("dad", 5, 0), mum: pick("mum", 1, 3), kid: pick("kid", 7, 2) };
 }
 const LIGHT_TOP = "#F4EEE4";
 
-function person(who: Who, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = "happy") {
+// One person sitting behind the table (its top is at y = 210). dir = which side the eating hand is on: 1 right, -1 left.
+
+function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = "happy") {
   const kind = outfit.kind;
   const color = kind === "pinafore" ? LIGHT_TOP : outfit.color; // the sleeves and the shirt under the dress
   const kid = who === "kid";
   const SKIN = SKINS[who];
   const neck = `color-mix(in srgb, ${SKIN} 86%, #8A5A3C)`;
-  const r = kid ? 14 : 16.5; // head
-  const sh = kid ? 20 : 30; // half the width of the shoulders
-  const top = kid ? 172 : 148; // where the shoulders start
+  const gran = who === "gran"; // a little smaller than the other grown-ups
+  const r = kid ? 14 : gran ? 15.5 : 16.5; // head
+  const sh = kid ? 20 : gran ? 27 : 30; // half the width of the shoulders
+  const top = kid ? 172 : gran ? 154 : 148; // where the shoulders start
   const cy = top - r - (kid ? 5 : 7);
-  const hairColor = who === "mum" ? "#2B2326" : "#3A2A26";
+  const hairColor = who === "mum" || who === "auntie" || who === "uncle" ? "#2B2326" : gran || who === "visitor" ? "#C9C4BA" : "#3A2A26";
   const back =
     who === "mum"
       ? `<path d="M${x - r - 4} ${cy + r + 12} v-${r + 12} a${r + 4} ${r + 4} 0 0 1 ${2 * r + 8} 0 v${r + 12} z" fill="${hairColor}"/>`
-      : "";
+      : who === "auntie"
+        ? // a short bob to the jaw
+          `<path d="M${x - r - 3.5} ${cy + r * 0.7} v-${r * 0.7} a${r + 3.5} ${r + 3.5} 0 0 1 ${2 * r + 7} 0 v${r * 0.7} q-3 4 -6 0 h-${2 * r - 5} q-3 4 -6 0 z" fill="${hairColor}"/>`
+        : gran
+          ? // grey hair in a bun on top
+            `<circle cx="${x}" cy="${cy - r - 2}" r="6.5" fill="${hairColor}"/>`
+          : "";
   const hair =
-    who === "mum"
+    who === "visitor"
+      ? // short white hair under a conical straw hat (nón lá), tied with a thin strap under the chin
+        `<path d="M${x - r} ${cy - r * 0.2} a${r} ${r * 1.06} 0 0 1 ${2 * r} 0 q-${r} -${r * 0.8} -${2 * r} 0 z" fill="${hairColor}"/>
+         <path d="M${x - r - 1} ${cy + 2} q${r + 1} ${r * 1.1} ${2 * r + 2} 0" fill="none" stroke="#8A6B48" stroke-width="0.8" opacity="0.7"/>
+         <path d="M${x - r - 10} ${cy - r * 0.42} L${x} ${cy - r - 15} L${x + r + 10} ${cy - r * 0.42} Q${x} ${cy - r * 0.18} ${x - r - 10} ${cy - r * 0.42} Z" fill="#E6D3A3"/>
+         <path d="M${x - r * 0.5} ${cy - r * 0.62} L${x} ${cy - r - 15} M${x + r * 0.5} ${cy - r * 0.62} L${x} ${cy - r - 15}" stroke="#C9B27E" stroke-width="0.9"/>
+         <path d="M${x - r - 10} ${cy - r * 0.42} Q${x} ${cy - r * 0.18} ${x + r + 10} ${cy - r * 0.42}" fill="none" stroke="#B89A62" stroke-width="1.2"/>`
+      : who === "uncle"
+      ? // short black hair, and a moustache (drawn with it, over the face)
+        `<path d="M${x - r} ${cy - r * 0.2} a${r} ${r * 1.06} 0 0 1 ${2 * r} 0 q-${r} -${r * 0.8} -${2 * r} 0 z" fill="${hairColor}"/>`
+      : who === "mum" || who === "auntie" || gran
       ? `<path d="M${x - r - 1} ${cy} a${r + 1} ${r + 1} 0 0 1 ${2 * r + 2} 0 q-${r * 0.5} -${r * 0.75} -${r + 1} -${r * 0.45} q-${r * 0.6} ${r * 0.1} -${r + 1} ${r * 0.45} z" fill="${hairColor}"/>`
       : who === "dad"
         ? // a shaved head: only a shadow of hair on top, and a short trimmed beard along the jaw
@@ -256,10 +321,51 @@ function person(who: Who, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = "
                  <path d="M${x - 9} ${top + 15} L${x - sh + 6} ${top + 2} M${x + 9} ${top + 15} L${x + sh - 6} ${top + 2}" stroke="${outfit.color}" stroke-width="3" stroke-linecap="round"/>
                  <circle cx="${x - 8}" cy="${top + 17}" r="1.1" fill="#F7F4EE"/><circle cx="${x + 8}" cy="${top + 17}" r="1.1" fill="#F7F4EE"/>`
               : "";
+  // The chairs are a darker wood than the table and stand further back, so their legs end higher up on the floor
+  // and never read as legs of the table. The girl's chair back is hidden behind her.
+  const CHAIR = tableSet().chair;
+  const BACK = 259; // where the chair legs meet the floor
+  const post = (px: number, from: number) => `<rect x="${px - 2.5}" y="${from}" width="5" height="${BACK - from}" rx="2.5" fill="${CHAIR}"/>`;
   const chair = kid
-    ? ""
-    : `<rect x="${x - sh - 7}" y="${top - 12}" width="6" height="96" rx="3" fill="#8A6B48"/><rect x="${x + sh + 1}" y="${top - 12}" width="6" height="96" rx="3" fill="#8A6B48"/><rect x="${x - sh - 7}" y="${top - 12}" width="${2 * sh + 14}" height="9" rx="4.5" fill="#8A6B48"/>`;
-  return `${chair}<g class="d-person d-p-${who}">
+    ? post(x - 24, 228) + post(x + 24, 228)
+    : `${post(x - sh - 4, top - 12)}${post(x + sh + 4, top - 12)}<rect x="${x - sh - 7}" y="${top - 12}" width="${2 * sh + 14}" height="9" rx="4.5" fill="${CHAIR}"/>`;
+  // Legs under the table, seen from the front: the knees just under the table's edge, the shins a little apart and
+  // narrowing to the ankle, the feet turned slightly out. The grown-ups' feet rest on the floor, each with a soft
+  // shadow; the girl's do not reach it and swing. Long trousers, shorts or a skirt; flip-flops or bare feet.
+  const b = outfit.bottom;
+  const kw = kid ? 8.4 : 11.6; // width at the knee
+  const aw = kid ? 5.6 : 7.4; // width at the ankle
+  const apart = kid ? 6.5 : 10; // half the distance between the knees
+  const KNEE = 227;
+  const footY = kid ? 251 : 264;
+  const leg = (side: 1 | -1) => {
+    const kx = x + side * apart;
+    const ax = kx + side * (kid ? 0.6 : 2); // the ankle, a touch further out
+    const fx = ax + side * (kid ? 1.4 : 2.4); // the foot points out a little
+    const rx = kid ? 4.6 : 6.2;
+    const ry = kid ? 2.5 : 3.1;
+    const shin = `<path d="M${kx - kw / 2} ${KNEE} L${ax - aw / 2} ${footY - 2.5} a${aw / 2} ${aw / 2} 0 0 0 ${aw} 0 L${kx + kw / 2} ${KNEE} Z" fill="${SKIN}"/>`;
+    const cloth =
+      b.cut === "long"
+        ? `<path d="M${kx - kw / 2 - 1.2} ${KNEE} L${ax - aw / 2 - 1.8} ${footY - 5} H${ax + aw / 2 + 1.8} L${kx + kw / 2 + 1.2} ${KNEE} Z" fill="${b.color}"/><path d="M${ax - aw / 2 - 1.8} ${footY - 5.6} H${ax + aw / 2 + 1.8}" stroke="${shade(b.color)}" stroke-width="1.2"/>`
+        : b.cut === "shorts"
+          ? `<rect x="${kx - kw / 2 - 1.2}" y="${KNEE - 3}" width="${kw + 2.4}" height="${kid ? 8 : 10}" rx="2.4" fill="${b.color}"/>`
+          : "";
+    // A flip-flop: the sole shows all round the foot, the strap runs from between the toes to both sides.
+    const sole = outfit.feet ? `<ellipse cx="${fx}" cy="${footY + 1.3}" rx="${rx + 1.3}" ry="${ry - 0.3}" fill="${shade(outfit.feet)}"/>` : "";
+    const strap = outfit.feet
+      ? `<path d="M${fx - rx * 0.66} ${footY - 0.6} L${fx} ${footY + ry * 0.6} L${fx + rx * 0.66} ${footY - 0.6}" fill="none" stroke="${outfit.feet}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`
+      : "";
+    const drawn = `${shin}${cloth}${sole}<ellipse cx="${fx}" cy="${footY}" rx="${rx}" ry="${ry}" fill="${SKIN}"/>${strap}`;
+    return kid
+      ? `<g class="d-swing" style="transform-box:view-box;transform-origin:${kx}px ${KNEE}px;animation-delay:${side > 0 ? -1 : 0}s">${drawn}</g>`
+      : `<ellipse cx="${fx}" cy="${footY + 2.8}" rx="${rx + 2.6}" ry="1.5" fill="${INK}" opacity="0.12"/>${drawn}`;
+  };
+  // A skirt or a dress is one piece of cloth across both knees.
+  const hemW = apart + kw / 2 + (kid ? 4 : 6);
+  const skirt = b.cut === "skirt" ? `<path d="M${x - hemW + 3} ${KNEE - 3} H${x + hemW - 3} L${x + hemW} ${KNEE + (kid ? 9 : 13)} q${-hemW} 4.5 ${-2 * hemW} 0 Z" fill="${b.color}"/>` : "";
+  const legs = leg(-1) + leg(1) + skirt;
+  return `${chair}${legs}<g class="d-person d-p-${who}">
     ${back}
     <path d="${torso}" fill="${color}"/>
     ${clothes}
@@ -277,6 +383,8 @@ function person(who: Who, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = "
         : `<path d="M${x - r * 0.62} ${cy - r * 0.62} q${r * 0.36} -${r * 0.34} ${r * 0.86} -${r * 0.3}" fill="none" stroke="#FFFFFF" stroke-width="${kid ? 1.6 : 2}" stroke-linecap="round" opacity="0.2"/>`
     }
     ${face(x, cy + 3, r, who, mood)}
+    ${who === "uncle" ? `<path d="M${x - 5} ${cy + 3 + r * 0.42} q5 -3 10 0" fill="none" stroke="#2B2326" stroke-width="2.2" stroke-linecap="round"/>` : ""}
+    ${who === "auntie" ? `<circle cx="${x - r + 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/><circle cx="${x + r - 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/>` : ""}
     ${arm(-dir as 1 | -1, false)}
     ${arm(dir, true)}
   </g>`;
@@ -306,16 +414,166 @@ function fishbowl() {
   </g>`;
 }
 
-function room(i: number, boardFree = false) {
+// What stands on the sideboard (its top is at y = 150): the goldfish, a radio or a television.
+function onBoard() {
+  if (D.board === "fish") return `<g transform="translate(7 0)">${fishbowl()}</g>`;
+  if (D.board === "radio")
+    return `<g transform="translate(7 0)">
+      <ellipse cx="310" cy="150" rx="20" ry="2" fill="${INK}" opacity="0.14"/>
+      <path d="M322 128 L335 108" stroke="#8A8F98" stroke-width="1.4" stroke-linecap="round"/><circle cx="335" cy="108" r="1.6" fill="#8A8F98"/>
+      <path d="M298 128 v-4 a4 4 0 0 1 4 -4 h16 a4 4 0 0 1 4 4 v4" fill="none" stroke="#6A4A3C" stroke-width="2"/>
+      <rect x="291" y="127" width="38" height="23" rx="5" fill="#C96F53"/>
+      <rect x="291" y="143" width="38" height="7" rx="3.5" fill="${INK}" opacity="0.12"/>
+      <circle cx="302" cy="138.5" r="7" fill="#6A4A3C"/>
+      ${[[302, 138.5], [299, 136], [305, 136], [299, 141], [305, 141], [302, 134], [302, 143]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.8" fill="#C9A98F"/>`).join("")}
+      <rect x="312" y="132" width="13" height="6" rx="2" fill="#FBE9A6"/><path d="M319 132.5 v5" stroke="#D9473F" stroke-width="1"/>
+      <circle cx="315" cy="144" r="2" fill="${INK}"/><circle cx="322" cy="144" r="2" fill="${INK}"/>
+    </g>`;
+  if (D.board === "tv")
+    return `<g transform="translate(7 0)">
+      <ellipse cx="310" cy="150" rx="23" ry="2" fill="${INK}" opacity="0.14"/>
+      <path d="M310 119 L299 103 M310 119 L322 105" stroke="#8A8F98" stroke-width="1.4" stroke-linecap="round"/>
+      <rect x="294" y="145" width="5" height="5" rx="1.5" fill="#4A382B"/><rect x="321" y="145" width="5" height="5" rx="1.5" fill="#4A382B"/>
+      <rect x="288" y="117" width="44" height="30" rx="6" fill="#6E5540"/>
+      <rect x="292" y="121" width="28" height="22" rx="5" fill="#7FB9EC"/>
+      <path d="M292 136 q7 -6 14 0 t14 0 v2 a5 5 0 0 1 -5 5 h-18 a5 5 0 0 1 -5 -5 z" fill="#4FAE7B"/>
+      <circle cx="313" cy="127" r="2.6" fill="#FBE9A6"/>
+      <path d="M295 124 q3 -1.5 6 0" fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.6"/>
+      <circle cx="326" cy="125" r="1.9" fill="#E9D8C0"/><circle cx="326" cy="131" r="1.9" fill="#E9D8C0"/>
+      <path d="M323.5 137 h5 M323.5 139.5 h5 M323.5 142 h5" stroke="#4A382B" stroke-width="0.9"/>
+    </g>`;
+  return "";
+}
+
+// A plant in the corner under the window: a monstera, a kumquat tree heavy with little orange fruit (with red
+// envelopes on it, as at Tết), or a pot of bamboo. The feast always brings a kumquat tree, bought or not.
+function cornerPlant(kind: string | undefined) {
+  const x = 24;
+  const pot = (c: string, rim: string) =>
+    `<ellipse cx="${x}" cy="246" rx="15" ry="2.4" fill="${INK}" opacity="0.12"/>
+     <path d="M${x - 11} 224 H${x + 11} L${x + 8.5} 245 H${x - 8.5} Z" fill="${c}"/>
+     <rect x="${x - 12.5}" y="221" width="25" height="5" rx="2" fill="${rim}"/>`;
+  if (kind === "kumquat") {
+    const fruit = [[8, 170], [18, 160], [30, 166], [36, 182], [12, 190], [24, 184], [6, 204], [33, 200], [20, 204], [28, 152], [14, 176], [38, 194]]
+      .map(([a, b]) => `<circle cx="${a}" cy="${b}" r="2.6" fill="#F29A2E"/><circle cx="${a - 0.8}" cy="${b - 0.9}" r="0.8" fill="#FFFFFF" opacity="0.5"/>`)
+      .join("");
+    return `<g class="d-plant">
+      <path d="M${x} 222 V196 M${x} 206 l-8 -8 M${x} 202 l9 -9" stroke="#7A5A3C" stroke-width="2.4" stroke-linecap="round"/>
+      ${[[x, 178, 21], [x - 10, 190, 13], [x + 11, 188, 13], [x - 4, 160, 13], [x + 8, 164, 12]].map(([a, b, r]) => `<circle cx="${a}" cy="${b}" r="${r}" fill="#4E8F4F"/>`).join("")}
+      ${[[x - 8, 172, 8], [x + 6, 180, 9], [x, 158, 7]].map(([a, b, r]) => `<circle cx="${a}" cy="${b}" r="${r}" fill="#63A55F"/>`).join("")}
+      ${fruit}
+      <rect x="${x - 15}" y="178" width="5" height="7" rx="1" fill="#D9473F"/><rect x="${x + 9}" y="194" width="5" height="7" rx="1" fill="#D9473F"/>
+      <rect x="${x - 14}" y="180" width="3" height="1" fill="#E8B04B"/><rect x="${x + 10}" y="196" width="3" height="1" fill="#E8B04B"/>
+      ${pot("#C8322E", "#E8B04B")}
+    </g>`;
+  }
+  if (kind === "bamboo") {
+    // Three straight canes with a ring at every joint and a few narrow leaves near the top.
+    const cane = (cx: number, top: number, c: string) =>
+      `<path d="M${cx} 223 V${top}" stroke="${c}" stroke-width="3.4" stroke-linecap="round"/>
+       ${Array.from({ length: Math.floor((223 - top) / 13) }, (_, k) => `<path d="M${cx - 2} ${212 - k * 13} h4" stroke="#3E7A50" stroke-width="1"/>`).join("")}`;
+    const blade = (lx: number, ly: number, turn: number) =>
+      `<path d="M0 0 Q4 -7 0 -15 Q-4 -7 0 0 Z" fill="#5DA85A" transform="translate(${lx} ${ly}) rotate(${turn})" style="transform-box:view-box"/>`;
+    return `<g class="d-plant">
+      ${cane(17, 176, "#7DBB5E")}${cane(24, 156, "#6CB04F")}${cane(31, 184, "#7DBB5E")}
+      ${blade(17, 178, -50)}${blade(17, 190, -70)}${blade(24, 158, -30)}${blade(24, 158, 35)}${blade(24, 172, 65)}${blade(31, 186, 50)}${blade(31, 198, 72)}${blade(24, 184, -62)}
+      ${pot("#F4EEE4", "#5B8FCF")}
+    </g>`;
+  }
+  if (kind !== "monstera") return "";
+  // Monstera leaves: a heart shape with two or three slits cut towards the edge, each on its own stem.
+  const leaf = (lx: number, ly: number, turn: number, k: number) =>
+    `<path d="M${x} 222 Q${(x + lx) / 2} ${ly + 22} ${lx} ${ly}" fill="none" stroke="#3E7A50" stroke-width="1.6"/>
+     <g transform="translate(${lx} ${ly}) rotate(${turn}) scale(${k})" style="transform-box:view-box">
+       <path d="M0 0 C-10 -1 -14 -12 -7 -19 C-3 -22 3 -22 7 -19 C14 -12 10 -1 0 0 Z" fill="#3F8F5E"/>
+       <path d="M0 -1 Q0.6 -10 0 -20" stroke="#6CB386" stroke-width="0.9" fill="none"/>
+       <path d="M-1 -6 L-9 -8 M-0.6 -12 L-9 -15 M1 -8 L9 -10 M0.8 -14 L8 -17" stroke="${D.wall === "sage" ? "#CBD6BE" : "#E9D8C0"}" stroke-width="1.3" stroke-linecap="round"/>
+     </g>`;
+  return `<g class="d-plant">
+    ${leaf(13, 202, -44, 0.95)}${leaf(37, 198, 46, 0.95)}${leaf(18, 178, -16, 1.05)}${leaf(32, 182, 22, 0.9)}${leaf(25, 164, 4, 0.85)}
+    ${pot("#C2794F", "#A9643F")}
+  </g>`;
+}
+
+// A framed picture on the wall between the lamp and mum: Ha Long Bay, Prague at dusk, or a printed cat meme.
+function wallPicture() {
+  const k = D.picture;
+  if (!k) return "";
+  const frame = (inside: string) =>
+    `<rect x="211" y="48" width="44" height="36" rx="5" fill="${INK}" opacity="0.1" transform="translate(1.5 2)"/>
+     <rect x="211" y="48" width="44" height="36" rx="5" fill="#FBF9F5"/>
+     <clipPath id="d-pic"><rect x="215" y="52" width="36" height="28" rx="2.5"/></clipPath>
+     <g clip-path="url(#d-pic)">${inside}</g>`;
+  if (k === "bay")
+    return frame(`<rect x="215" y="52" width="36" height="28" fill="#CDE6EE"/><circle cx="243" cy="59" r="3.2" fill="#FBE9A6"/>
+      <path d="M229 71 q2 -9 5 -2 q2 -6 5 2 z" fill="#8FB8A6"/>
+      <rect x="215" y="70" width="36" height="10" fill="#5FB3B3"/>
+      <path d="M215 72 v-7 q3 -9 6 -1 q2 -7 5 2 q1 3 2 6 z" fill="#3E7A50"/><path d="M240 72 q2 -14 6 -3 q2 -4 5 0 v3 z" fill="#4E8F4F"/>
+      <path d="M229 76 h9 l-1.6 2.6 h-5.8 z" fill="#6A4A3C"/><path d="M233.5 75.6 v-7 l4.4 6 z" fill="#EE6A3F"/><path d="M232.5 75.6 v-5 l-3 4.4 z" fill="#F3A47E"/>
+      <path d="M217 78 h5 M243 77.5 h5" stroke="#FFFFFF" stroke-width="0.7" opacity="0.6"/>`);
+  if (k === "prague")
+    return frame(`<rect x="215" y="52" width="36" height="28" fill="#57548A"/><rect x="215" y="62" width="36" height="9" fill="#E8A2A6"/><rect x="215" y="66" width="36" height="6" fill="#F3A47E"/>
+      <circle cx="221" cy="56" r="0.7" fill="#F7F4EE"/><circle cx="246" cy="55" r="0.7" fill="#F7F4EE"/><circle cx="238" cy="58" r="0.6" fill="#F7F4EE"/>
+      <path d="M215 71 v-4 h6 v-2 h4 v2 h3 v-5 l1.3 -6 l1.3 6 v2 h1.4 v-6 l1.5 -7 l1.5 7 v6 h1.4 v-2 l1.3 -5 l1.3 5 v5 h4 v-2 h5 v6 z" fill="#262F4D"/>
+      <rect x="215" y="71" width="36" height="9" fill="#3A446E"/>
+      <path d="M215 72 h36 v3 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a3 3 0 0 0 -4 -2 z" fill="#262F4D"/>
+      <path d="M220 78 h6 M236 78.5 h7" stroke="#F3A47E" stroke-width="0.7" opacity="0.7"/>`);
+  return frame(`<rect x="215" y="52" width="36" height="28" fill="#DCEBF6"/>
+      <path d="M224 80 q-1 -12 9 -12 q10 0 9 12 z" fill="#F3A47E"/>
+      <path d="M225.5 62 l1 -6.5 l5 4 z M240.5 62 l-1 -6.5 l-5 4 z" fill="#F3A47E"/>
+      <circle cx="233" cy="65" r="8" fill="#F3A47E"/><path d="M229 60 l1.5 3 M233 59.5 v3 M237 60 l-1.5 3" stroke="#D9824F" stroke-width="1"/>
+      <path d="M227.6 64 l3.4 1.2 M238.4 64 l-3.4 1.2" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>
+      <circle cx="229.8" cy="66.4" r="1" fill="${INK}"/><circle cx="236.2" cy="66.4" r="1" fill="${INK}"/>
+      <path d="M232.2 68.6 h1.6 l-0.8 0.9 z" fill="#C8605A"/><path d="M230.6 71.6 q2.4 -1.8 4.8 0" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>
+      <rect x="219" y="53.5" width="28" height="3.4" rx="1" fill="#FFFFFF"/><path d="M221 55.2 h9 M232 55.2 h5 M239 55.2 h6" stroke="${INK}" stroke-width="1.6"/>
+      <rect x="221" y="75" width="24" height="3.4" rx="1" fill="#FFFFFF"/><path d="M223 76.7 h6 M231 76.7 h12" stroke="${INK}" stroke-width="1.6"/>`);
+}
+
+// The lamp over the table. A bare bulb to begin with; a shade can be bought: enamel in the colour of the evening,
+// a round paper lantern, or woven rattan.
+function ceilingLamp(color: string) {
+  const wire = (to: number) => `<line x1="180" y1="0" x2="180" y2="${to}" stroke="${INK}" stroke-width="1.6"/>`;
+  if (D.lamp === "enamel")
+    return `${wire(46)}<circle cx="180" cy="73" r="5.5" fill="#FBE9A6"/><path d="M152 70 a28 28 0 0 1 56 0 z" fill="${color}"/>`; // the bulb first: the shade hides its top
+  if (D.lamp === "paper")
+    return `${wire(40)}<rect x="175" y="39" width="10" height="4" rx="1.5" fill="#8A6B48"/>
+      <ellipse cx="180" cy="62" rx="23" ry="20" fill="#FBF3DF"/><ellipse cx="180" cy="64" rx="12" ry="11" fill="#FBE9A6" opacity="0.75"/>
+      <path d="M158.5 55 q21.5 5 43 0 M157 62 q23 6 46 0 M158.5 69 q21.5 5 43 0 M163 75.5 q17 4 34 0 M163 48.5 q17 4 34 0" fill="none" stroke="#E2D2AE" stroke-width="0.9"/>
+      <rect x="175" y="80.5" width="10" height="3" rx="1.5" fill="#8A6B48"/>`;
+  if (D.lamp === "rattan")
+    return `${wire(44)}<circle cx="180" cy="76" r="5.5" fill="#FBE9A6"/>
+      <path d="M150 74 q2 -30 30 -30 q28 0 30 30 z" fill="#C99A5B"/>
+      <path d="M156 60 q24 7 48 0 M152 68 q28 8 56 0 M164 51 q16 5 32 0 M168 45 q-10 12 -11 29 M180 44 v30 M192 45 q10 12 11 29 M174 44.5 q-4 14 -4 29.5 M186 44.5 q4 14 4 29.5" fill="none" stroke="#A67A3E" stroke-width="0.9"/>
+      <rect x="149" y="72" width="62" height="3.5" rx="1.75" fill="#A67A3E"/>`;
+  return `${wire(63)}<rect x="176.5" y="61" width="7" height="8" rx="1.5" fill="${INK}"/><circle cx="180" cy="74" r="6" fill="#FBE9A6"/><circle cx="180" cy="74" r="10" fill="#FBE9A6" opacity="0.35"/>`;
+}
+
+function room(i: number, boardFree = false, feast = false) {
   const r = ROOMS[i % ROOMS.length];
   // The sun sets in a different spot each evening, and the moon rises in a different spot each night.
   const sx = 46 + ((i * 23) % 54); // 46 to 99, behind the roofs
   const sr = 10 + ((i * 7) % 6); // a bigger or a smaller sun
   const mx = 50 + ((i * 31) % 54); // 50 to 103
   const my = 56 + ((i * 13) % 18); // 56 to 73
+  // The wall: bare plaster, or one of three wallpapers. The pattern lies over the glow of the lamp, so it shows everywhere.
+  const wall = D.wall === "sage" ? ["#CBD6BE", "#DCE6CF"] : D.wall === "blossom" ? ["#F0DDD2", "#FAEEE2"] : ["#E9D8C0", "#F6E9CE"];
+  const paper =
+    D.wall === "stripes"
+      ? `<pattern id="d-wp-s" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="13" height="26" fill="#B8855A" opacity="0.16"/><rect x="12.4" width="0.8" height="26" fill="#B8855A" opacity="0.25"/></pattern><rect width="360" height="231" fill="url(#d-wp-s)"/>`
+      : D.wall === "blossom"
+        ? `<pattern id="d-wp-b" width="38" height="36" patternUnits="userSpaceOnUse">${[[9, 9], [28, 27]].map(([a, b]) => `<g opacity="0.38">${[[0, -2.4], [2.3, -0.7], [1.4, 2], [-1.4, 2], [-2.3, -0.7]].map(([u, v]) => `<circle cx="${a + u}" cy="${b + v}" r="1.7" fill="#E58FB4"/>`).join("")}<circle cx="${a}" cy="${b}" r="1.1" fill="#F2CB3D"/></g>`).join("")}<path d="M27 11 q3 -3 6 0 q-3 2 -6 0 z M8 29 q3 -3 6 0 q-3 2 -6 0 z" fill="#86C68F" opacity="0.4"/></pattern><rect width="360" height="231" fill="url(#d-wp-b)"/>`
+        : D.wall === "sage"
+          ? `<rect y="196" width="360" height="35" fill="#B9C7AB"/><rect y="194" width="360" height="3" fill="#F6EDDD"/>`
+          : "";
+  // Curtains: none to begin with (a bare window), then peach, indigo or red and cream stripes on a wooden rod.
+  const cloth = D.curtains === "indigo" ? "#4A5687" : D.curtains === "stripes" ? "#F6EDDD" : "#D9A58C";
+  const drape = (x: number) =>
+    `<rect x="${x}" y="36" width="14" height="88" rx="7" fill="${cloth}"/>${D.curtains === "stripes" ? `<path d="M${x + 3.5} 39 v82 M${x + 7} 37 v86 M${x + 10.5} 39 v82" stroke="#D9473F" stroke-width="1.5"/>` : `<path d="M${x + 5} 40 v80 M${x + 9.5} 40 v80" stroke="${INK}" stroke-width="0.8" opacity="0.12"/>`}`;
+  const curtains = D.curtains ? `${drape(22)}${drape(116)}<rect x="18" y="33" width="116" height="5" rx="2.5" fill="#8A6B48"/>` : "";
   return `
-    <rect width="360" height="300" fill="#E9D8C0"/>
-    <circle class="d-glow" cx="180" cy="126" r="128" fill="#F6E9CE"/>
+    <rect width="360" height="300" fill="${wall[0]}"/>
+    <circle class="d-glow" cx="180" cy="126" r="128" fill="${wall[1]}"/>
+    ${paper}
     <rect y="236" width="360" height="64" fill="#D2BB97"/>
     <rect y="231" width="360" height="5" fill="#DDC9A8"/>
     <ellipse cx="180" cy="274" rx="128" ry="7" fill="#C2AA85"/>
@@ -326,15 +584,32 @@ function room(i: number, boardFree = false) {
     <path d="M30 122 v-10 h14 v-8 h10 v8 h16 v-14 h12 v14 h18 v-6 h12 v16 z" fill="#262F4D" opacity="0.55"/>
     <rect x="74" y="42" width="4" height="80" fill="#F6EDDD"/>
     <rect x="30" y="80" width="92" height="4" fill="#F6EDDD"/>
-    <rect x="22" y="36" width="14" height="88" rx="7" fill="#D9A58C"/><rect x="116" y="36" width="14" height="88" rx="7" fill="#D9A58C"/><rect x="18" y="33" width="116" height="5" rx="2.5" fill="#8A6B48"/>
+    ${curtains}
     <rect x="24" y="120" width="104" height="7" rx="3.5" fill="#CDAF7E"/>
     <rect x="278" y="150" width="64" height="86" rx="8" fill="#CDAF7E"/>
     <rect x="286" y="164" width="48" height="4" rx="2" fill="#B8956A"/><rect x="286" y="196" width="48" height="4" rx="2" fill="#B8956A"/>
-    ${boardFree ? "" : fishbowl()}
-    <rect x="216" y="50" width="34" height="40" rx="6" fill="#FBF9F5"/><circle cx="233" cy="66" r="7" fill="#E8A2A6"/><rect x="222" y="78" width="22" height="5" rx="2.5" fill="#4FAE7B"/>
-    <line x1="180" y1="0" x2="180" y2="46" stroke="${INK}" stroke-width="1.6"/>
-    <circle cx="180" cy="73" r="5.5" fill="#FBE9A6"/>
-    <path d="M152 70 a28 28 0 0 1 56 0 z" fill="${r.lamp}"/>`; // the bulb first: the shade hides its top, only the part under the rim shows
+    ${boardFree ? "" : onBoard()}
+    ${cornerPlant(feast ? "kumquat" : D.plant)}
+    ${wallPicture()}
+    ${ceilingLamp(r.lamp)}`;
+}
+
+// The table: the top, the apron under it, the shadow below and one leg at each end. T0, T1 = its left and right edge.
+function tableShape(T0: number, T1: number) {
+  const c = tableSet();
+  return `<rect x="${T0}" y="210" width="${T1 - T0}" height="15" rx="7.5" fill="${c.top}"/>
+    <rect x="${T0 + 8}" y="223" width="${T1 - T0 - 16}" height="6" rx="3" fill="${c.apron}"/>
+    <rect x="${T0 + 12}" y="229" width="${T1 - T0 - 24}" height="14" fill="url(#d-under)"/>
+    <path d="M${T0 + 6} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/><path d="M${T1 - 18} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/>`;
+}
+
+// The living room as it would look with these things in it, the family at the table: the picture in Upgrades.
+export function roomPreview(day: number, decor: Decor) {
+  D = decor;
+  const wear = outfits(day);
+  return `<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}${room(day)}
+    ${person("dad", 88, wear.dad, 1)}${person("mum", 272, wear.mum, -1)}${person("kid", 180, wear.kid, 1)}
+    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</svg>`;
 }
 
 // A rice bowl seen from the side, with a mound of rice in it.
@@ -512,34 +787,39 @@ function sleepingCat(c: Cat, x: number, y: number, flip: boolean, delay: number)
   </g>`;
 }
 
-// Eating with the family: crouched on the floor over a bowl, the head bobbing as they eat, tail up.
-// With the cat food gone the bowl is empty and they just look at it. Drawn around its feet (0, 0), facing right.
+// Eating with the family, seen from the side: the back end up on its haunches, the front paws at the bowl, the head
+// down in the food. It takes a few quick bites, lifts its head to chew, and goes back in; the tail sways behind.
+// With the cat food gone the cat sits up next to the empty bowl and looks at us.
+// Drawn around its feet (0, 0), facing right; the bowl stands at 19 to 37.
 function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, fed: boolean, bowl: string) {
-  const k = c.size * CURL; // crouched, the same low body as curled up
-  const eyes = fed
-    ? `<path d="M-11.6 -6.4 q1.3 1.2 2.6 0 M-6.6 -6.6 q1.3 1.2 2.6 0" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round"/>`
-    : `<ellipse cx="-10.3" cy="-6.6" rx="0.9" ry="1.3" fill="${INK}"/><ellipse cx="-5.3" cy="-6.8" rx="0.9" ry="1.3" fill="${INK}"/><path d="M-12 -9.2 l2.6 0.9 M-3.6 -9.4 l-2.6 0.9" stroke="${INK}" stroke-width="0.6" stroke-linecap="round"/>`;
-  const food = fed
-    ? `<ellipse cx="16" cy="-4" rx="5.2" ry="1.8" fill="#9C6B43"/>${[[13.2, -4.6], [15.8, -5], [18.4, -4.4], [16.6, -3.6]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.8" fill="#7A5034"/>`).join("")}`
-    : "";
-  return `<g class="d-cat" style="transform-box:view-box" transform="translate(${x} ${y}) scale(${flip ? -k : k} ${k})">
-    <ellipse cx="3" cy="0.2" rx="19" ry="2" fill="${INK}" opacity="0.13"/>
-    <path class="d-tail" d="M-12 -9 C-17 -12 -17 -20 -13 -23" fill="none" stroke="${c.fur}" stroke-width="3.6" stroke-linecap="round"/>
-    <circle cx="-13" cy="-23" r="1.9" fill="${c.tailTip}"/>
-    <ellipse cx="0" cy="-7" rx="14" ry="7.2" fill="${c.fur}"/>
-    <g clip-path="url(#d-loaf)">${c.sleepBody}<ellipse cx="0" cy="-7" rx="14" ry="7.2" fill="url(#d-low)"/></g>
-    <ellipse cx="0" cy="-7" rx="14" ry="7.2" fill="none" stroke="${INK}" stroke-opacity="0.12" stroke-width="0.8"/>
-    <g class="${fed ? "d-eat" : ""}" style="animation-delay:${delay}s"><g transform="translate(16 ${fed ? -0.5 : -3})">
+  const k = c.size * 1.1;
+  const at = `style="transform-box:view-box" transform="translate(${x} ${y}) scale(${flip ? -k : k} ${k})"`;
+  const dish = `<path d="M19.5 -6.4 h17 l-2.6 6.4 h-11.8 z" fill="${bowl}"/><rect x="18.8" y="-7.3" width="18.4" height="2" rx="1" fill="${shade(bowl)}"/>
+    <path d="M22.4 -3.6 l0.9 2.2" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1" stroke-linecap="round"/>`;
+  if (!fed) return `${sittingCat(c, x - (flip ? -5 : 5), y, delay, "sad")}<g ${at}><ellipse cx="28" cy="0.3" rx="10" ry="1.4" fill="${INK}" opacity="0.12"/>${dish}</g>`;
+  const clip = `d-chow-${flip ? 1 : 0}`;
+  const bodyD = "M-15 -6 C-17 -17 -6 -20.5 2 -17.5 C8 -15.5 12.5 -13 13.5 -9 L13.5 -3 L-10 -2 Z";
+  return `<g class="d-cat" ${at}>
+    <ellipse cx="7" cy="0.3" rx="27" ry="2.1" fill="${INK}" opacity="0.13"/>
+    <g class="d-tail" style="transform-origin:100% 100%"><path d="M-13.5 -10 C-21 -11 -25 -20 -19.5 -27" fill="none" stroke="${c.fur}" stroke-width="3.8" stroke-linecap="round"/><circle cx="-19.5" cy="-27" r="2" fill="${c.tailTip}"/></g>
+    <ellipse cx="-8" cy="-8.5" rx="9" ry="8.5" fill="${c.fur}"/>
+    <path d="${bodyD}" fill="${c.fur}"/>
+    <clipPath id="${clip}"><path d="${bodyD}"/></clipPath>
+    <g clip-path="url(#${clip})"><g transform="translate(-3 -4)">${c.sleepBody}</g><path d="${bodyD}" fill="url(#d-low)"/></g>
+    <ellipse cx="-6" cy="-1.5" rx="5.6" ry="2.1" fill="${c.chest}"/>
+    <rect x="6.2" y="-9.5" width="4.6" height="8.6" rx="2.3" fill="${c.fur}"/>
+    <ellipse cx="9.6" cy="-1.4" rx="3.5" ry="1.8" fill="${c.chest}"/><ellipse cx="14.4" cy="-1.3" rx="3.3" ry="1.7" fill="${c.chest}"/>
+    <path d="M21.5 -6.6 q6.5 -5.6 13 0 z" fill="#9C6B43"/>${[[25, -7.8], [28, -8.8], [31, -7.6], [28.6, -6.8]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.9" fill="#7A5034"/>`).join("")}
+    <g class="d-nibble" style="animation-delay:${delay}s"><g style="transform-box:view-box" transform="translate(18 -9) scale(1.25) translate(8 6)">
       <path d="M-13.6 -9 l-1.6 -6.4 l5.4 3 z M-6.4 -11.6 l0.8 -6.4 l4 4.8 z" fill="${c.fur}"/>
       <path d="M-13.4 -10.4 l-0.8 -3.4 l2.8 1.6 z M-5.8 -12.6 l0.4 -3.4 l2 2.4 z" fill="#EFB0AE"/>
       <circle cx="-8" cy="-6" r="6.6" fill="${c.fur}" stroke="${INK}" stroke-opacity="0.12" stroke-width="0.8"/>
       ${c.sleepHead}
-      ${eyes}
+      <path d="M-11.6 -6.4 q1.3 1.2 2.6 0 M-6.6 -6.6 q1.3 1.2 2.6 0" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round"/>
       <path d="M-9 -4.4 h1.8 l-0.9 1 z" fill="#E59497"/>
     </g></g>
-    ${food}
-    <path d="M10 -4.2 h12 l-1.8 4.2 h-8.4 z" fill="${bowl}"/>
-    <path d="M10 -4.2 h12" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="0.8"/>
+    ${dish}
+    <circle class="d-crumb" cx="36" cy="-8" r="0.9" fill="#7A5034" style="animation-delay:${delay}s"/><circle class="d-crumb c2" cx="21" cy="-8" r="0.8" fill="#9C6B43" style="animation-delay:${delay - 1.1}s"/>
   </g>`;
 }
 
@@ -589,24 +869,28 @@ export const CAT_SCENES = SCENES.length;
 export const catScene = (day: number) => (day * 3 + 3) % SCENES.length;
 // moods = the moods that fit tonight; the cats pick from them, a different one each evening.
 // fed = there is cat food at home, so the bowls on the floor are full.
-function cats(day: number, fed = true, bedX = 314, moods: CatMood[] = CAT_MOODS) {
+function cats(day: number, fed = true, bedX = 314, moods: CatMood[] = CAT_MOODS, sill: [number, number] = [SPOTS.sillL[0], SPOTS.sillR[0]]) {
   const moodOf = (n: number): CatMood => moods[(day * 3 + n * 2 + 1) % moods.length];
-  const scene = SCENES[catScene(day)];
+  // With something bought for the sideboard there is no room for a cat on it: that cat goes to the bed on the floor
+  // instead, or sits on the windowsill when the other one is at the bowls (bed and bowls share the same spot).
+  const move = ([spot, pose]: [Spot, Pose], other: Spot): [Spot, Pose] => (spot !== "board" || !D.board ? [spot, pose] : other === "bowl" ? ["sillR", "sit"] : ["bed", "sleep"]);
+  const planned = SCENES[catScene(day)];
+  const scene = { poki: move(planned.poki, planned.banh[0]), banh: move(planned.banh, planned.poki[0]) };
   const both = scene.poki[0] === "bed" && scene.banh[0] === "bed";
   const twoBowls = scene.poki[0] === "bowl" && scene.banh[0] === "bowl";
   const bedAt = both ? Math.min(Math.max(bedX, 60), 300) : bedX; // the big bed for two stays inside the picture
   const draw = (c: Cat, [spot, pose]: [Spot, Pose], delay: number, side: -1 | 1) => {
     // Two at the bowls face each other, the bowls side by side in the middle; one alone stands by the table leg.
     // (The pair is nudged off the edge of the picture: Banh Mi on the right is the bigger one.)
-    const mid = Math.min(Math.max(bedX > 180 ? bedX - 6 : bedX + 4, 56), 276);
+    const mid = Math.min(Math.max(bedX > 180 ? bedX - 6 : bedX + 4, 72), 274);
     // When both are there, Poki is a step nearer to us (lower, drawn last, overlapping) and Banh Mi a step further back,
     // so the pair reads in depth instead of standing in one flat line.
     const depth = side > 0 ? -3 : 2;
     if (spot === "bowl") return twoBowls
-      ? eatingCat(c, mid + (side > 0 ? 38 : -30), BED_Y - 1 + depth, side > 0, delay, fed, side > 0 ? "#E58FB4" : "#7FAECB")
-      : eatingCat(c, bedX - side * 6, BED_Y - 1, side > 0, delay, fed, side > 0 ? "#E58FB4" : "#7FAECB");
+      ? eatingCat(c, mid + (side > 0 ? 50 : -40), BED_Y - 1 + depth, side > 0, delay, fed, side > 0 ? "#E58FB4" : "#7FAECB")
+      : eatingCat(c, bedX + side * 8, BED_Y - 1, side > 0, delay, fed, side > 0 ? "#E58FB4" : "#7FAECB");
     if (spot === "bed") return both ? sleepingCat(c, bedAt + side * (side > 0 ? 20 : 18), BED_Y - 9 + depth, side > 0, delay) : sleepingCat(c, bedAt, BED_Y - 9, false, delay);
-    const [x, y] = SPOTS[spot];
+    const [x, y] = spot === "sillL" ? [sill[0], SPOTS.sillL[1]] : spot === "sillR" ? [sill[1], SPOTS.sillR[1]] : SPOTS[spot];
     return pose === "sit" ? sittingCat(c, x, y, delay, moodOf(side > 0 ? 1 : 0)) : sleepingCat(c, x + 2, y, true, delay); // turned round: its head on the right, where mum's chair does not hide it
   };
   const poki = draw(pokiCat(), scene.poki, -0.6, -1);
@@ -661,8 +945,12 @@ function banhCat(): Cat {
 }
 
 function dinnerShot(o: DinnerOpts) {
+  D = o.decor ?? {};
+  // A tumbler: narrower at the bottom than at the rim, with a little shine. Water fills it from two thirds down.
   const glass = (x: number) =>
-    `<rect x="${x}" y="191" width="9" height="19" rx="3" fill="#DCEBF6"/>${o.water ? `<rect class="d-drink" x="${x}" y="197" width="9" height="13" rx="3" fill="#3E9BE0"/>` : ""}`;
+    `<path d="M${x - 1} 190 H${x + 10} L${x + 8.4} 209 Q${x + 8.2} 210.5 ${x + 6.8} 210.5 H${x + 2.2} Q${x + 0.8} 210.5 ${x + 0.6} 209 Z" fill="#DCEBF6"/>${o.water ? `<path class="d-drink" d="M${x - 0.4} 196.5 H${x + 9.4} L${x + 8.4} 209 Q${x + 8.2} 210.5 ${x + 6.8} 210.5 H${x + 2.2} Q${x + 0.8} 210.5 ${x + 0.6} 209 Z" fill="#3E9BE0"/><ellipse cx="${x + 4.5}" cy="196.6" rx="4.9" ry="0.9" fill="#7FB9EC"/>` : ""}<path d="M${x + 1.2} 192.5 L${x + 2.4} 207" stroke="#FFFFFF" stroke-width="1" stroke-linecap="round" opacity="0.6"/>`;
+  // Nothing at all in the kitchen: no dish, no rice or noodles, no special. The table stays bare and nobody smiles.
+  const bare = !o.feast && !o.special && !!o.food && !o.food.dishes.some(Boolean) && !o.food.bowls;
   // Steam: two thin, soft wisps that rise, widen and fade, one a little after the other.
   const steam = (x: number) =>
     o.cooked
@@ -672,7 +960,7 @@ function dinnerShot(o: DinnerOpts) {
   const pick = <T,>(list: T[]) => list[(o.day * 5 + 2) % list.length];
   // How the day went decides the faces: a well stocked kitchen makes nobody sad, a missing thing or two does.
   const missing = o.out ?? [];
-  const bad = !o.cooked || !o.water || missing.length >= 2;
+  const bad = !o.cooked || !o.water || missing.length >= 2 || !!(o.food && !o.food.dishes.some(Boolean) && !o.food.bowls);
   const good = !bad && missing.length === 0 && !o.hungry;
   const named = (l: Line, name: string): Line => {
     const said = t(l.text); // the name keeps its capital letter only at the start of the sentence
@@ -685,8 +973,10 @@ function dinnerShot(o: DinnerOpts) {
   const wished = sorry.length ? sorry[o.day % sorry.length] : glad.length && (!o.newSpecial || o.day % 2 === 0) ? glad[o.day % glad.length] : null;
   let line: Line;
   if (o.feast && o.cooked) line = pick(FEAST);
+  else if (bare) line = { who: "mum", text: "There is nothing to eat tonight.", mood: "sad" };
   else if (!o.cooked) line = { who: "dad", text: "Cold dinner tonight.", mood: "tired" };
   else if (!o.water) line = { who: "mum", text: "Not even a glass of water.", mood: "sad" };
+  else if (o.catsAway) line = { who: "kid", text: "I miss Banh Mi and Poki.", mood: "sad" };
   else if (o.hungry) line = pick(HUNGRY);
   else if (missing.length) line = named(pick(MISSING), missing[o.day % missing.length]);
   else if (wished) line = named({ who: wished.who, ...pick(wished.got ? CRAVE_GOT : CRAVE_MISS) }, wished.name);
@@ -698,31 +988,42 @@ function dinnerShot(o: DinnerOpts) {
     const said = t(l.text); // the name keeps its capital letter only at the start of the sentence
     line = { who: l.who, text: said.replace("{0}", said.startsWith("{0}") ? t(o.special) : low(t(o.special))) };
   } else line = pick(good ? TALK.filter((l) => !l.mood) : TALK); // no grumbling on a good day
+  // On a "Guests" day someone joins them: everyone moves up, the table grows and there is a fourth bowl.
+  // (Not at a feast: that table is full already.) When nothing is wrong, the guest is the one who speaks.
+  // The old man, when he was invited, takes that seat (and thanks them, whatever there is to eat).
+  const guest: Guest | null = o.feast ? null : o.visitor ? "visitor" : o.guest ? GUESTS[o.day % GUESTS.length] : null;
+  if (guest === "visitor" && !bare) line = { who: guest, text: GUEST_TALK.visitor[o.day % 2].text, mood: "happy" };
+  else if (guest && o.cooked && o.water && !o.hungry && !missing.length) line = { who: guest, text: GUEST_TALK[guest][o.day % 2].text };
+  const L = guest
+    ? { dad: 54, kid: 130, guest: 208, mum: 300, bowls: [78, 130, 232, 276], plates: [163, 200], glasses: [24, 321], table: [10, 350] }
+    : { dad: 88, kid: 180, guest: 0, mum: 272, bowls: [112, 180, 248], plates: [145, 215], glasses: [58, 293], table: [44, 316] };
+  const [T0, T1] = L.table;
   const who = line.who;
   const said = t(line.text);
   // The speaker's mood comes with the line; the others follow how the day went, a little different each evening.
   // A feast or a perfect day: all smiles. A good day: smiles and surprises. Something missing: some long faces.
   // Two things missing, no water or a cold dinner: grumpy, sad or tired.
-  const n = (w: Who) => (w === "dad" ? 0 : w === "mum" ? 1 : 2);
-  const from = (w: Who, list: Mood[]) => list[(o.day * 3 + n(w) * 5 + 1) % list.length];
+  const n = (w: Seat) => (w === "dad" ? 0 : w === "mum" ? 1 : w === "kid" ? 2 : 3);
+  const from = (w: Seat, list: Mood[]) => list[(o.day * 3 + n(w) * 5 + 1) % list.length];
   const surprise = !!o.special && o.newSpecial; // only something new at the table surprises anyone
-  const mood = (w: Who): Mood => {
+  const mood = (w: Seat): Mood => {
     if (w === who) return line.mood ?? (o.feast ? "laugh" : "happy"); // the speaker looks like what they say
     if (o.feast) return "laugh";
+    if (bare) return from(w, ["sad", "sad", "meh"]);
     if (!o.cooked) return w === "kid" ? "meh" : "tired";
     if (o.perfect && good) return from(w, ["laugh", "happy", "laugh"]);
     if (good) return from(w, surprise ? ["happy", "surprised", "laugh", "surprised"] : ["happy", "happy", "laugh", "happy"]);
     if (bad) return from(w, ["meh", "sad", "tired"]);
     return from(w, ["happy", "sad", "tired", "happy"]);
   };
-  const at = who === "dad" ? 88 : who === "mum" ? 272 : 180;
+  const at = who === "dad" ? L.dad : who === "mum" ? L.mum : who === "kid" ? L.kid : L.guest;
   // A first guess of the bubble; fitBubble() then measures the real text and sets it exactly.
   const w = Math.min(336, said.length * 6.9 + 24);
-  const bx = who === "dad" ? 12 : who === "mum" ? 348 - w : 180 - w / 2;
-  const tx = who === "dad" ? bx + 12 : who === "mum" ? bx + w - 12 : 180;
+  const bx = who === "dad" ? 12 : who === "mum" ? 348 - w : Math.min(Math.max(at - w / 2, 12), 348 - w);
+  const tx = who === "dad" ? bx + 12 : who === "mum" ? bx + w - 12 : bx + w / 2;
   const anchor = who === "dad" ? "start" : who === "mum" ? "end" : "middle";
   // The cat bed stands by the right or the left table leg, on whichever side the speech bubble does not cover.
-  const free = (x: number) => bx > x + 54 || bx + w < x - 54; // 54: room for two cats at their bowls
+  const free = (x: number) => bx > x + 70 || bx + w < x - 70; // 70: room for two cats at their bowls
   const bedX = free(314) ? 314 : free(46) ? 46 : who === "dad" ? 314 : 46;
   const catMoods: CatMood[] = o.hungry
     ? ["sad"]
@@ -732,37 +1033,73 @@ function dinnerShot(o: DinnerOpts) {
         ? ["calm", "happy", "crazy"]
         : ["calm", "bored"];
   const wear = outfits(o.day);
-  const pets = cats(o.day, !o.hungry, bedX, catMoods);
+  const pets = o.catsAway ? { back: "", front: "", board: false } : cats(o.day, !o.hungry, bedX, catMoods, guest ? [88, 112] : undefined);
   // The table shows what the kitchen has: produce on the first plate, the special or eggs, meat or tofu on the second.
   const f = o.food ?? { dishes: ["Greens", "Pork"], bowls: "rice" as const };
   const first = f.dishes[0] ?? null;
   const second = o.special ?? f.dishes[1] ?? null;
   const bowls = f.bowls;
-  // A feast: two more dishes at the ends of the table and paper lanterns over it.
-  const feastDishes = o.feast
-    ? `<g class="d-lanterns"><path d="M0 4 Q90 16 172 6 M188 6 Q270 16 360 4" fill="none" stroke="${INK}" stroke-width="0.8" opacity="0.6"/>${[40, 82, 124, 236, 278, 320]
-        .map((x, i) => {
-          const y = 9 + Math.sin((x / 360) * Math.PI) * 4;
-          return `<g class="d-lantern" style="animation-delay:${-i * 0.4}s;transform-origin:${x}px ${y}px"><ellipse cx="${x}" cy="${y + 8}" rx="6" ry="6.5" fill="${i % 2 ? "#E8B04B" : "#D9473F"}"/><rect x="${x - 3}" y="${y + 1}" width="6" height="2" rx="1" fill="${INK}" opacity="0.5"/><path d="M${x} ${y + 14.5} v4" stroke="#E8B04B" stroke-width="1.2"/></g>`;
-        })
-        .join("")}</g>`
+  // A feast: balloons float up against the ceiling, a red tablecloth with a gold border hangs over the table,
+  // and the table is piled high: a roast chicken, a whole fish, a hot pot, a tower of oranges and spring rolls,
+  // all behind and between the everyday plates and bowls, so it looks heaped.
+  // A feast: two red paper lanterns hang still from the ceiling (no swinging: the room stays calm),
+  // a red tablecloth with a gold border, and the table piled high.
+  const lantern = (x: number, len: number) => `<path d="M${x} 0 V${len}" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
+    <rect x="${x - 5}" y="${len}" width="10" height="3" rx="1" fill="#B8862E"/>
+    <ellipse cx="${x}" cy="${len + 14}" rx="13" ry="12" fill="#D9473F"/>
+    <path d="M${x - 6} ${len + 3.6} Q${x - 9} ${len + 14} ${x - 6} ${len + 24.4} M${x} ${len + 2} V${len + 26} M${x + 6} ${len + 3.6} Q${x + 9} ${len + 14} ${x + 6} ${len + 24.4}" fill="none" stroke="#B8323A" stroke-width="0.9"/>
+    <ellipse cx="${x - 4.5}" cy="${len + 10}" rx="3" ry="5" fill="#FFFFFF" opacity="0.18"/>
+    <rect x="${x - 5}" y="${len + 25}" width="10" height="3" rx="1" fill="#B8862E"/>
+    <path d="M${x - 2} ${len + 28} v8 M${x} ${len + 28} v10 M${x + 2} ${len + 28} v8" stroke="#E8B04B" stroke-width="1.1" stroke-linecap="round"/>`;
+  const decor = o.feast ? `<g class="d-decor">${lantern(140, 10)}${lantern(258, 6)}</g>` : "";
+  const scallops = Array.from({ length: 14 }, (_, i) => `q-10 6 -20 0`).join(" ");
+  const cloth = o.feast
+    ? `<rect x="38" y="206" width="284" height="8" rx="3" fill="#C8322E"/>
+       <path d="M38 212 H322 V232 ${scallops} Z" fill="#D33A33"/>
+       <rect x="38" y="212" width="284" height="3" fill="${INK}" opacity="0.12"/>
+       <path d="M38 228 H322" stroke="#E8B04B" stroke-width="2"/>
+       ${Array.from({ length: 14 }, (_, i) => `<path d="M${48 + i * 20} 217.5 l3 3 l-3 3 l-3 -3 z" fill="#E8B04B"/>`).join("")}`
+    : "";
+  const piled = o.feast
+    ? `<g>${[0, 1, 2].map((k) => `<rect x="236" y="${196 - k * 9}" width="28" height="10" rx="2.5" fill="${k % 2 ? "#CFA45C" : "#D9B26A"}"/><path d="M238 ${200 - k * 9} h24" stroke="#B88A45" stroke-width="0.8"/>`).join("")}
+       <path d="M234 179 q16 -9 32 0 z" fill="#C49650"/><circle cx="250" cy="173.5" r="2" fill="#B88A45"/></g>
+       ${[-26, -10, 6, 22].map((a) => `<g transform="rotate(${a} 112 204)" style="transform-box:view-box"><path d="M106 204 L112 180 L118 204 Z" fill="#E9524B"/><path d="M106 204 L118 204" stroke="#4FAE7B" stroke-width="3"/><circle cx="111" cy="196" r="0.8" fill="${INK}"/><circle cx="113.4" cy="191" r="0.8" fill="${INK}"/></g>`).join("")}
+       <rect x="296" y="182" width="9" height="24" rx="3" fill="#D9473F"/><rect x="298" y="176" width="5" height="8" rx="1.5" fill="#D9473F"/><rect x="296" y="190" width="9" height="6" fill="#F7F4EE"/><rect x="297.5" y="174" width="6" height="3" rx="1" fill="#E8B04B"/>
+       <ellipse cx="145" cy="206" rx="25" ry="3.2" fill="#FBF9F5"/>
+       <path d="M121 198 q20 -13 40 0 q-20 13 -40 0 z" fill="#E08A4B"/><path d="M158 198 l10 -7 v14 z" fill="#C9743B"/>
+       <circle cx="127" cy="196.6" r="1.2" fill="${INK}"/><path d="M135 193 v10 M141 192.5 v11 M147 193 v10" stroke="#F2B985" stroke-width="1"/>
+       <path d="M130 191 q6 -3 12 0 M138 190 q5 -3 10 1" fill="none" stroke="#4FAE7B" stroke-width="1.4" stroke-linecap="round"/><circle cx="150" cy="191.5" r="1.4" fill="#D9473F"/>
+       <rect x="196" y="184" width="38" height="22" rx="7" fill="#8A4A3A"/><rect x="190" y="189" width="8" height="5" rx="2.5" fill="#6E3A2D"/><rect x="232" y="189" width="8" height="5" rx="2.5" fill="#6E3A2D"/>
+       <ellipse cx="215" cy="185" rx="18" ry="3.6" fill="#E8A45A"/><circle cx="208" cy="184.6" r="2" fill="#4FAE7B"/><circle cx="217" cy="185.4" r="2.2" fill="#E8705A"/><circle cx="224" cy="184.4" r="1.6" fill="#F6EFE4"/>
+       ${o.cooked ? `<g filter="url(#d-soft)" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"><path class="d-steam" d="M210 181 c-3 -3 3 -6 0 -9 c-3 -3 3 -6 0 -9"/><path class="d-steam s2" d="M220 181 c3 -3 -3 -6 0 -9 c3 -3 -3 -6 0 -9"/></g>` : ""}
+       <ellipse cx="180" cy="207" rx="28" ry="3.4" fill="#FBF9F5"/>
+       <path d="M164 199 q-8 -2 -9 -9 M196 199 q8 -2 9 -9" fill="none" stroke="#B5652F" stroke-width="6" stroke-linecap="round"/>
+       <circle cx="155" cy="189.6" r="2.4" fill="#F4EEE4"/><circle cx="205" cy="189.6" r="2.4" fill="#F4EEE4"/>
+       <ellipse cx="180" cy="196" rx="17" ry="11" fill="#C7773B"/><ellipse cx="175" cy="191" rx="8" ry="4" fill="#E0A060" opacity="0.7"/>
+       <path d="M154 205 q4 -6 9 -2 M197 203 q5 -4 9 2" fill="none" stroke="#4FAE7B" stroke-width="2.2" stroke-linecap="round"/>
+       <rect x="70" y="205" width="28" height="4" rx="2" fill="#FBF9F5"/>
+       ${[[76, 199], [84, 199], [92, 199], [80, 191.5], [88, 191.5], [84, 184]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="#F2A03D"/><circle cx="${x - 1.4}" cy="${y - 1.6}" r="1.2" fill="#FFFFFF" opacity="0.4"/>`).join("")}
+       <path d="M84 179.5 q3 -3 6 -1 q-3 2.5 -6 1 z" fill="#4FAE7B"/>
+       <rect x="262" y="205" width="28" height="4" rx="2" fill="#FBF9F5"/>
+       ${[[266, 199.5], [276, 199.5], [286, 199.5], [271, 194.5], [281, 194.5], [276, 189.5]].map(([x, y]) => `<rect x="${x - 4.8}" y="${y - 2.6}" width="9.6" height="5.2" rx="2.6" fill="#E2A55A"/><path d="M${x - 2} ${y - 2.4} v4.8 M${x + 1.6} ${y - 2.4} v4.8" stroke="#C98542" stroke-width="0.6"/>`).join("")}`
     : "";
   return `<g class="d-shot d-table">
-    ${room(o.day, pets.board)}
+    ${room(o.day, pets.board, o.feast)}
+    ${decor}
     ${pets.back}
-    ${person("dad", 88, wear.dad, 1, mood("dad"))}
-    ${person("mum", 272, wear.mum, -1, mood("mum"))}
-    ${person("kid", 180, wear.kid, 1, mood("kid"))}
-    <rect x="44" y="210" width="272" height="15" rx="7.5" fill="#B8956A"/>
-    <rect x="52" y="223" width="256" height="6" rx="3" fill="#A5825A"/>
-    <rect x="70" y="229" width="11" height="44" rx="5.5" fill="#8A6B48"/><rect x="279" y="229" width="11" height="44" rx="5.5" fill="#8A6B48"/>
-    ${feastDishes}
-    ${plate(145, first)}${plate(215, second)}
-    ${bowl(112, "#7FAECB", bowls)}${bowl(180, "#F3A47E", bowls)}${bowl(248, "#7FAECB", bowls)}
-    ${steam(112)}${steam(248)}
-    ${glass(58)}${glass(293)}
+    ${person("dad", L.dad, wear.dad, 1, mood("dad"))}
+    ${person("mum", L.mum, wear.mum, -1, mood("mum"))}
+    ${guest ? person(guest, L.guest, GUEST_WEAR[guest], 1, mood(guest)) : ""}
+    ${person("kid", L.kid, wear.kid, 1, mood("kid"))}
+    ${tableShape(T0, T1)}
+    ${cloth}
+    ${piled}
+    ${plate(L.plates[0], first)}${plate(L.plates[1], second)}
+    ${L.bowls.map((bx, i) => bowl(bx, i % 2 ? "#F3A47E" : "#7FAECB", bowls)).join("")}
+    ${bare ? "" : steam(L.bowls[0]) + steam(L.bowls[L.bowls.length - 1])}
+    ${glass(L.glasses[0])}${glass(L.glasses[1])}
     ${pets.front}
-    <g class="d-say" data-who="${who}">
+    <g class="d-say" data-who="${who}" data-at="${at}">
       <rect x="${bx}" y="250" width="${w}" height="30" rx="15" fill="#FBF9F5"/>
       <path d="M${at - 6} 252 l6 -9 l6 9 z" fill="#FBF9F5"/>
       <text x="${tx}" y="270" text-anchor="${anchor}" font-size="13" font-weight="500" fill="${INK}">${said.replace(/[<>&]/g, "")}</text>
@@ -845,14 +1182,15 @@ function fitBubble(host: HTMLElement) {
   const h = text.getBBox().height;
   const w = len + gap * 2;
   const who = say.dataset.who;
-  const x = who === "dad" ? gap : who === "mum" ? 360 - gap - w : 180 - w / 2;
+  const at = Number(say.dataset.at ?? 180); // the speaker's seat: the bubble of someone in the middle stays over them
+  const x = who === "dad" ? gap : who === "mum" ? 360 - gap - w : Math.min(Math.max(at - w / 2, gap), 360 - gap - w);
   const y = 266 - h / 2 - gap; // the bubble is centred on its line
   box.setAttribute("x", String(x));
   box.setAttribute("y", String(y));
   box.setAttribute("width", String(w));
   box.setAttribute("height", String(h + gap * 2));
   box.setAttribute("rx", String((h + gap * 2) / 2));
-  text.setAttribute("x", String(who === "dad" ? x + gap : who === "mum" ? x + w - gap : 180));
+  text.setAttribute("x", String(who === "dad" ? x + gap : who === "mum" ? x + w - gap : x + w / 2));
   text.setAttribute("y", "266");
   text.setAttribute("dominant-baseline", "central");
   say.querySelector("path")?.setAttribute("transform", `translate(0 ${y - 250})`);
@@ -899,5 +1237,58 @@ export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
     host.addEventListener("pointerdown", skip);
     if (cook) timers.push(window.setTimeout(() => host.querySelector(".d-cook")?.classList.add("out"), cookMs));
     timers.push(window.setTimeout(close, cookMs + tableMs));
+  });
+}
+
+// The end of a kitchen: the family could not go on. No bodies and nothing frightening: the room at dusk, the table
+// with empty bowls, and three small ghosts (dad, mum and the girl) that rise gently from their seats and fade.
+// Banh Mi and Poki slip out to the right, to the neighbours. Tap to skip; it ends by itself after a few seconds.
+export function playFarewell(host: HTMLElement, o: { day: number; reduced: boolean; decor?: Decor }): Promise<void> {
+  D = o.decor ?? {};
+  const ghost = (x: number, y: number, k: number, extra: string, delay: number) =>
+    `<g class="d-ghost" style="--gd:${delay}s"><g class="d-ghost-sway">
+      ${extra}
+      <path d="M${x - 14 * k} ${y + 20 * k} V${y - 2 * k} a${14 * k} ${14 * k} 0 0 1 ${28 * k} 0 V${y + 20 * k} q-${3.5 * k} ${5 * k} -${7 * k} 0 q-${3.5 * k} -${5 * k} -${7 * k} 0 q-${3.5 * k} ${5 * k} -${7 * k} 0 q-${3.5 * k} -${5 * k} -${7 * k} 0 Z" fill="#FBF9F5" opacity="0.94"/>
+      <path d="M${x - 6.5 * k} ${y} q${2 * k} ${2 * k} ${4 * k} 0 M${x + 2.5 * k} ${y} q${2 * k} ${2 * k} ${4 * k} 0" fill="none" stroke="#8F8A9E" stroke-width="${1.4 * k}" stroke-linecap="round"/>
+      <circle cx="${x - 8.5 * k}" cy="${y + 5 * k}" r="${2.2 * k}" fill="#E8A2A6" opacity="0.45"/><circle cx="${x + 8.5 * k}" cy="${y + 5 * k}" r="${2.2 * k}" fill="#E8A2A6" opacity="0.45"/>
+    </g></g>`;
+  const pale = "#E4E0EC";
+  const ghosts =
+    ghost(88, 150, 1.4, "", 0.3) + // dad
+    ghost(272, 152, 1.3, `<circle cx="272" cy="${152 - 22}" r="7.5" fill="${pale}"/>`, 0.9) + // mum, her hair up in a bun
+    ghost(180, 166, 1.05, `<circle cx="${180 - 14.5}" cy="161" r="5" fill="${pale}"/><circle cx="${180 + 14.5}" cy="161" r="5" fill="${pale}"/>`, 1.5); // the girl, two pigtails
+  const runner = (c: Cat, x: number, delay: number) => `<g class="d-run" style="--rd:${delay}s">${sittingCat(c, x, BED_Y - 6, 0, "calm")}</g>`;
+  host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table">
+    ${room(o.day, false, false)}
+    ${tableShape(44, 316)}
+    ${[112, 180, 248].map((x, i) => bowl(x, i % 2 ? "#F3A47E" : "#7FAECB", null)).join("")}
+    <rect width="360" height="300" fill="#1E2340" opacity="0.32"/>
+    ${runner(pokiCat(), 214, 0.5)}${runner(banhCat(), 252, 0.75)}
+    ${ghosts}
+  </g></svg>`;
+  host.classList.remove("closing", "still");
+  host.style.setProperty("--d-wait", "0ms");
+  host.classList.toggle("still", o.reduced);
+  host.classList.add("is-active");
+  return new Promise((resolve) => {
+    let over = false;
+    const timers: number[] = [];
+    const end = () => {
+      if (over) return;
+      over = true;
+      timers.forEach((n) => clearTimeout(n));
+      host.removeEventListener("pointerdown", skip);
+      resolve();
+      window.setTimeout(() => {
+        host.classList.remove("is-active", "closing");
+        host.innerHTML = "";
+      }, 400);
+    };
+    const skip = () => {
+      host.classList.add("closing");
+      timers.push(window.setTimeout(end, o.reduced ? 0 : 620));
+    };
+    host.addEventListener("pointerdown", skip);
+    timers.push(window.setTimeout(skip, o.reduced ? 2600 : 7200));
   });
 }

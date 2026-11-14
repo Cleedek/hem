@@ -9,7 +9,7 @@ import { CONFIG, GRID_IDS, type GridId, type SupplyId } from "../shared/config";
 import * as G from "../shared/rules";
 import * as store from "./store";
 import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
-import { CAT_SCENES, catScene, cooksInWok, playDinner } from "./dinner";
+import { CAT_SCENES, catScene, cooksInWok, playDinner, playFarewell, roomPreview } from "./dinner";
 import { cooking, isMusic, isMuted, musicStyle, musicVolume, setMusicStyle, setMusicVolume, setSfxVolume, sfx, sfxVolume } from "./audio";
 
 // Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
@@ -85,8 +85,10 @@ function enter(saved: store.Save) {
   combo = 0;
   renderAll();
   show("kitchen");
+  if (state.gone) return showFarewell();
   checkNewDay();
   void syncAlley();
+  maybeDoor();
 }
 
 // ---------- the real alley (on Reddit) ----------
@@ -117,7 +119,7 @@ const syncAlley = (action?: "give" | "vote" | "rescue", kind?: G.AlleyKind) => (
 function checkNewDay() {
   if (state.solo || daily.cal >= todayCal()) return;
   if (!$("#kitchen").classList.contains("is-active")) return;
-  for (const id of ["order", "alley", "card", "pause", "howto", "shop", "family-sheet"]) close(id);
+  for (const id of ["order", "alley", "card", "pause", "howto", "shop", "family-sheet", "door"]) close(id);
   goNextDay();
 }
 
@@ -175,6 +177,12 @@ function layout() {
     gridEls[id].style.setProperty("--cols", String(sizes[id].cols));
     gridEls[id].style.setProperty("--rows", String(sizes[id].rows));
   }
+  // The column with water, gas and the family has a fixed size. On a short screen it is taller than the room it has
+  // and would run into the header and the delivery box: there it is drawn smaller, as much as it needs.
+  const side = $(".tanks");
+  side.style.zoom = "1";
+  const room = $(".room").clientHeight;
+  if (!WIDE.matches && room > 0 && side.offsetHeight > room) side.style.zoom = String(Math.max(0.55, room / side.offsetHeight));
 }
 
 // A nudge for a player who seems stuck: after a few seconds of doing nothing with a full box,
@@ -182,7 +190,7 @@ function layout() {
 let idleTimer = 0;
 let nudged = "";
 function fitsSomewhere(item: G.Item): boolean {
-  for (const grid of item.any ? GRID_IDS : [item.home]) {
+  for (const grid of G.placesFor(item)) {
     const { cols, rows } = G.gridSize(state, grid);
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (G.canPlace(state, item, grid, x, y)) return true;
   }
@@ -223,13 +231,29 @@ function toast(text: string, ms = 2400) {
   toastTimer = window.setTimeout(() => el.classList.remove("show"), ms);
 }
 
+// Only what is on screen can be reached with the keyboard or a screen reader: hidden screens and closed sheets are inert.
 function show(screen: "menu" | "kitchen") {
-  $("#menu").classList.toggle("is-active", screen === "menu");
-  $("#kitchen").classList.toggle("is-active", screen === "kitchen");
+  for (const id of ["menu", "kitchen"] as const) {
+    $(`#${id}`).classList.toggle("is-active", screen === id);
+    $(`#${id}`).inert = screen !== id;
+  }
 }
-
-const open = (id: string) => $(`#${id}`).classList.add("is-active");
-const close = (id: string) => $(`#${id}`).classList.remove("is-active");
+for (const el of document.querySelectorAll<HTMLElement>(".sheet-wrap")) {
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  const label = el.querySelector(".unit-label, h2")?.textContent?.trim();
+  if (label) el.setAttribute("aria-label", label);
+  el.inert = !el.classList.contains("is-active");
+}
+for (const el of document.querySelectorAll<HTMLElement>(".screen")) el.inert = !el.classList.contains("is-active");
+const open = (id: string) => {
+  $(`#${id}`).classList.add("is-active");
+  $(`#${id}`).inert = false;
+};
+const close = (id: string) => {
+  $(`#${id}`).classList.remove("is-active");
+  $(`#${id}`).inert = true;
+};
 
 // Dangerous buttons need two taps: the first one only asks.
 function confirmTap(btn: HTMLElement, question: string): boolean {
@@ -387,6 +411,7 @@ function mount(el: HTMLElement, item: G.Item) {
     el.style.setProperty("--y", String(item.y));
     gridEls[item.where].appendChild(el);
   }
+  el.classList.toggle("warm", G.goingOff(item)); // opened and on the shelf: it wants the fridge
   balanceIcon(el);
 }
 
@@ -398,7 +423,7 @@ function renderItems() {
 // quiet = do not flash the "low" warning (used while a fresh delivery is about to be poured in).
 function renderTank(id: "water" | "gas", days: number, quiet = false) {
   const el = $(`#tank-${id}`);
-  const t = CONFIG.tanks[id];
+  const t = G.tank(state, id);
   el.querySelector<HTMLElement>(".fill")!.style.height = `${Math.min(100, (days / t.lastsDays) * 100)}%`;
   el.querySelector(".tank-days")!.textContent = daysText(days);
   el.querySelector(".tank-amount")!.textContent = `${Math.round((days / t.lastsDays) * t.size)} ${t.unit}`;
@@ -420,9 +445,30 @@ $("#how-steps").innerHTML = HOW.map((h) => {
   return `<div class="how-step"><div class="how-pic${h.dark ? " dark" : ""}" style="background:${h.color}">${pic}</div><div><b>${t(h.title)}</b><span>${t(h.text)}</span></div></div>`;
 }).join("");
 
-// The shop: one more row for the fridge or the shelf. Solo kitchen only.
+// The shop. Two parts: the kitchen (taller fridge and shelf, a bigger barrel and canister, the feast)
+// and the living room (things for the room the family eats in).
+let shopTab: "kitchen" | "room" = "kitchen";
+let tryOn: Record<string, string> = {}; // the variant being looked at, by kind: it shows in the picture before it is bought
+const nope = (btn: HTMLElement) => {
+  sfx.reject();
+  if (!REDUCED) btn.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 220 });
+};
 function renderShop() {
   const free = state.money - G.orderTotal(state);
+  $("#shop-tabs").innerHTML = (["kitchen", "room"] as const).map((id) => `<button class="${id === shopTab ? "on" : ""}" data-tab="${id}">${id === "kitchen" ? t("Kitchen") : t("Living room")}</button>`).join("");
+  $("#shop-tabs").querySelectorAll<HTMLElement>("[data-tab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (shopTab === b.dataset.tab) return;
+      shopTab = b.dataset.tab as typeof shopTab;
+      sfx.tap();
+      renderShop();
+      $("#shop-list").scrollTop = 0;
+    }),
+  );
+  $("#shop-note").textContent = G.orderTotal(state) > 0 ? t`You have ${dong(Math.max(0, free))} free after today's order.` : t`You have ${dong(Math.max(0, free))} free.`;
+  $("#shop-room").classList.toggle("hidden", shopTab !== "room");
+  if (shopTab === "room") return renderRoomShop();
+  $("#shop-room").innerHTML = "";
   $("#shop-list").innerHTML = GRID_IDS.map((id) => {
     const can = G.canExpand(state, id);
     const size = G.gridSize(state, id);
@@ -437,6 +483,36 @@ function renderShop() {
       <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-buy="${id}">${label}</button>
     </div>`;
   }).join("");
+  // A bigger water barrel and gas canister: one refill lasts longer.
+  $("#shop-list").insertAdjacentHTML(
+    "beforeend",
+    (["water", "gas"] as const).map((id) => {
+      const big = CONFIG.tanks[id].big;
+      const can = G.canBig(state, id);
+      return `<div class="shop-row">
+        <i class="shop-pic tank ${id}">${icon(id)}</i>
+        <div class="shop-text"><b>${id === "water" ? t("Bigger water barrel") : t("Bigger gas canister")}</b><span>${t`${big.size} ${CONFIG.tanks[id].unit} · ${plural(big.lastsDays, "day")} · refill ${short(big.price)}`}</span></div>
+        <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-big="${id}">${can === "never" ? t("Done") : short(big.cost)}</button>
+      </div>`;
+    }).join(""),
+  );
+  $("#shop-list").querySelectorAll<HTMLElement>("[data-big]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.big as "water" | "gas";
+      const can = G.canBig(state, id);
+      if (can === "never") return sfx.tap();
+      if (can === "no-money" || !G.buyBig(state, id)) {
+        nope(btn);
+        $("#shop-note").textContent = t`That costs ${dong(CONFIG.tanks[id].big.cost)}. Save up, or order less today.`;
+        return;
+      }
+      save();
+      renderAll();
+      sfx.morning();
+      close("shop");
+      toast(id === "water" ? t("A bigger barrel. The next refill fills it up.") : t("A bigger canister. The next refill fills it up."), 4200);
+    }),
+  );
   // The family feast: something to save up for once the kitchen is running well.
   const F = CONFIG.feast;
   const fc = G.canFeast(state);
@@ -455,9 +531,8 @@ function renderShop() {
     const now = G.canFeast(state);
     if (now === "tonight" || now === "locked" || now === "wait") return sfx.tap();
     if (now === "no-money" || !G.feast(state)) {
-      sfx.reject();
+      nope(btn);
       $("#shop-note").textContent = t`A feast costs ${dong(F.price)}. Save up, or order less today.`;
-      if (!REDUCED) btn.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 220 });
       return;
     }
     save();
@@ -466,16 +541,14 @@ function renderShop() {
     close("shop");
     toast(t("A feast tonight. The whole family is coming."));
   });
-  $("#shop-note").textContent = G.orderTotal(state) > 0 ? t`You have ${dong(Math.max(0, free))} free after today's order.` : t`You have ${dong(Math.max(0, free))} free.`;
   $("#shop-list").querySelectorAll<HTMLElement>("[data-buy]").forEach((btn) =>
     btn.addEventListener("click", () => {
       const id = btn.dataset.buy as GridId;
       const can = G.canExpand(state, id);
       if (can === "never") return;
       if (can === "no-money" || !G.expand(state, id)) {
-        sfx.reject();
+        nope(btn);
         $("#shop-note").textContent = id === "fridge" ? t`A taller fridge costs ${dong(G.expandPrice(state, id))}. Save up, or order less today.` : t`A taller shelf costs ${dong(G.expandPrice(state, id))}. Save up, or order less today.`;
-        if (!REDUCED) btn.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 220 });
         return;
       }
       save();
@@ -488,13 +561,100 @@ function renderShop() {
     }),
   );
 }
+
+// The living room: a picture of the room on top, and under it one row for each kind of thing.
+// Tapping a variant shows it in the picture; the button on the right buys it, or puts up one already bought.
+function renderRoomShop() {
+  const free = state.money - G.orderTotal(state);
+  const keep = $("#shop-list").scrollTop;
+  $("#shop-room").innerHTML = roomPreview(state.day, { ...state.decor, ...tryOn });
+  $("#shop-list").innerHTML = G.DECOR_SLOTS.map((slot) => {
+    const opts = G.decorOptions(slot);
+    const inRoom = state.decor?.[slot];
+    const sel = tryOn[slot] ?? inRoom;
+    const pills = Object.entries(opts).map(([v, def]) => `<button class="pill${v === sel ? " on" : ""}${G.ownsDecor(state, slot, v) ? " mine" : ""}" data-slot="${slot}" data-v="${v}">${t(def.name)}</button>`).join("");
+    const cheapest = Math.min(...Object.values(opts).map((o) => o.price));
+    const owned = !!sel && G.ownsDecor(state, slot, sel);
+    const label = !sel ? t`from ${short(cheapest)}` : sel === inRoom ? t("In the room") : owned ? t("Put up") : short(opts[sel].price);
+    const cls = !sel || sel === inRoom ? " owned" : owned || free >= opts[sel].price ? "" : " poor";
+    return `<div class="decor-row">
+      <div class="decor-head"><b>${t(CONFIG.decor[slot].name)}</b><button class="shop-buy${cls}" data-decor="${slot}">${label}</button></div>
+      <div class="decor-opts">${pills}</div>
+    </div>`;
+  }).join("");
+  $("#shop-list").scrollTop = keep;
+  $("#shop-list").querySelectorAll<HTMLElement>(".pill").forEach((p) =>
+    p.addEventListener("click", () => {
+      tryOn[p.dataset.slot!] = p.dataset.v!;
+      sfx.tap();
+      renderShop();
+    }),
+  );
+  $("#shop-list").querySelectorAll<HTMLElement>("[data-decor]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const slot = btn.dataset.decor as G.DecorSlot;
+      const sel = tryOn[slot];
+      if (!sel || sel === state.decor?.[slot]) return sfx.tap();
+      const done = G.setDecor(state, slot, sel);
+      if (done === "no-money") {
+        nope(btn);
+        $("#shop-note").textContent = t`That costs ${dong(G.decorOptions(slot)[sel].price)}. Save up, or order less today.`;
+        return;
+      }
+      save();
+      renderChrome();
+      if (done === "bought") sfx.morning();
+      else sfx.tap();
+      renderShop();
+    }),
+  );
+}
 $("#open-shop").addEventListener("click", () => {
   sfx.tap();
+  tryOn = {};
   renderShop();
   open("shop");
 });
 
+// ---------- the clock of the solo game ----------
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+// It runs only while the day is really being played: not in the morning report, the menu, Upgrades, at dinner or on the card.
+const clockRuns = () =>
+  state.solo &&
+  state.today.fast === undefined &&
+  !busy &&
+  !document.hidden &&
+  $("#kitchen").classList.contains("is-active") &&
+  !$("#dinner").classList.contains("is-active") &&
+  !["morning", "card", "pause", "howto", "settings", "shop", "family-sheet", "door", "farewell"].some((id) => document.getElementById(id)?.classList.contains("is-active"));
+function renderSpeed() {
+  const el = $("#speed");
+  el.classList.toggle("hidden", !state.solo);
+  if (!state.solo) return;
+  const ms = state.today.ms ?? 0;
+  const done = state.today.fast !== undefined;
+  const worth = done ? state.today.fast! : G.speedBonus(ms);
+  el.classList.toggle("done", done);
+  el.classList.toggle("late", !worth);
+  el.querySelector("b")!.textContent = clock(ms);
+  el.querySelector("em")!.textContent = worth ? `+${short(worth)}` : "";
+}
+let lastTick = performance.now();
+window.setInterval(() => {
+  const now = performance.now();
+  const passed = Math.min(now - lastTick, 1000); // a sleeping tab does not count
+  lastTick = now;
+  if (!clockRuns()) return;
+  state.today.ms = (state.today.ms ?? 0) + passed;
+  renderSpeed();
+}, 250);
+$("#speed").addEventListener("click", () => {
+  sfx.tap();
+  toast(`${t("Solo: unpack the delivery and finish the day fast for a bonus.")} ${CONFIG.speed.steps.map(([sec, money]) => `${clock(sec * 1000)} +${short(money)}`).join(" · ")}`, 5200);
+});
+
 function renderChrome() {
+  renderSpeed();
   renderFamily(); // the little faces follow every change, also the morning after a feast
   $("#open-shop").classList.toggle("hidden", !state.solo && !CONFIG.expand.daily);
   $("#day-num").textContent = String(state.day);
@@ -520,24 +680,27 @@ function renderChrome() {
   const restart = $("#pause-restart");
   if (!restart.dataset.armed) restart.textContent = state.solo ? t("End the solo game") : t("Start over");
   $("#secondary").classList.toggle("hidden", !state.orderConfirmed);
-  const sound = $("#pause-sound");
-  sound.innerHTML = icon(isMuted() ? "volumeOff" : "volume");
-  sound.classList.toggle("off", isMuted());
-  sound.setAttribute("aria-label", isMuted() ? t("Sound is off. Turn it on") : t("Sound is on. Turn it off"));
-  const music = $("#pause-music");
-  music.innerHTML = icon(isMusic() ? "music" : "musicOff");
-  music.classList.toggle("off", !isMusic());
-  music.setAttribute("aria-label", isMusic() ? t("Music is on. Turn it off") : t("Music is off. Turn it on"));
-  // A hint on hover: the quick switches only mute, the rest lives in Settings.
-  music.dataset.tip = t("Volume and soundtrack are in Settings");
-  sound.dataset.tip = t("Volume is in Settings");
+  // The same three quick switches sit in the in-game menu and on the title screen.
+  for (const where of ["pause", "title"]) {
+    const sound = $(`#${where}-sound`);
+    sound.innerHTML = icon(isMuted() ? "volumeOff" : "volume");
+    sound.classList.toggle("off", isMuted());
+    sound.setAttribute("aria-label", isMuted() ? t("Sound is off. Turn it on") : t("Sound is on. Turn it off"));
+    const music = $(`#${where}-music`);
+    music.innerHTML = icon(isMusic() ? "music" : "musicOff");
+    music.classList.toggle("off", !isMusic());
+    music.setAttribute("aria-label", isMusic() ? t("Music is on. Turn it off") : t("Music is off. Turn it on"));
+    // A hint on hover: the quick switches only mute, the rest lives in Settings.
+    music.dataset.tip = t("Volume and soundtrack are in Settings");
+    sound.dataset.tip = t("Volume is in Settings");
+    const theme = $(`#${where}-theme`);
+    theme.innerHTML = icon(isDark() ? "sun" : "moon");
+    theme.setAttribute("aria-label", isDark() ? t("Dark mode is on. Switch to light") : t("Light mode is on. Switch to dark"));
+  }
   ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
   ($("#vol-sfx") as HTMLInputElement).value = String(Math.round(sfxVolume() * 100));
   for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) b.setAttribute("aria-checked", String(b.dataset.style === musicStyle()));
   for (const id of ["vol-music", "vol-sfx"]) $(`#${id}`).style.setProperty("--v", `${($(`#${id}`) as HTMLInputElement).value}%`);
-  const theme = $("#pause-theme");
-  theme.innerHTML = icon(isDark() ? "sun" : "moon");
-  theme.setAttribute("aria-label", isDark() ? t("Dark mode is on. Switch to light") : t("Light mode is on. Switch to dark"));
 }
 
 // Light or dark. A plain switch in the menu, remembered on this device.
@@ -578,6 +741,25 @@ function renderFamily() {
   const btn = $("#family");
   btn.innerHTML = `<span class="tank-name">${t("Family")}</span>${G.MEMBERS.map((m) => `<span class="joy-row">${joyFace(m, j[m])}<span class="joy-dots">${joyDots(j[m])}</span></span>`).join("")}`;
   btn.classList.toggle("full", G.fullyHappy(j));
+  // Too long without water or food: a red mark, pulsing on the last warning.
+  const d = G.danger(state);
+  const level = Math.max(d.water, d.food);
+  btn.classList.toggle("danger", level > 0);
+  btn.classList.toggle("last", level > 1);
+  if (level) btn.querySelector(".tank-name")!.insertAdjacentHTML("beforeend", `<span class="fam-alert" aria-hidden="true">!</span>`);
+  btn.setAttribute("aria-label", level ? t("Family. They need help, tap to see why.") : t("Family"));
+}
+
+// What to say about the danger, for the family sheet and the morning report. Empty when all is well.
+function dangerLines(): { title: string; text: string }[] {
+  const d = G.danger(state);
+  const X = CONFIG.danger;
+  const out: { title: string; text: string }[] = [];
+  if (d.water === 2) out.push({ title: t("Last warning · no water"), text: t("Order water today. Tomorrow is too late.") });
+  else if (d.water === 1) out.push({ title: t("The family is thirsty"), text: t`Order water today. After ${plural(X.dryEnd, "day")} without water, the family cannot go on.` });
+  if (d.food === 2) out.push({ title: t("Last warning · no food"), text: t("Order food today. Tomorrow is too late.") });
+  else if (d.food === 1) out.push({ title: t("The family is hungry"), text: t`Nothing to eat for ${plural(state.hunger ?? 0, "night")}. After ${plural(X.hungerEnd, "night")} without food, the family cannot go on.` });
+  return out;
 }
 
 // Tips for the family sheet: one line at a time, the arrow shows the next, and it moves on by itself every 3 s.
@@ -615,13 +797,17 @@ function openFamily() {
   // Each one: what they feel like today, and whether it is in the kitchen right now.
   const status = (m: G.Member): { text: string; ok: boolean } => {
     if (m === "cats") {
+      if (state.catsAway) return { text: t("They went to the neighbours. Cat food brings them home."), ok: false };
       if (!G.catsFed(state)) return { text: t("Out of cat food!"), ok: false };
       return { text: G.daysLeft(state, "treats") > 0 ? t("Fed, and there are treats.") : t("Fed. Treats cheer them up."), ok: true };
     }
     const want = low(t(G.cravingName(G.wantToday(state, m))));
     return G.hasCraving(state, m) ? { text: t`Craving ${want} today · at home`, ok: true } : { text: t`Craving ${want} today · none at home`, ok: false };
   };
-  $("#family-title").textContent = G.fullyHappy(j) ? t`Everyone is happy: +${short(CONFIG.joy.bonus)} every morning.` : t("Keep them smiling.");
+  $("#family-title").textContent = dangerLines().length ? t("They need help.") : G.fullyHappy(j) ? t`Everyone is happy: +${short(CONFIG.joy.bonus)} every morning.` : t("Keep them smiling.");
+  const danger = dangerLines();
+  $("#family-danger").classList.toggle("hidden", !danger.length);
+  $("#family-danger").innerHTML = danger.map((d) => `<b>${d.title}</b><p>${d.text}</p>`).join("");
   $("#family-list").innerHTML = G.MEMBERS.map((m) => {
     const st = status(m);
     return `<div class="fam-row">${joyFace(m, j[m], 28)}<div class="fam-text"><b>${memberName(m)}</b><span class="${st.ok ? "" : "miss"}">${st.text}</span></div><span class="joy-dots big">${joyDots(j[m])}</span></div>`;
@@ -767,7 +953,9 @@ function endDrag(e: PointerEvent) {
   let placed = false;
   let rowsBefore: number[] = [];
   if (!moved) {
-    toast(`${t(item.name)} · ${t`${daysLabel(item)} left`} · ${item.any ? `${t("fridge")}, ${t("shelf")}` : item.home === "fridge" ? t("fridge") : t("shelf")}`);
+    // Opened and still on the shelf: say what to do with it. Otherwise what it is and where it may go.
+    if (G.goingOff(item)) toast(t`${t(item.name)}: move to the fridge today, or it goes off tonight.`, 4200);
+    else toast(`${t(item.name)} · ${t`${daysLabel(item)} left`} · ${G.placesFor(item).map((g) => (g === "fridge" ? t("fridge") : t("shelf"))).join(", ")}`);
   } else if (overSell) {
     toast(t("Nobody wants to buy this"));
     sfx.reject();
@@ -778,8 +966,8 @@ function endDrag(e: PointerEvent) {
     item.y = target.y;
     placed = true;
   } else if (target) {
-    const home = item.home;
-    toast(home !== target.grid ? (home === "fridge" ? t("That goes in the fridge") : t("That goes on the shelf")) : t("No room there"));
+    const ok = G.placesFor(item);
+    toast(ok.includes(target.grid) ? t("No room there") : G.keepsCold(item) ? t("Opened: that goes in the fridge now") : ok[0] === "fridge" ? t("That goes in the fridge") : t("That goes on the shelf"));
     const g = gridEls[target.grid];
     g.classList.remove("shake");
     void g.offsetWidth;
@@ -994,6 +1182,7 @@ function renderOrder() {
     // Two different things, said two different ways: "⌂ 2 days" is how long what you have lasts,
     // "Stays fresh 2 days" is how long a new piece keeps.
     let sub = now <= 0 ? t("None at home") : now === 1 ? t("Runs out tonight") : home(plural(now, "day"));
+    if (G.onTheWay(state, id)) sub = t("On its way, arrives tomorrow"); // held up by yesterday's rain
     if (sp) sub = t`Stays fresh ${plural(sp.freshDays, "day")} · up to ${CONFIG.specialMax}`;
     else if (id === "treats") sub = now > 0 ? `${home(plural(now, "day"))} · ${low(t("Cats get happier faster"))}` : t("Cats get happier faster");
     // Ordered: "⌂ 6 → 12 days", short enough for a phone now that − and the count take room.
@@ -1063,7 +1252,7 @@ function renderOrder() {
 // Tomorrow's event, said the same way on the order screen and on the card of the day.
 function tomorrow() {
   const ev = CONFIG.events[G.eventFor(state.cal + 1)];
-  return { color: ev.color, title: t`Tomorrow: ${t(ev.name)}`, text: t(ev.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"))), heat: G.eventFor(state.cal + 1) === "heat" };
+  return { color: ev.color, title: t`Tomorrow · ${t(ev.name)}`, text: t(ev.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"))), heat: G.eventFor(state.cal + 1) === "heat" };
 }
 
 function openOrder() {
@@ -1095,14 +1284,15 @@ function renderAlley(reveal = false) {
 
   $("#alley-body").innerHTML = `
     <div class="a-gauges">${gauge("rice")}${gauge("water")}${gauge("gas")}</div>
-    <div class="a-info">${t`Neighbours who chipped in today: ${`<b>${a.neighbours}</b>`}`}</div>
-    <div class="a-held"><div class="held-dots">${held}</div><span>${t`Stocked ${a.held} of ${A.weekGoal} nights`}${a.badges ? ` · ${plural(a.badges, "badge")}` : ""}</span></div>
+    <div class="a-info">${t`Neighbours who chipped in today: ${`<b>${a.neighbours}</b>`}`}${realAlley() ? "" : ` <button class="a-why" id="a-why" aria-label="${t("About these neighbours")}">${icon("info")}</button>`}</div>
+    <div class="a-held"><div class="held-dots">${held}</div><span>${t`Stocked ${a.held} of ${A.weekGoal} nights`}</span></div>
+    <button class="a-badges${a.badges ? " has" : ""}" id="a-badges">${icon("medal")}<span>${plural(a.badges, "badge")}</span></button>
 
     <h3 class="a-title">${t("Give one day of yours")}</h3>
     <div class="a-chips">
       ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${alleyName(k)}</button>`).join("")}
     </div>
-    <div class="a-hint" id="give-hint">${gave ? t`Thank you. The alley got this from you: ${low(alleyName(gave))}.` : t("Costs you one day of that supply. You need at least two.")}</div>
+    <div class="a-hint" id="give-hint">${gave ? t("Thank you. The alley got this from you.") : t("Costs you one day of that supply. You need at least two.")}</div>
 
     <h3 class="a-title">${t("What should the alley order?")}</h3>
     <div class="a-votes${vote ? "" : " open"}">
@@ -1115,7 +1305,13 @@ function renderAlley(reveal = false) {
         </button>`;
       }).join("")}
     </div>
-    <div class="a-hint">${vote ? t("Your vote is in. Tomorrow you will see how it went.") : `${t("Tap one to vote. The winner gets more stock tonight.")} ${t`Vote with the majority and get ${dong(CONFIG.alley.voteBonus)} tomorrow.`}`}</div>
+    <div class="a-hint">${
+      !vote
+        ? `${t("Tap one to vote. The winner gets more stock tonight.")} ${t`Vote with the majority and get ${dong(CONFIG.alley.voteBonus)} tomorrow.`}`
+        : G.votesFor(state, vote) >= most
+          ? t`Most of the alley agrees with you so far. If it stays that way, you get ${dong(CONFIG.alley.voteBonus)} tomorrow.`
+          : t`Most of the alley wants ${low(alleyName(G.ALLEY_KINDS.find((k) => G.votesFor(state, k) === most)!))} so far. No ${dong(CONFIG.alley.voteBonus)} tomorrow unless your pick catches up.`
+    }</div>
     ${
       realAlley() && streaks?.leaders.length
         ? `<div class="unit-label">${t("Longest water streaks")}</div>
@@ -1123,7 +1319,11 @@ function renderAlley(reveal = false) {
     ${streaks.rank ? `<div class="a-hint">${t`You are number ${streaks.rank}.`}</div>` : ""}`
         : ""
     }
-    ${realAlley() ? "" : `<p class="a-note">${state.solo ? t("Solo game: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated.")}</p>`}`;
+`;
+  // Badges are always on show, even none yet, and say how one is earned.
+  $("#alley-body").querySelector("#a-badges")?.addEventListener("click", () => toast(t`The alley earns a badge for ${A.weekGoal} nights in a row with nothing empty.`, 3200));
+  // Simulated neighbours (solo, or outside Reddit) are explained behind the small info button, not in a line of its own.
+  $("#alley-body").querySelector("#a-why")?.addEventListener("click", () => toast(state.solo ? t("Solo game: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated."), 3200));
 
   $("#alley-body").querySelectorAll<HTMLElement>("[data-give]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -1247,18 +1447,20 @@ function renderCard() {
     mini.appendChild(g);
   }
 
-  // The running total and the best day. A new best is said out loud.
-  const best = state.top ?? 0;
-  const newBest = (state.total ?? 0) > 0 && sc.total > best;
-  $("#card-total").innerHTML = `<span>${t`Total ${`<b>${(state.total ?? 0) + sc.total}</b>`}`}</span><span>${newBest ? `<em>${t("New best day")}</em>` : t`Best day ${`<b>${Math.max(best, sc.total)}</b>`}`}</span>`;
+  // The running total and the record: the most days in a row with water, kept even when you start over.
+  // (A best single day said little: 100 is within reach almost every day.)
+  const record = Math.max(state.best, state.streak);
+  const newRecord = state.streak > 1 && state.streak >= record; // on your longest run ever, each day pushes the record further
+  $("#card-total").innerHTML = `<span>${t`Total ${`<b>${(state.total ?? 0) + sc.total}</b>`}`}</span><span>${newRecord ? `<em>${t`New record · ${plural(record, "day")} in a row`}</em>` : record > 0 ? t`Record ${`<b>${plural(record, "day")}</b>`} in a row` : ""}</span>`;
   // What tomorrow brings, so there is a reason to come back.
   const tm = tomorrow();
   const dry = G.daysLeft(state, "water", true) <= (tm.heat ? 2 : 1);
-  $("#card-tomorrow").innerHTML = `<i style="background:${tm.color}"></i><span><b>${tm.title}.</b> ${tm.text}${dry ? ` <em>${t("Your barrel will not last. Order water.")}</em>` : ""}</span>`;
+  $("#card-tomorrow").innerHTML = `${eventCard(G.eventFor(state.cal + 1), t("Tomorrow"), false)}${dry ? `<em>${t("Your barrel will not last. Order water.")}</em>` : ""}`;
 
   const a = state.alley;
   $("#card-body").innerHTML =
     sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}${REDUCED ? "" : " wait"}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
+    (state.solo && state.today.fast !== undefined ? `<div class="c-speed${state.today.fast ? " ok" : ""}"><i></i><span>${t`Time ${clock(state.today.ms ?? 0)}`}</span><b>${state.today.fast ? `+${short(state.today.fast)}` : "0"}</b></div>` : "") +
     `<div class="c-foot"><span><b>${state.streak}</b> ${form(state.streak, "streak")}</span><span>${t`Cat moments ${`<b>${state.moments?.length ?? 0}</b>`} of ${CAT_SCENES}`}</span><span>${t`Alley stocked ${`<b>${a.held}</b>`} of ${CONFIG.alley.weekGoal} nights`}</span></div>`;
   if (REDUCED) return;
 
@@ -1323,16 +1525,40 @@ function shareText(): string {
 // ---------- night and morning ----------
 
 // One line of the morning report. With "art" it gets a small icon in its colour instead of the dot.
-function line(kind: string, title: string, text: string, dot?: string, art?: string) {
-  return `<div class="m-line ${kind}${art ? " has-ico" : ""}"${dot ? ` style="--dot:${dot}"` : ""}>${art ? icon(art) : "<i></i>"}<div><b>${title}</b><span>${text}</span></div></div>`;
+// amount = money that came in, shown on its own at the right of the line (not squeezed into the sentence).
+function line(kind: string, title: string, text: string, dot?: string, art?: string, amount?: number) {
+  return `<div class="m-line ${kind}${art ? " has-ico" : ""}"${dot ? ` style="--dot:${dot}"` : ""}>${art ? icon(art) : "<i></i>"}<div><b>${title}</b><span>${text}</span></div>${amount ? `<em class="m-amount">+${dong(amount)}</em>` : ""}</div>`;
 }
+// A card for news that matters: a picture in the colour of the event, its name, what it touches and one big figure.
+// Green for good news, red for bad, sand for the rest. more = the full sentence, shown when the card is tapped.
+function newsCard(o: { tone: string; color: string; art: string; when: string; title: string; sub?: string; big?: string; more?: string }) {
+  return `<button class="ev-card ${o.tone}" style="--c:${o.color}"${o.more ? "" : " disabled"}>
+    <span class="ev-pic">${icon(o.art)}</span>
+    <span class="ev-text"><small>${o.when}</small><b>${o.title}</b>${o.sub ? `<span>${o.sub}</span>` : ""}</span>
+    ${o.big ? `<em class="ev-big">${o.big}</em>` : ""}
+    ${o.more ? `<span class="ev-more">${o.more}</span>` : ""}
+  </button>`;
+}
+const signedDays = (n: number) => `${n > 0 ? "+" : "−"}${plural(Math.abs(n), "day")}`;
+// The event of a day as a card. when = "Today" or "Tomorrow"; the sentence is reworded for a day that is not today.
+function eventCard(id: G.EventId, when: string, today = true) {
+  const ev = CONFIG.events[id] as { name: string; text: string; color: string; tone: string; short?: string; big?: string; days?: number };
+  const more = today ? ev.text : ev.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"));
+  return newsCard({ tone: ev.tone, color: ev.color, art: EVENT_ART[id], when, title: t(ev.name), sub: ev.short ? t(ev.short) : undefined, big: ev.big ?? (ev.days ? signedDays(ev.days) : undefined), more: id === "calm" ? undefined : t(more) });
+}
+document.addEventListener("click", (e) => {
+  const card = (e.target as HTMLElement).closest?.(".ev-card");
+  if (!card || !card.querySelector(".ev-more")) return;
+  card.classList.toggle("open");
+  sfx.tap();
+});
 const EVENT_ART: Record<string, string> = { calm: "calm", heat: "sun", rain: "rain", power: "bolt", guests: "guests", sale: "tag", strait: "ship" };
 const SURPRISE_ART: Record<string, string> = { ants: "ants", blackout: "bolt", leak: "leak", gift: "gift", auntie: "cash", pocket: "cash", lottery: "cash", refund: "cash" };
 
 function showMorning(report: G.Report | null) {
   const body: string[] = [];
+  const news: string[] = []; // the cards on top: today's event, what last night's event did, a night surprise
   const ok = $("#morning-ok");
-  const ev = CONFIG.events[G.eventOf(state)];
   $("#morning").classList.toggle("dry", !!report?.waterOut);
   $("#morning-rescue").classList.toggle("hidden", !G.canRescue(state));
   if (!report) {
@@ -1346,34 +1572,42 @@ function showMorning(report: G.Report | null) {
     if (report.waterOut) {
       $("#morning-title").textContent = t("The barrel ran dry.");
       body.push(line("bad", t("Out of water"), report.streakBefore > 0 ? t`Your ${report.streakBefore} day streak is back to 0.` : t("Your streak stays at 0."), undefined, "leak"));
-    } else {
+    }
+    // Too long without water or food: said right at the top, in red.
+    for (const d of dangerLines()) body.push(line("bad danger", d.title, d.text, undefined, "alert"));
+    if (!report.waterOut) {
       $("#morning-title").textContent = t`${plural(state.streak, "day")} with water.`;
     }
     // First what yesterday's event did in the night, in plain words.
     if (report.eventText) {
       const was = CONFIG.events[report.nightEvent];
-      body.push(line("surprise", t`Last night: ${t(was.name)}`, report.eventText, "var(--bad)", EVENT_ART[report.nightEvent]));
+      news.push(newsCard({ tone: "bad", color: was.color, art: EVENT_ART[report.nightEvent], when: t("Last night"), title: t(was.name), sub: report.eventText }));
     }
     // Then a surprise: nobody told you about it yesterday.
     if (report.surprise) {
       const k = CONFIG.surprises.kinds[report.surprise.id];
       // Good luck is green, bad luck is red, whatever it was.
       const good = "money" in k || report.surprise.id === "gift";
-      body.push(line("surprise", t(k.name), report.surprise.text, good ? "var(--good)" : "var(--bad)", SURPRISE_ART[report.surprise.id]));
+      news.push(newsCard({ tone: good ? "good" : "bad", color: k.color, art: SURPRISE_ART[report.surprise.id], when: t("Last night"), title: t(k.name), sub: report.surprise.text, big: "money" in k ? `+${short(k.money)}` : k.days ? signedDays(-k.days) : undefined }));
     }
+    // The old man left something under his bowl.
+    if (report.visitorGift) body.push(line("surprise", t("Under his bowl"), t("The old man left what he could. Everyone is glad you asked him in."), "var(--good)", "cash", report.visitorGift));
+    // The cats left for the neighbours, or came home.
+    if (report.catsLeft) body.push(line("bad", t("The cats went to the neighbours"), t("Three mornings without food. They come home when there is cat food again."), undefined, "paw"));
+    if (report.catsBack) body.push(line("surprise", t("The cats came home"), t("Banh Mi and Poki smelled the cat food."), "var(--good)", "paw"));
     // The cats: a new moment is good news.
-    if (catNote > 0) body.push(line("surprise", t("New cat moment"), t`Banh Mi and Poki: ${catNote} of ${CAT_SCENES} moments seen.`, "var(--good)", "paw"));
+    if (catNote > 0) body.push(line("surprise", t("New cat moment"), t`Banh Mi and Poki, ${catNote} of ${CAT_SCENES} moments seen.`, "var(--good)", "paw"));
     catNote = 0;
     // The family: fully happy pays; otherwise who is happier or sadder than yesterday.
     const jb = report.joyBefore;
     const ja = G.joyOf(state);
     const up = G.MEMBERS.filter((m) => ja[m] > jb[m]).map((m) => memberName(m));
     const down = G.MEMBERS.filter((m) => ja[m] < jb[m]).map((m) => memberName(m));
-    if (report.joyBonus) body.push(line("surprise", t("A happy family"), t`Everyone is fully happy: +${dong(report.joyBonus)}.`, "var(--good)", "heart"));
+    if (report.joyBonus) body.push(line("surprise", t("A happy family"), t("Everyone is fully happy."), "var(--good)", "heart", report.joyBonus));
     else if (down.length) body.push(line("warn", t("Long faces"), [t`Less happy: ${listOf(down)}.`, up.length ? t`Happier: ${listOf(up)}.` : ""].join(" ").trim(), undefined, "heart"));
     else if (up.length) body.push(line("surprise", t("Smiles at home"), t`Happier: ${listOf(up)}.`, "var(--good)", "heart"));
     // You voted with the majority: a small reward, green like all good news.
-    if (report.voteBonus) body.push(line("surprise", t("Your vote won"), t`The alley ordered what you voted for: +${dong(report.voteBonus)}.`, "var(--good)", "cash"));
+    if (report.voteBonus) body.push(line("surprise", t("Your vote won"), t("The alley ordered what you voted for."), "var(--good)", "cash", report.voteBonus));
     // What the night took, in words. The same things then leave the kitchen when this sheet closes.
     if (report.feast) body.push(line("surprise", t("Last night's feast"), t("The meal was bought in: nothing from the kitchen was used."), "var(--good)", "confetti"));
     else if (report.dinner.length) {
@@ -1383,14 +1617,19 @@ function showMorning(report: G.Report | null) {
       const list = listOf(d);
       body.push(line("mute", t("Used yesterday"), `${list[0].toUpperCase()}${list.slice(1)}.${report.noGas ? ` ${t("No gas, so nothing was cooked.")}` : ""}`, undefined, "dinner"));
     }
-    body.push(line("", t`Today: ${t(ev.name)}`, t(ev.text), ev.color, EVENT_ART[G.eventOf(state)]));
+    news.unshift(eventCard(G.eventOf(state), t("Today")));
     body.push(
       report.delivered.length
         ? line("in", t("Delivered"), report.delivered.map((d) => (d.count > 1 ? `${d.count} × ${t(d.name)}` : t(d.name))).join(", "), undefined, "truck")
         : line("mute", t("No delivery"), report.delayed.length ? t("The rain held everything up.") : t("You ordered nothing yesterday."), undefined, "truck"),
     );
     if (report.delayed.length) body.push(line("warn", t("Held up by the rain"), t`Coming tomorrow: ${report.delayed.map((n) => t(n)).join(", ")}.`, undefined, "rain"));
-    if (report.spoiled) body.push(line("bad", t("Spoiled"), t`Produce that went bad: ${plural(report.spoiled, "piece")}.`, undefined, "trash"));
+    const off = report.wentOff ?? [];
+    if (report.spoiled > off.length) body.push(line("bad", t("Spoiled"), t`Produce that went bad: ${plural(report.spoiled - off.length, "piece")}.`, undefined, "trash"));
+    // Opened things: what went off on the shelf, and what was opened last night and has today to reach the fridge.
+    if (off.length) body.push(line("bad", t("Went off on the shelf"), `${off.map((n) => t(n)).join(", ")}. ${t("Once opened, it belongs in the fridge.")}`, undefined, "trash"));
+    const warm = state.items.filter((i) => (report.openedIds ?? []).includes(i.id) && G.goingOff(i)).map((i) => t(i.name));
+    if (warm.length) body.push(line("warn", t("Opened last night"), t`${warm.join(", ")}: move to the fridge today, or it goes off tonight.`, undefined, "alert"));
     if (report.lost.length) body.push(line("bad", t("Left in the box"), `${report.lost.map((n) => t(n)).join(", ")}. ${t("Gone by morning.")}`, undefined, "trash"));
     const out = report.out.filter((id) => id !== "water").map((id) => t(G.nameOf(id)));
     if (out.length) body.push(line("warn", t("You are out of"), out.join(", "), undefined, "alert"));
@@ -1401,7 +1640,7 @@ function showMorning(report: G.Report | null) {
     );
     ok.textContent = G.boxCount(state) ? t("Unpack") : t("Start the day");
   }
-  $("#morning-body").innerHTML = body.join("");
+  $("#morning-body").innerHTML = (news.length ? `<div class="ev-stack">${news.join("")}</div>` : "") + body.join("");
   open("morning");
 
   ok.onclick = () => {
@@ -1409,6 +1648,7 @@ function showMorning(report: G.Report | null) {
     sfx.tap();
     settleMorning?.();
     settleMorning = null;
+    maybeDoor();
     // The gauges were showing the level before delivery; now they fill up.
     renderTank("water", state.water);
     renderTank("gas", state.gas);
@@ -1426,6 +1666,7 @@ function showMorning(report: G.Report | null) {
     $("#morning-title").textContent = t("The alley shared its water.");
     $("#morning-rescue").classList.add("hidden");
     $("#morning-body").firstElementChild?.remove();
+    renderFamily();
     $("#morning-body").insertAdjacentHTML("afterbegin", line("in", t("Streak saved"), t`You can borrow again in ${plural(CONFIG.alley.rescueEveryDays, "day")}.`, "var(--water)", "water"));
   };
 }
@@ -1455,9 +1696,19 @@ const NIGHT_MS = REDUCED ? 900 : 1500;
 
 // What the cats did tonight, told in the morning: a new moment (its number), Banh Mi stayed away (-1) or nothing (0).
 let catNote = 0;
+// The day ends at the table: when the player finishes the day, the family sits down to dinner, then the card.
+// The next morning goes straight into the night, without showing the same dinner again.
 function goNextDay() {
   if (busy) return;
   busy = true;
+  if (state.dinnerDay === state.day) {
+    catNote = state.catNew ?? 0;
+    startNight();
+    return;
+  }
+  evening(startNight);
+}
+function evening(then: () => void) {
   // First the evening: the family the kitchen is kept for sits down to dinner.
   const home = state.items.filter((i) => i.where !== "box");
   const spItem = home.find((i) => i.kind === "special");
@@ -1478,10 +1729,13 @@ function goNextDay() {
   // Each set-up of the cats the family sees is a cat moment.
   catNote = 0;
   const scene = catScene(state.day);
-  if (!state.moments?.includes(scene)) {
+  if (!state.catsAway && !state.moments?.includes(scene)) {
     state.moments = [...(state.moments ?? []), scene];
     catNote = state.moments.length;
   }
+  state.dinnerDay = state.day;
+  state.catNew = catNote;
+  save();
   const feast = state.feastDay === state.day;
   // What is missing today shows on the faces at the table (water and gas have their own looks, cat food upsets the cats).
   const gone = state.today.out;
@@ -1491,9 +1745,9 @@ function goNextDay() {
   const cravings = G.PEOPLE.map((m) => ({ who: m, name: G.cravingName(G.wantToday(state, m)), got: G.hasCraving(state, m) }));
   // The stove is heard while it is seen (1.3 s), then fades under the table. No gas, no cooking sound.
   const quiet = state.gas > 0 && !REDUCED ? cooking(cooksInWok(state.day) ? "fry" : "boil", 2.2) : () => {};
-  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, hungry, perfect, newSpecial, hadAgo, cravings }).then(() => {
+  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, hungry, perfect, newSpecial, hadAgo, cravings, guest: G.eventOf(state) === "guests", visitor: state.today.visitor === "in", catsAway: !!state.catsAway, decor: state.decor }).then(() => {
     quiet();
-    startNight();
+    then();
   });
 }
 function startNight() {
@@ -1515,6 +1769,12 @@ function startNight() {
     }
     save();
     combo = 0;
+    if (report.gone) {
+      close("night");
+      busy = false;
+      await playFarewell($("#dinner"), { day: state.day, reduced: REDUCED, decor: state.decor });
+      return showFarewell();
+    }
     renderItems();
     // Under the morning sheet the kitchen still looks like last night: old levels, finished things still there.
     const waiting: { el: HTMLElement; now: G.Item | null }[] = [];
@@ -1585,8 +1845,63 @@ function renderTitle() {
     <div class="tt-line"><span style="--d:${ev.color}">${icon(EVENT_ART[G.eventFor(cal)] ?? "calm")}${t(ev.name)}</span><span style="--d:${sp.color}">${icon(sp.art)}${t`${t(sp.name)} at the market`}</span></div>`;
 }
 
+// ---------- the old man at the door ----------
+// On some days (the same for everyone) he knocks once the morning report is closed. Asked once per day.
+function maybeDoor() {
+  if (!G.visitorFor(state) || state.today.visitor || doneToday() || state.gone) return;
+  const food = state.items.some((i) => i.kind === "rice" || i.kind === "noodles");
+  $("#door-text").textContent = food
+    ? t("An old man from the end of the alley asks if he could eat with you tonight. He would have one more bowl of rice.")
+    : t("An old man from the end of the alley asks if he could eat with you tonight. There is not much at home, but he does not mind.");
+  window.setTimeout(() => {
+    if (!$("#kitchen").classList.contains("is-active") || $("#morning").classList.contains("is-active")) return;
+    sfx.tap();
+    open("door");
+  }, 450);
+}
+function answerDoor(v: "in" | "no") {
+  state.today.visitor = v;
+  save();
+  close("door");
+  if (v === "in") {
+    sfx.confirm();
+    toast(t("He will join you for dinner."));
+  } else sfx.tap();
+}
+$("#door-in").addEventListener("click", () => answerDoor("in"));
+$("#door-no").addEventListener("click", () => answerDoor("no"));
+
+// ---------- the end of a kitchen ----------
+function showFarewell() {
+  const record = Math.max(state.best, state.streak);
+  $("#farewell-title").textContent = state.gone === "food" ? t("The family went too long without food.") : t("The family went too long without water.");
+  $("#farewell-text").textContent = t`They kept this kitchen going for ${plural(Math.max(1, state.day - 1), "day")}. Banh Mi and Poki went to live with the neighbours.`;
+  $("#farewell-record").innerHTML = record > 0 ? t`Record ${`<b>${plural(record, "day")}</b>`} in a row` : "";
+  sfx.dry();
+  open("farewell");
+}
+$("#farewell-new").addEventListener("click", () => {
+  close("farewell");
+  if (state.solo) {
+    // The solo kitchen ends; the daily one goes on as it was.
+    solo = null;
+    state = daily;
+    save();
+    combo = 0;
+    renderAll();
+    sfx.confirm();
+    toast(t("Back in today's game"));
+    if (state.gone) return showFarewell();
+    checkNewDay();
+    return;
+  }
+  startNew();
+});
+
 function startNew() {
+  const record = Math.max(daily.best, daily.streak); // the record survives starting over
   daily = G.newGame(todayCal());
+  daily.best = record;
   solo = null;
   state = daily;
   save();
@@ -1643,7 +1958,7 @@ $("#pause-how").addEventListener("click", () => {
   close("pause");
   open("howto");
 });
-$("#pause-theme").addEventListener("click", () => {
+for (const id of ["#pause-theme", "#title-theme"]) $(id).addEventListener("click", () => {
   setTheme(!isDark());
   try {
     localStorage.setItem("hem-theme", isDark() ? "dark" : "light");
@@ -1665,12 +1980,12 @@ const keepVolumes = () => {
 };
 let lastMusic = 0.6;
 let lastSfx = 1;
-$("#pause-music").addEventListener("click", () => {
+for (const id of ["#pause-music", "#title-music"]) $(id).addEventListener("click", () => {
   if (isMusic()) lastMusic = musicVolume();
   setMusicVolume(isMusic() ? 0 : lastMusic || 0.6);
   keepVolumes();
 });
-$("#pause-sound").addEventListener("click", () => {
+for (const id of ["#pause-sound", "#title-sound"]) $(id).addEventListener("click", () => {
   if (!isMuted()) lastSfx = sfxVolume();
   setSfxVolume(isMuted() ? lastSfx || 1 : 0);
   keepVolumes();
@@ -1772,14 +2087,21 @@ $("#order-confirm").addEventListener("click", () => {
 $("#alley-done").addEventListener("click", (e) => {
   const left = G.boxCount(state);
   // Things still in the box are lost tonight: one more tap to be sure.
-  if (left && !confirmTap(e.currentTarget as HTMLElement, t`Still in the box: ${left}. Finish?`)) {
+  if (left && !confirmTap(e.currentTarget as HTMLElement, t`Delivery not unpacked: ${left} left. Finish anyway?`)) {
     sfx.reject();
     return;
   }
   sfx.tap();
   close("alley");
-  renderCard();
-  open("card");
+  if (busy) return;
+  if (G.finishTime(state) !== null) save(); // solo: the clock stops here and the bonus for a quick day is paid
+  renderChrome();
+  busy = true;
+  evening(() => {
+    busy = false;
+    renderCard();
+    open("card");
+  });
 });
 $("#card-next").addEventListener("click", () => {
   close("card");

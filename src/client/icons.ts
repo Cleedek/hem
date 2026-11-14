@@ -32,6 +32,9 @@ import handshake from "@tabler/icons/outline/heart-handshake.svg?raw";
 import next from "@tabler/icons/outline/player-track-next.svg?raw";
 import volume from "@tabler/icons/outline/volume.svg?raw";
 import volumeOff from "@tabler/icons/outline/volume-3.svg?raw";
+import info from "@tabler/icons/outline/info-circle.svg?raw";
+import trophy from "@tabler/icons/outline/trophy.svg?raw";
+import medal from "@tabler/icons/outline/medal.svg?raw";
 import sun from "@tabler/icons/outline/sun.svg?raw";
 import moon from "@tabler/icons/outline/moon.svg?raw";
 import coin from "@tabler/icons/outline/coins.svg?raw";
@@ -85,6 +88,9 @@ const ICONS: Record<string, string> = {
   calm: calmSvg,
   volume,
   volumeOff,
+  info,
+  trophy,
+  medal,
   sun,
   moon,
   basket,
