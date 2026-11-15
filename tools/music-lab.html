@@ -1,0 +1,1181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Music Lab</title>
+<style>
+  :root {
+    --bg: #f7f3ec; --card: #fffdf9; --ink: #2b2620; --muted: #7a6f62; --line: #e6ddd0;
+    --accent: #c8643b; --accent-ink: #fff; --now: #fbe9df; --pick: #2f7d5b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d1a17; --card: #26221e; --ink: #f1ebe2; --muted: #a89c8d; --line: #3a342d;
+      --accent: #e07a4f; --accent-ink: #1d1a17; --now: #3a2a21; --pick: #5cc293; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line);
+    padding: 14px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+  .ctrl { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 8px; padding: 6px 12px; }
+  button.stop { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 8px 16px 120px; }
+  section h2 { font-size: 16px; margin: 28px 0 10px; text-transform: capitalize; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    display: flex; flex-direction: column; gap: 6px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .card:hover { border-color: var(--accent); }
+  .card.playing { background: var(--now); border-color: var(--accent); }
+  .card .top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .card b { font-size: 15px; }
+  .tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .tag.cur { color: var(--accent); font-weight: 600; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; flex: 1; }
+  .card label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .card.picked { box-shadow: inset 0 0 0 2px var(--pick); }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line);
+    padding: 12px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  footer code { flex: 1 1 300px; color: var(--ink); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hem music lab</h1>
+  <div class="ctrl">Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" /></div>
+  <button id="stopBtn">Stop</button>
+</header>
+<main id="main"></main>
+<footer><span>Your picks:</span><code id="picks">none yet</code><button id="copy">Copy</button></footer>
+
+<script>
+// ---------- building blocks (the same kind of sounds as src/client/audio.ts) ----------
+const M = (m) => 440 * 2 ** ((m - 69) / 12);
+function quiet(c) { const g = c.createGain(); g.gain.value = 0; return g; }
+const noiseCache = new WeakMap();
+function noiseBuf(c) {
+  let b = noiseCache.get(c);
+  if (!b) {
+    b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseCache.set(c, b);
+  }
+  return b;
+}
+function noiseHit(c, out, at, { type = "highpass", freq = 7000, q = 1, gain = 0.02, attack = 0.002, decay = 0.05 } = {}) {
+  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = quiet(c);
+  src.buffer = noiseBuf(c); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+  src.connect(f).connect(g).connect(out);
+  src.start(at, Math.random() * 1.5);
+  src.stop(at + attack + decay + 0.03);
+}
+const hat = (c, o, at, gain) => noiseHit(c, o, at, { gain });
+const openHat = (c, o, at, gain) => noiseHit(c, o, at, { freq: 8000, gain, decay: 0.18 });
+const snare = (c, o, at, gain, decay = 0.09, freq = 1800) => noiseHit(c, o, at, { type: "bandpass", freq, gain, decay });
+const shaker = (c, o, at, gain) => noiseHit(c, o, at, { type: "bandpass", freq: 6000, q: 0.8, gain, attack: 0.012, decay: 0.045 });
+const brush = (c, o, at, gain) => noiseHit(c, o, at, { type: "bandpass", freq: 4000, q: 0.6, gain, attack: 0.01, decay: 0.09 });
+function clap(c, o, at, gain) {
+  for (let k = 0; k < 3; k++) noiseHit(c, o, at + k * 0.011, { type: "bandpass", freq: 1500, q: 1.2, gain: gain * (k === 2 ? 1 : 0.6), decay: k === 2 ? 0.13 : 0.01 });
+}
+function rim(c, o, at, gain) {
+  noiseHit(c, o, at, { type: "bandpass", freq: 3500, q: 4, gain, decay: 0.025 });
+  tone(c, o, 1700, at, 0.03, gain * 0.5, "sine");
+}
+function tone(c, out, freq, at, dur, gain, type = "sine") {
+  const osc = c.createOscillator(), g = quiet(c);
+  osc.type = type; osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(out); osc.start(at); osc.stop(at + dur + 0.02);
+}
+function kick(c, out, at, gain = 0.12) {
+  const osc = c.createOscillator(), g = quiet(c);
+  osc.frequency.setValueAtTime(140, at);
+  osc.frequency.exponentialRampToValueAtTime(45, at + 0.12);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+  osc.connect(g).connect(out); osc.start(at); osc.stop(at + 0.32);
+}
+function synth(c, out, freq, at, dur, gain, bright, type = "sawtooth") {
+  const osc = c.createOscillator(), lp = c.createBiquadFilter(), g = quiet(c);
+  osc.type = type; osc.frequency.value = freq;
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(bright, at);
+  lp.frequency.exponentialRampToValueAtTime(Math.max(120, bright / 4), at + dur);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(lp).connect(g).connect(out); osc.start(at); osc.stop(at + dur + 0.02);
+}
+function pianoNote(c, out, freq, at, gain, dur) {
+  for (const [mult, share] of [[1, 1], [2, 0.34], [3, 0.12], [4, 0.05]]) {
+    const osc = c.createOscillator(), g = quiet(c);
+    osc.frequency.value = freq * mult * (mult === 2 ? 1.0015 : 1);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(gain * share * 0.45, at + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur / Math.sqrt(mult));
+    osc.connect(g).connect(out); osc.start(at); osc.stop(at + dur / Math.sqrt(mult) + 0.05);
+  }
+}
+function keys(c, out, freq, at, dur, gain, wob = 0.004, rate = 4.5) {
+  for (const [mult, share] of [[1, 1], [2, 0.18]]) {
+    const osc = c.createOscillator(), g = quiet(c), lfo = c.createOscillator(), depth = c.createGain();
+    osc.frequency.value = freq * mult; lfo.frequency.value = rate; depth.gain.value = freq * mult * wob;
+    lfo.connect(depth).connect(osc.frequency);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g).connect(out); osc.start(at); lfo.start(at); osc.stop(at + dur + 0.05); lfo.stop(at + dur + 0.05);
+  }
+}
+function bowl(c, out, freq, at, gain, dur) {
+  for (const [f, share] of [[freq, 1], [freq * 1.004, 0.7], [freq * 2.76, 0.12]]) {
+    const osc = c.createOscillator(), g = quiet(c);
+    osc.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g).connect(out); osc.start(at); osc.stop(at + dur + 0.05);
+  }
+}
+function zither(c, out, freq, at, gain, dur) {
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(3600, at);
+  lp.frequency.exponentialRampToValueAtTime(1400, at + dur);
+  lp.connect(out);
+  for (const [mult, share, type] of [[1, 1, "triangle"], [2, 0.25, "sine"], [3, 0.08, "sine"]]) {
+    const osc = c.createOscillator(), g = quiet(c);
+    osc.type = type;
+    const f = freq * mult;
+    osc.frequency.setValueAtTime(f * 0.972, at);
+    osc.frequency.exponentialRampToValueAtTime(f, at + 0.07);
+    if (dur > 1) {
+      const lfo = c.createOscillator(), depth = quiet(c);
+      lfo.frequency.value = 5.2;
+      depth.gain.setValueAtTime(0, at);
+      depth.gain.linearRampToValueAtTime(f * 0.006, at + 0.5);
+      lfo.connect(depth).connect(osc.frequency); lfo.start(at); lfo.stop(at + dur + 0.05);
+    }
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain * share, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur / mult);
+    osc.connect(g).connect(lp); osc.start(at); osc.stop(at + dur / mult + 0.05);
+  }
+}
+// New sounds for the new loops.
+const pwCache = new WeakMap();
+function pulseWave(c, duty) {
+  let m = pwCache.get(c);
+  if (!m) { m = {}; pwCache.set(c, m); }
+  if (!m[duty]) {
+    const n = 48, re = new Float32Array(n), im = new Float32Array(n);
+    for (let k = 1; k < n; k++) re[k] = (2 / (k * Math.PI)) * Math.sin(Math.PI * k * duty);
+    m[duty] = c.createPeriodicWave(re, im);
+  }
+  return m[duty];
+}
+// Chip notes: "square", "triangle", or a thin pulse ("p25", "p12") like old consoles. vib adds a wobble.
+function chip(c, out, freq, at, dur, gain, type = "square", vib = 0) {
+  const osc = c.createOscillator(), g = quiet(c);
+  if (type === "p25" || type === "p12") osc.setPeriodicWave(pulseWave(c, type === "p25" ? 0.25 : 0.125));
+  else osc.type = type;
+  osc.frequency.value = freq;
+  if (vib) {
+    const lfo = c.createOscillator(), d = quiet(c);
+    lfo.frequency.value = 6;
+    d.gain.setValueAtTime(0, at); d.gain.linearRampToValueAtTime(freq * vib, at + Math.min(0.3, dur));
+    lfo.connect(d).connect(osc.frequency); lfo.start(at); lfo.stop(at + dur + 0.03);
+  }
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.003);
+  g.gain.setValueAtTime(gain, at + dur * 0.7);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(out); osc.start(at); osc.stop(at + dur + 0.02);
+}
+// A plucked string (guitar, harp): bright at the start, mellow as it rings.
+function pluck(c, out, freq, at, gain, dur, bright = 3000) {
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(bright, at);
+  lp.frequency.exponentialRampToValueAtTime(Math.max(200, freq * 1.5), at + dur * 0.6);
+  lp.connect(out);
+  for (const [type, share] of [["triangle", 1], ["sawtooth", 0.35]]) {
+    const osc = c.createOscillator(), g = quiet(c);
+    osc.type = type; osc.frequency.value = freq * (type === "sawtooth" ? 1.002 : 1);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain * share, at + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g).connect(lp); osc.start(at); osc.stop(at + dur + 0.03);
+  }
+}
+function kalimba(c, out, freq, at, gain, dur) {
+  tone(c, out, freq, at, dur, gain, "sine");
+  tone(c, out, freq * 5.4, at, 0.09, gain * 0.25, "sine");
+  tone(c, out, freq * 2, at, dur * 0.3, gain * 0.12, "sine");
+}
+function bell(c, out, freq, at, gain, dur) {
+  tone(c, out, freq, at, dur, gain, "sine");
+  tone(c, out, freq * 2.76, at, dur * 0.5, gain * 0.3, "sine");
+  tone(c, out, freq * 5.4, at, dur * 0.25, gain * 0.1, "sine");
+}
+// A breathy flute: a soft start, a little wobble once the note settles, a puff of air at the front.
+function flute(c, out, freq, at, gain, dur) {
+  for (const [mult, share] of [[1, 1], [2, 0.15], [3, 0.04]]) {
+    const osc = c.createOscillator(), g = quiet(c), lfo = c.createOscillator(), d = quiet(c);
+    osc.frequency.value = freq * mult; lfo.frequency.value = 5;
+    d.gain.setValueAtTime(0, at); d.gain.linearRampToValueAtTime(freq * mult * 0.007, at + Math.min(0.5, dur));
+    lfo.connect(d).connect(osc.frequency);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain * share, at + 0.08);
+    g.gain.setValueAtTime(gain * share, at + Math.max(0.09, dur - 0.15));
+    g.gain.linearRampToValueAtTime(0, at + dur + 0.1);
+    osc.connect(g).connect(out); osc.start(at); lfo.start(at); osc.stop(at + dur + 0.15); lfo.stop(at + dur + 0.15);
+  }
+  noiseHit(c, out, at, { type: "bandpass", freq: freq * 2, q: 2, gain: gain * 0.5, attack: 0.04, decay: 0.15 });
+}
+// A soft pad: two slightly detuned saws per note through a dark filter, slow in and slow out.
+function pad(c, out, freqs, at, dur, gain, bright = 900) {
+  const lp = c.createBiquadFilter(), g = quiet(c);
+  lp.type = "lowpass"; lp.frequency.value = bright;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + dur * 0.3);
+  g.gain.setValueAtTime(gain, at + dur * 0.7);
+  g.gain.linearRampToValueAtTime(0, at + dur);
+  lp.connect(g).connect(out);
+  for (const f of freqs) for (const det of [-6, 6]) {
+    const osc = c.createOscillator();
+    osc.type = "sawtooth"; osc.frequency.value = f; osc.detune.value = det;
+    osc.connect(lp); osc.start(at); osc.stop(at + dur + 0.05);
+  }
+}
+// A wobbly bass: a saw whose filter opens and closes in time with the music.
+function wobble(c, out, freq, at, dur, gain, rate) {
+  const osc = c.createOscillator(), lp = c.createBiquadFilter(), g = quiet(c), lfo = c.createOscillator(), d = c.createGain();
+  osc.type = "sawtooth"; osc.frequency.value = freq;
+  lp.type = "lowpass"; lp.frequency.value = 420; lp.Q.value = 6;
+  lfo.frequency.value = rate; d.gain.value = 300;
+  lfo.connect(d).connect(lp.frequency);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.01);
+  g.gain.setValueAtTime(gain, at + dur * 0.8);
+  g.gain.linearRampToValueAtTime(0, at + dur);
+  osc.connect(lp).connect(g).connect(out);
+  osc.start(at); lfo.start(at); osc.stop(at + dur + 0.02); lfo.stop(at + dur + 0.02);
+}
+// Noise that swells and falls away, like a wave on the shore (or steady, like rain).
+function wash(c, out, at, dur, gain, { freq = 700, type = "lowpass", swell = true } = {}) {
+  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = quiet(c);
+  src.buffer = noiseBuf(c); src.loop = true;
+  f.type = type; f.frequency.value = freq;
+  if (swell) { f.frequency.setValueAtTime(freq, at); f.frequency.linearRampToValueAtTime(freq * 2, at + dur * 0.45); f.frequency.linearRampToValueAtTime(freq, at + dur); }
+  g.gain.setValueAtTime(0, at);
+  if (swell) { g.gain.linearRampToValueAtTime(gain, at + dur * 0.45); g.gain.linearRampToValueAtTime(0, at + dur); }
+  else { g.gain.linearRampToValueAtTime(gain, at + 0.3); g.gain.setValueAtTime(gain, at + dur); g.gain.linearRampToValueAtTime(0, at + dur + 0.3); }
+  src.connect(f).connect(g).connect(out);
+  src.start(at, Math.random()); src.stop(at + dur + 0.35);
+}
+function bubble(c, out, at, gain) {
+  const osc = c.createOscillator(), g = quiet(c);
+  osc.frequency.setValueAtTime(380, at); osc.frequency.exponentialRampToValueAtTime(1300, at + 0.09);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
+  osc.connect(g).connect(out); osc.start(at); osc.stop(at + 0.12);
+}
+const vinyl = (c, o, t, len) => { for (let k = 0; k < 3; k++) hat(c, o, t + Math.random() * len, 0.006); };
+// Plays a list of [slot, midi, length in slots] notes. 0 as midi means a rest. Odd slots can come a little late (swing).
+function mel(t, slot, notes, play, swing = 0) {
+  for (const [s, m, l] of notes) {
+    if (!m) continue;
+    play(t + s * slot + (Number.isInteger(s) && s % 2 ? swing : 0), M(m), l * slot);
+  }
+}
+// An 8-step row (one per eighth) of midi notes, 0 = rest, as [slot, midi, 1] notes.
+const row = (arr, len = 1) => arr.map((m, i) => [i, m, len]);
+
+// ---------- the five loops in the game today ----------
+const CHORD = { C: { low: 36, notes: [52, 55, 60] }, F: { low: 41, notes: [53, 57, 60] }, G: { low: 43, notes: [50, 55, 59] }, Am: { low: 45, notes: [52, 57, 60] }, Dm: { low: 38, notes: [50, 53, 57] } };
+const PIANO_A = ["C", "F", "G", "C"], PIANO_B = ["Am", "F", "Dm", "G"], PIANO_FORM = ["A", "A", "B", "A"];
+const PIANO_RHYTHMS = [[1, 0, 1, 1, 0, 1, 1, 0], [1, 1, 1, 0, 1, 0, 1, 0], [1, 0, 0, 1, 1, 1, 1, 0], [1, 0, 1, 0, 1, 1, 0, 1], [0, 1, 1, 1, 0, 1, 1, 0]];
+const C_MAJOR = [55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
+function pianoPhrase(chords) {
+  let at = C_MAJOR.indexOf(64);
+  return chords.map((name, bar) => {
+    const rhythm = PIANO_RHYTHMS[Math.floor(Math.random() * PIANO_RHYTHMS.length)];
+    const tones = CHORD[name].notes.map((n) => n % 12);
+    const slots = rhythm.flatMap((on, i) => (on ? [i] : []));
+    const last = bar === chords.length - 1;
+    const notes = [];
+    slots.forEach((slot, k) => {
+      if (k === 0 || (last && k === slots.length - 1)) {
+        const fits = (j) => j >= 0 && j < C_MAJOR.length && tones.includes(C_MAJOR[j] % 12);
+        for (let d = 0; d < C_MAJOR.length; d++) { const j = [at + d, at - d].find(fits); if (j !== undefined) { at = j; break; } }
+      } else {
+        const up = bar < 2 ? [1, 1, 2, -1] : [-1, -1, 1, -2];
+        at = Math.max(0, Math.min(C_MAJOR.length - 1, at + up[Math.floor(Math.random() * up.length)]));
+      }
+      const next = slots[k + 1] ?? 8;
+      notes.push({ slot, m: C_MAJOR[at], len: last && k === slots.length - 1 ? 1.8 : (next - slot) * 0.32 });
+    });
+    return notes;
+  });
+}
+const SPA = [293.66, 329.63, 392, 440, 493.88, 587.33, 659.25, 783.99, 880];
+const SPA_BASS = [98, 82.41, 65.41, 73.42];
+const SPA_RHYTHMS = [[0, 2, 3, 4, 6], [0, 1, 2, 4, 6, 7], [0, 3, 4, 6], [0, 2, 4, 5, 6], [0, 4, 6, 7]];
+const BEAT_ROOTS = [55, 55, 43.65, 49];
+const PLUCK = [440, 523.25, 659.25, 587.33, 523.25, 440, 392, 329.63];
+const LOFI_CHORDS = [[220, 261.63, 329.63, 392], [174.61, 220, 261.63, 329.63], [196, 246.94, 293.66, 349.23], [164.81, 207.65, 246.94, 293.66]];
+const ARCADE_TUNES = [[523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33], [523.25, 0, 523.25, 587.33, 659.25, 0, 783.99, 0], [880, 783.99, 659.25, 783.99, 659.25, 587.33, 523.25, 0], [587.33, 659.25, 587.33, 523.25, 440, 523.25, 587.33, 0]];
+const ARCADE_BASS = [130.81, 110, 87.31, 98];
+
+const CURRENT = {
+  piano: { name: "Walking tune", note: "Replaced by Jazz lounge in the game. C major, bouncing left hand, a new melody every 16 bars.", bpm: 116,
+    bar(c, out, t, n, s) {
+      const eighth = 60 / 116 / 2, bar = n % 16;
+      if (bar === 0 || !s.A) { s.A = pianoPhrase(PIANO_A); s.B = pianoPhrase(PIANO_B); }
+      const part = PIANO_FORM[Math.floor(bar / 4)];
+      const chord = CHORD[(part === "A" ? PIANO_A : PIANO_B)[bar % 4]];
+      pianoNote(c, out, M(chord.low), t, 0.06, 1.3);
+      pianoNote(c, out, M(chord.low + 7), t + eighth * 4, 0.05, 1.2);
+      for (const slot of [2, 6]) for (const m of chord.notes) pianoNote(c, out, M(m), t + eighth * slot + 0.008, 0.018, 0.5);
+      for (const nt of s[part][bar % 4]) {
+        const at = t + eighth * nt.slot + (nt.slot % 2 ? eighth * 0.12 : 0);
+        pianoNote(c, out, M(nt.m), at, 0.05, nt.len + 0.6);
+        if (bar % 8 === 7 && nt.len > 1) pianoNote(c, out, M(nt.m + 12), at + 0.01, 0.02, nt.len);
+      }
+      return eighth * 8;
+    } },
+  beat: { name: "Kick and pluck", note: "Four-on-the-floor kick, rolling saw bass, a short pluck line.", bpm: 122,
+    bar(c, out, t, n) {
+      const x = 60 / 122 / 4, bar = n % 4, root = BEAT_ROOTS[bar], rest = n % 8 === 7;
+      for (let i = 0; i < 16; i++) {
+        const at = t + i * x;
+        if (i % 4 === 0 && !(rest && i >= 8)) kick(c, out, at);
+        if (i % 4 === 2) { hat(c, out, at, 0.016); synth(c, out, root * 2, at, x * 1.6, 0.05, 900); }
+        if (i % 4 === 3) synth(c, out, root * 2, at, x * 0.9, 0.03, 700);
+        if (n % 2 === 1 && i % 3 === 0) synth(c, out, PLUCK[(i / 3 + bar) % PLUCK.length], at, 0.18, 0.018, 2600);
+      }
+      return x * 16;
+    } },
+  lofi: { name: "Lazy groove", note: "Swung kick and snare, electric piano chords, vinyl clicks.", bpm: 78,
+    bar(c, out, t, n) {
+      const e = 60 / 78 / 2, swing = e * 0.18, chord = LOFI_CHORDS[n % 4];
+      for (let i = 0; i < 8; i++) {
+        const at = t + i * e + (i % 2 ? swing : 0);
+        if (i === 0 || i === 5) kick(c, out, at);
+        if (i === 2 || i === 6) snare(c, out, at, 0.035);
+        hat(c, out, at, i % 2 ? 0.008 : 0.014);
+      }
+      chord.forEach((f, k) => keys(c, out, f, t + k * 0.025, e * 7, 0.022));
+      chord.slice(1).forEach((f, k) => keys(c, out, f * 2, t + e * 5 + swing + k * 0.02, e * 2.5, 0.009));
+      synth(c, out, chord[0] / 2, t, e * 3, 0.04, 300);
+      synth(c, out, chord[0] / 2, t + e * 4, e * 2.5, 0.03, 300);
+      vinyl(c, out, t, e * 8);
+      return e * 8;
+    } },
+  spa: { name: "Zither", note: "Plucked zither tune in a five-note scale, a singing bowl now and then.", bpm: 92,
+    bar(c, out, t, n, s) {
+      const e = 60 / 92 / 2, bar = n % 4, root = SPA_BASS[bar];
+      s.last ??= 2;
+      zither(c, out, root, t, 0.05, e * 7);
+      zither(c, out, root * 1.5, t + e * 4, 0.03, e * 4);
+      const rhythm = SPA_RHYTHMS[(n * 3 + Math.floor(n / 4)) % SPA_RHYTHMS.length];
+      rhythm.forEach((pos, k) => {
+        const end = bar === 3 && k === rhythm.length - 1;
+        s.last = end ? 2 : Math.max(0, Math.min(SPA.length - 1, s.last + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
+        const next = rhythm[k + 1] ?? 8;
+        zither(c, out, SPA[s.last], t + pos * e, 0.035, end ? e * 6 : Math.max(0.35, (next - pos) * e * 1.6));
+      });
+      if (bar === 0) bowl(c, out, SPA[5] * 2, t, 0.008, e * 10);
+      return e * 8;
+    } },
+  arcade: { name: "Handheld", note: "Square-wave tune in C major over a jumping bass.", bpm: 140,
+    bar(c, out, t, n) {
+      const e = 60 / 140 / 2, tune = ARCADE_TUNES[(n + Math.floor(n / 4)) % 4], root = ARCADE_BASS[n % 4];
+      for (let i = 0; i < 8; i++) {
+        const at = t + i * e;
+        if (tune[i]) chip(c, out, tune[i], at, e * 0.85, 0.014);
+        chip(c, out, i % 2 ? root * 2 : root, at, e * 0.6, 0.03, "triangle");
+        if (i % 2 === 1) hat(c, out, at, 0.012);
+      }
+      if (n % 4 === 3) [1046.5, 1318.51, 1567.98].forEach((f, k) => chip(c, out, f, t + e * 6 + k * 0.05, 0.08, 0.008));
+      return e * 8;
+    } },
+};
+
+// ---------- 25 new loops ----------
+const NEW = { piano: [], beat: [], lofi: [], spa: [], arcade: [] };
+
+// PIANO 1: a waltz in F, oom-pah-pah, the tune doubled an octave up the second time round.
+{
+  const CH = { F: [41, [57, 60, 65]], C: [36, [55, 60, 64]], Dm: [38, [57, 62, 65]], Bb: [34, [58, 62, 65]] };
+  const PROG = ["F", "C", "Dm", "Bb", "F", "C", "Bb", "C"];
+  const MEL = [
+    [[0, 72, 2], [2, 69, 2], [4, 72, 2]], [[0, 76, 3], [3, 74, 1], [4, 72, 2]], [[0, 74, 2], [2, 72, 2], [4, 69, 2]], [[0, 70, 4], [4, 69, 1], [5, 67, 1]],
+    [[0, 69, 2], [2, 72, 2], [4, 77, 2]], [[0, 76, 3], [3, 74, 1], [4, 76, 2]], [[0, 74, 2], [2, 72, 1], [3, 70, 1], [4, 67, 2]], [[0, 67, 3], [3, 70, 1], [4, 64, 2]],
+  ];
+  NEW.piano.push({ name: "Sunday waltz", note: "A gentle waltz in F (three beats a bar). Oom-pah-pah left hand.", bpm: 100,
+    bar(c, out, t, n) {
+      const q = 60 / 100, e = q / 2, i = n % 8, [low, ch] = CH[PROG[i]];
+      pianoNote(c, out, M(low), t, 0.06, q * 2.5);
+      pianoNote(c, out, M(low + 12), t + 0.01, 0.02, q * 2);
+      for (const k of [1, 2]) for (const m of ch) pianoNote(c, out, M(m), t + q * k + 0.006, 0.015, q * 0.8);
+      mel(t, e, MEL[i], (at, f, len) => pianoNote(c, out, f, at, 0.05, len + 0.4));
+      if (Math.floor(n / 8) % 2) mel(t, e, MEL[i], (at, f, len) => pianoNote(c, out, f * 2, at + 0.01, 0.016, len + 0.3));
+      return q * 3;
+    } });
+}
+// PIANO 2: slow, rolling broken chords in A minor with a sparse tune on top. Wistful.
+{
+  const CH = [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [36, 43, 48, 52, 55], [43, 50, 55, 59, 62]];
+  const MEL = [
+    [[0, 76, 4], [4, 72, 2], [6, 74, 2]], [[0, 72, 6], [6, 69, 2]], [[0, 67, 2], [2, 72, 2], [4, 76, 4]], [[0, 74, 8]],
+    [[0, 76, 3], [3, 77, 1], [4, 76, 2], [6, 72, 2]], [[0, 77, 4], [4, 76, 2], [6, 74, 2]], [[0, 72, 4], [4, 71, 2], [6, 67, 2]], [[0, 71, 4], [4, 74, 4]],
+  ];
+  const ORDER = [0, 1, 2, 3, 4, 3, 2, 1];
+  NEW.piano.push({ name: "Rainy window", note: "Slow rolling arpeggios in A minor, a quiet tune above. Thoughtful.", bpm: 66,
+    bar(c, out, t, n) {
+      const e = 60 / 66 / 2, ch = CH[n % 4];
+      ORDER.forEach((k, i) => pianoNote(c, out, M(ch[k]), t + i * e, k === 0 ? 0.045 : 0.026, e * 4));
+      mel(t, e, MEL[n % 8], (at, f, len) => pianoNote(c, out, f, at + 0.01, 0.045, len + 0.6));
+      return e * 8;
+    } });
+}
+// PIANO 3: ragtime stride, the left hand jumps low-high, the tune is full of little skips.
+{
+  const CH = [[36, [52, 55, 60]], [33, [55, 61, 64]], [38, [54, 57, 60]], [31, [53, 55, 59]], [36, [52, 55, 60]], [36, [52, 58, 60]], [41, [53, 57, 60]], [31, [53, 55, 59]]];
+  const MEL = [
+    [[0, 72, 1], [1, 76, 1], [2, 79, 2], [4, 76, 1], [5, 79, 2], [7, 76, 1]],
+    [[0, 73, 1], [1, 76, 1], [2, 81, 2], [4, 79, 1], [5, 76, 2], [7, 73, 1]],
+    [[0, 74, 1], [1, 78, 1], [2, 81, 1], [3, 78, 2], [5, 74, 1], [6, 72, 2]],
+    [[0, 71, 2], [2, 74, 1], [3, 77, 2], [5, 74, 1], [6, 71, 2]],
+    [[0, 72, 1], [1, 76, 1], [2, 79, 2], [4, 76, 1], [5, 79, 2], [7, 76, 1]],
+    [[0, 76, 1], [1, 79, 1], [2, 82, 2], [4, 79, 1], [5, 76, 2], [7, 72, 1]],
+    [[0, 77, 1], [1, 81, 1], [2, 84, 2], [4, 81, 1], [5, 77, 1], [6, 74, 1], [7, 72, 1]],
+    [[0, 74, 1], [1, 71, 1], [2, 67, 2], [4, 72, 4]],
+  ];
+  NEW.piano.push({ name: "Ragtime stroll", note: "Old-time stride piano in C, bouncy and a bit cheeky.", bpm: 128,
+    bar(c, out, t, n) {
+      const q = 60 / 128, e = q / 2, [low, ch] = CH[n % 8];
+      pianoNote(c, out, M(low), t, 0.05, q * 1.2); pianoNote(c, out, M(low + 12), t, 0.03, q * 1.2);
+      pianoNote(c, out, M(low + 7), t + q * 2, 0.045, q * 1.2); pianoNote(c, out, M(low + 19), t + q * 2, 0.025, q * 1.2);
+      for (const b of [1, 3]) for (const m of ch) pianoNote(c, out, M(m), t + q * b + 0.005, 0.017, q * 0.7);
+      mel(t, e, MEL[n % 8], (at, f, len) => pianoNote(c, out, f, at, 0.045, len + 0.3), e * 0.1);
+      return q * 4;
+    } });
+}
+// PIANO 4: a music box in E flat, high and twinkly, with a little bell in every note.
+{
+  const CH = [[51, 55, 58], [48, 55, 60], [51, 56, 60], [50, 53, 58], [51, 55, 58], [48, 55, 60], [51, 56, 60], [51, 55, 58]];
+  const MEL = [
+    [[0, 82, 1], [1, 79, 1], [2, 75, 1], [3, 79, 1], [4, 82, 2], [6, 87, 2]],
+    [[0, 84, 2], [2, 82, 1], [3, 79, 1], [4, 84, 1], [5, 82, 1], [6, 79, 2]],
+    [[0, 80, 1], [1, 84, 1], [2, 87, 2], [4, 86, 1], [5, 84, 1], [6, 80, 2]],
+    [[0, 82, 3], [3, 79, 1], [4, 77, 2], [6, 74, 2]],
+    [[0, 82, 1], [1, 79, 1], [2, 75, 1], [3, 79, 1], [4, 82, 2], [6, 87, 2]],
+    [[0, 84, 1], [1, 87, 1], [2, 86, 1], [3, 84, 1], [4, 82, 4]],
+    [[0, 80, 2], [2, 79, 1], [3, 77, 1], [4, 80, 2], [6, 77, 2]],
+    [[0, 75, 6]],
+  ];
+  NEW.piano.push({ name: "Music box", note: "High, twinkly music-box tune in E flat. Sweet and small.", bpm: 104,
+    bar(c, out, t, n) {
+      const e = 60 / 104 / 2, ch = CH[n % 8];
+      [0, 1, 2, 1, 0, 1, 2, 1].forEach((k, i) => pianoNote(c, out, M(ch[k]), t + i * e, i % 4 === 0 ? 0.024 : 0.015, 0.5));
+      pianoNote(c, out, M(ch[0] - 12), t, 0.035, e * 7);
+      mel(t, e, MEL[n % 8], (at, f, len) => { pianoNote(c, out, f, at, 0.035, len + 0.5); bell(c, out, f * 2, at, 0.006, 1.1); });
+      return e * 8;
+    } });
+}
+// PIANO 5: jazz lounge, a swung walking bass, short chord jabs and a relaxed tune.
+{
+  const CH = [[53, 57, 60, 64], [53, 57, 59, 64], [52, 55, 59, 62], [55, 58, 61, 65], [53, 57, 60, 64], [53, 57, 59, 64], [52, 55, 59, 62], [52, 55, 59, 62]];
+  const BASS = [[38, 41, 45, 44], [43, 38, 41, 37], [36, 40, 43, 46], [45, 49, 52, 39], [38, 41, 45, 44], [43, 38, 41, 37], [36, 40, 43, 45], [36, 43, 40, 39]];
+  const MEL = [
+    [[0, 69, 1], [1, 72, 1], [2, 76, 2], [4, 74, 1], [5, 72, 1], [6, 69, 2]],
+    [[0, 71, 3], [3, 74, 1], [4, 77, 1], [5, 76, 1], [6, 74, 2]],
+    [[0, 76, 6], [6, 79, 1], [7, 76, 1]],
+    [[0, 73, 2], [2, 76, 1], [3, 79, 1], [4, 77, 2], [6, 76, 2]],
+    [[0, 74, 1], [1, 77, 1], [2, 81, 3], [5, 79, 1], [6, 77, 2]],
+    [[0, 76, 1], [1, 74, 1], [2, 71, 2], [4, 67, 2], [6, 69, 1], [7, 71, 1]],
+    [[0, 72, 2], [2, 76, 2], [4, 79, 2], [6, 83, 2]],
+    [[0, 81, 4], [4, 79, 4]],
+  ];
+  NEW.piano.push({ name: "Jazz lounge", note: "Swing piano trio feel: walking bass, soft brushes, jazzy chords.", bpm: 104,
+    bar(c, out, t, n) {
+      const q = 60 / 104, e = q / 2, sw = e / 3, i = n % 8;
+      BASS[i].forEach((m, b) => pianoNote(c, out, M(m), t + b * q, 0.055, q * 1.1));
+      for (const s of [0, 3]) for (const m of CH[i]) pianoNote(c, out, M(m), t + s * e + (s % 2 ? sw : 0) + 0.006, 0.014, 0.35);
+      for (const s of [0, 2, 3, 4, 6, 7]) hat(c, out, t + s * e + (s % 2 ? sw : 0), s % 2 ? 0.005 : 0.008);
+      for (const s of [2, 6]) brush(c, out, t + s * e, 0.012);
+      mel(t, e, MEL[i], (at, f, len) => pianoNote(c, out, f, at, 0.045, len + 0.4), sw);
+      return q * 4;
+    } });
+}
+
+// BEAT 1: deep house, open hats on the off-beat, a clap, minor-seventh chord stabs.
+{
+  const CH = [[57, 60, 64, 67], [57, 60, 64, 67], [57, 60, 62, 65], [55, 59, 62, 64]];
+  const ROOT = [45, 45, 38, 40];
+  NEW.beat.push({ name: "Deep house", note: "Steady house groove, open hats, clap, chord stabs in A minor.", bpm: 122,
+    bar(c, out, t, n) {
+      const x = 60 / 122 / 4, i = n % 4;
+      for (let s = 0; s < 16; s++) {
+        const at = t + s * x;
+        if (s % 4 === 0) kick(c, out, at, 0.11);
+        if (s % 4 === 2) { openHat(c, out, at, 0.016); synth(c, out, M(ROOT[i]), at, x * 1.8, 0.05, 500); }
+        else hat(c, out, at, 0.004);
+        if (s === 4 || s === 12) clap(c, out, at, 0.03);
+      }
+      for (const s of n % 2 ? [3, 6, 10] : [3, 10]) for (const m of CH[i]) synth(c, out, M(m), t + s * x, 0.22, 0.009, 2200);
+      return x * 16;
+    } });
+}
+// BEAT 2: boom bap hip-hop, a lazy swing, dusty piano chords and a little riff.
+{
+  const CH = [[55, 58, 60, 63], [55, 56, 60, 63], [53, 56, 60, 63], [53, 55, 59, 62]];
+  const ROOT = [36, 32, 41, 43];
+  const RIFF = [[[0, 75, 2], [3, 74, 2], [6, 72, 3], [10, 67, 4]], [[0, 72, 2], [3, 75, 2], [6, 79, 2], [10, 77, 3], [13, 74, 2]]];
+  NEW.beat.push({ name: "Boom bap", note: "Head-nod hip-hop beat, dusty piano, deep bass. Laid back.", bpm: 90,
+    bar(c, out, t, n) {
+      const x = 60 / 90 / 4, sw = x * 0.25, i = n % 4, at = (s) => t + s * x + (s % 2 ? sw : 0);
+      for (let s = 0; s < 16; s++) {
+        if ([0, 7, 10].includes(s)) kick(c, out, at(s), 0.12);
+        if (s === 4 || s === 12) snare(c, out, at(s), 0.045, 0.12);
+        if (s % 2 === 0) hat(c, out, at(s), s % 4 ? 0.008 : 0.013);
+      }
+      synth(c, out, M(ROOT[i]), at(0), x * 5, 0.055, 380);
+      synth(c, out, M(ROOT[i]), at(7), x * 2, 0.04, 380);
+      synth(c, out, M(ROOT[i]), at(10), x * 4, 0.05, 380);
+      CH[i].forEach((m, k) => { keys(c, out, M(m), at(0) + k * 0.015, x * 7, 0.016); keys(c, out, M(m), at(6) + k * 0.015, x * 3, 0.01); });
+      if (n % 2) mel(t, x, RIFF[Math.floor(n / 2) % 2], (a, f, len) => pianoNote(c, out, f, a, 0.028, len + 0.3), sw);
+      return x * 16;
+    } });
+}
+// BEAT 3: synthwave, a big echoey snare, a running arpeggio and a warm pad. Night drive.
+{
+  const CH = [[57, 60, 64, 69], [53, 57, 60, 65], [55, 60, 64, 67], [55, 59, 62, 67]];
+  const ROOT = [45, 41, 48, 43];
+  const ARP = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 3, 0, 1, 2, 3];
+  NEW.beat.push({ name: "Night drive", note: "80s synthwave: running arpeggio, pulsing bass, big snare, soft pad.", bpm: 110,
+    bar(c, out, t, n) {
+      const x = 60 / 110 / 4, i = n % 4, ch = CH[i];
+      for (let s = 0; s < 16; s++) {
+        const at = t + s * x;
+        if (s === 0 || s === 8 || (s === 10 && n % 2)) kick(c, out, at, 0.11);
+        if (s === 4 || s === 12) snare(c, out, at, 0.05, 0.28, 1500);
+        if (s % 2 === 0) hat(c, out, at, 0.008);
+        synth(c, out, M(ch[ARP[s]] + (n % 4 === 3 && s > 11 ? 12 : 0)), at, x * 0.9, 0.013, 2600);
+        if (s % 2 === 0) synth(c, out, M(ROOT[i] - (s % 4 ? 0 : 12)), at, x * 1.7, 0.04, 650);
+      }
+      pad(c, out, ch.map((m) => M(m - 12)), t, x * 16 + 0.4, 0.0035, 1100);
+      return x * 16;
+    } });
+}
+// BEAT 4: island groove, a shaker, a rim clave and a marimba tune in G.
+{
+  const MAR = [[67, 71, 74, 71, 79, 74, 71], [64, 67, 71, 67, 76, 71, 67], [64, 67, 72, 67, 76, 72, 67], [66, 69, 74, 69, 78, 74, 69]];
+  const SLOTS = [0, 3, 6, 8, 10, 12, 14];
+  const ROOT = [43, 40, 36, 38];
+  NEW.beat.push({ name: "Island groove", note: "Sunny, bouncy rhythm with shaker, rim clicks and marimba in G.", bpm: 104,
+    bar(c, out, t, n) {
+      const x = 60 / 104 / 4, i = n % 4;
+      for (let s = 0; s < 16; s++) {
+        const at = t + s * x;
+        if (s === 0 || s === 8) kick(c, out, at, 0.11);
+        if (s === 6 || s === 14) kick(c, out, at, 0.06);
+        shaker(c, out, at, s % 2 ? 0.006 : 0.012);
+      }
+      for (const s of n % 2 ? [4, 8] : [0, 6, 12]) rim(c, out, t + s * x, 0.02);
+      for (const s of [0, 6, 10]) synth(c, out, M(ROOT[i]), t + s * x, x * 3, 0.05, 450);
+      SLOTS.forEach((s, k) => kalimba(c, out, M(MAR[i][k]), t + s * x, k === 0 ? 0.04 : 0.028, 0.45));
+      return x * 16;
+    } });
+}
+// BEAT 5: UK two-step garage, a skippy kick, shuffled hats, a wobbly bass and short chords.
+{
+  const CH = [[55, 58, 62, 63], [55, 58, 60, 63], [56, 60, 63, 65], [56, 58, 62, 65]];
+  const ROOT = [39, 36, 41, 34];
+  NEW.beat.push({ name: "Two-step", note: "Skippy UK garage shuffle with a wobbly bass. Energetic.", bpm: 132,
+    bar(c, out, t, n) {
+      const x = 60 / 132 / 4, sw = x * 0.33, i = n % 4, at = (s) => t + s * x + (s % 2 ? sw : 0);
+      for (let s = 0; s < 16; s++) {
+        if (s === 0 || s === 10 || (s === 7 && n % 2)) kick(c, out, at(s), 0.11);
+        if (s === 4 || s === 12) snare(c, out, at(s), 0.04, 0.1, 2000);
+        if (s % 4 === 2) hat(c, out, at(s), 0.014);
+        else if (s % 2) hat(c, out, at(s), 0.006);
+      }
+      wobble(c, out, M(ROOT[i]), at(0), x * 7, 0.035, 132 / 60);
+      wobble(c, out, M(ROOT[i] + 12), at(10), x * 5, 0.025, 132 / 30);
+      for (const s of [3, 9]) for (const m of CH[i]) keys(c, out, M(m), at(s), x * 2.5, 0.012);
+      return x * 16;
+    } });
+}
+
+// Shared lo-fi drums: kicks and snares on chosen eighths, hats on every eighth, a little swing.
+function lofiKit(c, out, t, e, swing, kicks, snares, { kg = 0.11, sg = 0.03, hg = 0.012, brushHat = false } = {}) {
+  for (let i = 0; i < 8; i++) {
+    const at = t + i * e + (i % 2 ? swing : 0);
+    if (kicks.includes(i)) kick(c, out, at, kg);
+    if (snares.includes(i)) snare(c, out, at, sg);
+    (brushHat ? brush : hat)(c, out, at, i % 2 ? hg * 0.6 : hg);
+  }
+}
+// LOFI 1: study desk, jazzy ninth chords and a lazy tune on top.
+{
+  const CH = [[53, 57, 60, 64], [53, 57, 59, 64], [52, 55, 59, 62], [55, 61, 65]];
+  const ROOT = [38, 43, 36, 45];
+  const MEL = [[[1, 74, 2], [4, 72, 3]], [[0, 71, 2], [3, 74, 1], [4, 76, 4]], [[2, 79, 2], [4, 76, 4]], [[0, 73, 3], [4, 77, 2], [6, 76, 2]]];
+  NEW.lofi.push({ name: "Study desk", note: "Jazzy lo-fi with rich chords and a lazy tune. Classic chill beats.", bpm: 72,
+    bar(c, out, t, n) {
+      const e = 60 / 72 / 2, sw = e * 0.2, i = n % 4;
+      lofiKit(c, out, t, e, sw, [0, 5], [2, 6]);
+      CH[i].forEach((m, k) => keys(c, out, M(m), t + k * 0.03, e * 7, 0.02));
+      synth(c, out, M(ROOT[i]), t, e * 3, 0.045, 300);
+      synth(c, out, M(ROOT[i]), t + e * 5 + sw, e * 2.5, 0.035, 300);
+      if (n % 8 >= 4) mel(t, e, MEL[i], (at, f, len) => keys(c, out, f, at, len * 1.2, 0.016), sw);
+      vinyl(c, out, t, e * 8);
+      return e * 8;
+    } });
+}
+// LOFI 2: night bus, soft rain and a muted guitar picking through warm chords in E flat.
+{
+  const CH = [[51, 55, 58, 62], [50, 53, 57, 60], [48, 51, 55, 58], [46, 50, 53, 55]];
+  const ROOT = [39, 38, 36, 34];
+  const PICK = [0, 2, 1, 3, 2, 1, 3, 2];
+  NEW.lofi.push({ name: "Night bus", note: "Rain on the window, muted guitar picking, mellow chords.", bpm: 80,
+    bar(c, out, t, n) {
+      const e = 60 / 80 / 2, sw = e * 0.15, i = n % 4;
+      lofiKit(c, out, t, e, sw, [0, 5], [2, 6], { sg: 0.026, hg: 0.009 });
+      PICK.forEach((k, s) => pluck(c, out, M(CH[i][k] + 12), t + s * e + (s % 2 ? sw : 0), 0.026, 0.4, 1800));
+      CH[i].forEach((m) => keys(c, out, M(m), t, e * 8, 0.009));
+      synth(c, out, M(ROOT[i]), t, e * 3, 0.045, 320);
+      synth(c, out, M(ROOT[i]), t + e * 4, e * 3, 0.035, 320);
+      wash(c, out, t, e * 8, 0.006, { type: "bandpass", freq: 4500, swell: false });
+      vinyl(c, out, t, e * 8);
+      return e * 8;
+    } });
+}
+// LOFI 3: cassette, everything a bit warbly like an old tape, a slow falling tune.
+{
+  const CH = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];
+  const MEL = [[[0, 72, 3], [4, 69, 4]], [[0, 71, 3], [4, 67, 4]], [[0, 69, 3], [4, 65, 4]], [[0, 67, 2], [2, 64, 2], [4, 72, 4]]];
+  NEW.lofi.push({ name: "Old cassette", note: "Warbly, tape-worn chords and a slow falling tune. Nostalgic.", bpm: 70,
+    bar(c, out, t, n) {
+      const e = 60 / 70 / 2, sw = e * 0.18, i = n % 4;
+      lofiKit(c, out, t, e, sw, [0, 3], [4], { kg: 0.1, sg: 0.03 });
+      CH[i].forEach((m, k) => keys(c, out, M(m), t + k * 0.04, e * 7.5, 0.02, 0.012, 0.6));
+      synth(c, out, M(CH[i][0] - 12), t, e * 6, 0.045, 280);
+      mel(t, e, MEL[i], (at, f, len) => keys(c, out, f * 2, at, len * 1.1, 0.012, 0.012, 0.6));
+      vinyl(c, out, t, e * 8);
+      return e * 8;
+    } });
+}
+// LOFI 4: coffee shop, a bossa-style guitar, rim clicks, brushes and a vibraphone tune.
+{
+  const CH = [[55, 59, 62, 66], [55, 59, 60, 64], [55, 57, 60, 64], [54, 57, 60, 62]];
+  const ROOT = [43, 36, 45, 38];
+  const MEL = [[[0, 74, 3], [4, 71, 4]], [[0, 76, 3], [4, 72, 4]], [[0, 72, 2], [2, 71, 2], [4, 69, 4]], [[0, 69, 2], [2, 72, 2], [4, 74, 4]]];
+  NEW.lofi.push({ name: "Coffee shop", note: "Bossa-nova lo-fi: nylon guitar, rim clicks, a vibraphone tune.", bpm: 86,
+    bar(c, out, t, n) {
+      const e = 60 / 86 / 2, sw = e * 0.1, i = n % 4, r = ROOT[i];
+      lofiKit(c, out, t, e, sw, [0, 4], [], { kg: 0.07, hg: 0.01, brushHat: true });
+      for (const s of n % 2 ? [2, 4] : [0, 3, 6]) rim(c, out, t + s * e + (s % 2 ? sw : 0), 0.018);
+      for (const s of [0, 3, 5, 6]) CH[i].forEach((m, k) => pluck(c, out, M(m), t + s * e + (s % 2 ? sw : 0) + k * 0.012, 0.016, 0.7, 2200));
+      for (const [s, m] of [[0, r], [3, r + 7], [4, r + 7], [7, r]]) synth(c, out, M(m), t + s * e + (s % 2 ? sw : 0), e * 1.6, 0.045, 350);
+      mel(t, e, MEL[i], (at, f, len) => bell(c, out, f, at, 0.016, len + 0.8), sw);
+      return e * 8;
+    } });
+}
+// LOFI 5: sleepy cat, very sparse and slow, long chords and a few bell notes.
+{
+  const CH = [[48, 55, 59, 64], [45, 55, 60, 64], [41, 57, 60, 64], [43, 55, 59, 62]];
+  const MEL = [[[2, 76, 4]], [[0, 72, 2], [4, 79, 4]], [[2, 77, 2], [4, 76, 4]], [[0, 74, 6]]];
+  NEW.lofi.push({ name: "Sleepy cat", note: "Very slow and sparse: soft kick, rim, long chords, a few bells.", bpm: 62,
+    bar(c, out, t, n) {
+      const e = 60 / 62 / 2, i = n % 4;
+      kick(c, out, t, 0.09); kick(c, out, t + e * 5, 0.07);
+      rim(c, out, t + e * 4, 0.016);
+      for (let s = 0; s < 8; s += 2) hat(c, out, t + s * e, 0.006);
+      CH[i].forEach((m, k) => keys(c, out, M(m), t + k * 0.05, e * 8.5, 0.018));
+      mel(t, e, MEL[i], (at, f, len) => bell(c, out, f, at, 0.014, len + 1));
+      vinyl(c, out, t, e * 8);
+      return e * 8;
+    } });
+}
+
+// SPA 1: bamboo flute over a low drone, in D minor five-note scale.
+{
+  const MEL = [
+    [[0, 69, 4], [4, 72, 2], [6, 74, 2]], [[0, 72, 6], [6, 69, 2]], [[0, 67, 2], [2, 69, 2], [4, 65, 4]], [[0, 62, 8]],
+    [[0, 74, 3], [3, 77, 1], [4, 74, 2], [6, 72, 2]], [[0, 69, 4], [4, 67, 2], [6, 69, 2]], [[0, 72, 2], [2, 69, 2], [4, 67, 2], [6, 65, 2]], [[0, 62, 8]],
+  ];
+  NEW.spa.push({ name: "Bamboo flute", note: "Breathy flute over a soft drone and low plucks. Meditative.", bpm: 72,
+    bar(c, out, t, n) {
+      const e = 60 / 72 / 2;
+      if (n % 2 === 0) pad(c, out, [38, 45, 50].map(M), t, e * 16 + 1, 0.005, 600);
+      zither(c, out, M(n % 2 ? 45 : 38), t, 0.045, e * 7);
+      mel(t, e, MEL[n % 8], (at, f, len) => flute(c, out, f, at, 0.03, len * 0.95));
+      if (n % 4 === 0) bowl(c, out, M(86), t, 0.007, e * 10);
+      return e * 8;
+    } });
+}
+// SPA 2: a harp rolling up and down soft major ninth chords, like water.
+{
+  const CH = [[48, 55, 60, 62, 64, 67, 71, 74], [41, 53, 57, 60, 64, 65, 69, 72], [45, 52, 57, 59, 60, 64, 67, 71], [43, 50, 55, 57, 59, 62, 67, 69]];
+  const PAT = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 4, 5, 6, 7];
+  NEW.spa.push({ name: "Harp stream", note: "Flowing harp arpeggios over dreamy chords. Like running water.", bpm: 84,
+    bar(c, out, t, n) {
+      const x = 60 / 84 / 4, ch = CH[n % 4];
+      PAT.forEach((k, s) => pluck(c, out, M(ch[k]), t + s * x, k === 0 ? 0.04 : 0.02 + (s === 7 ? 0.008 : 0), k === 0 ? 3 : 1.4, 3500));
+      pad(c, out, ch.slice(1, 5).map(M), t, x * 16 + 0.6, 0.0025, 800);
+      return x * 16;
+    } });
+}
+// SPA 3: a Japanese koto garden, a zither in the "in" scale (E F A B C), spacious.
+{
+  const MEL = [
+    [[0, 76, 2], [2, 77, 1], [3, 76, 1], [4, 72, 2], [6, 71, 2]], [[0, 69, 6], [6, 71, 2]], [[0, 72, 2], [2, 71, 2], [4, 69, 2], [6, 65, 2]], [[0, 64, 8]],
+    [[0, 69, 1], [1, 71, 1], [2, 72, 2], [4, 76, 4]], [[0, 77, 2], [2, 76, 2], [4, 72, 3], [7, 71, 1]], [[0, 72, 2], [2, 71, 1], [3, 69, 1], [4, 65, 2], [6, 69, 2]], [[0, 64, 8]],
+  ];
+  NEW.spa.push({ name: "Koto garden", note: "Japanese-style zither in a haunting old scale. Calm, spacious.", bpm: 80,
+    bar(c, out, t, n) {
+      const e = 60 / 80 / 2, root = Math.floor(n / 2) % 2 ? 45 : 40;
+      zither(c, out, M(root), t, 0.05, e * 7);
+      zither(c, out, M(root + 7), t + e * 4, 0.028, e * 4);
+      mel(t, e, MEL[n % 8], (at, f, len) => zither(c, out, f, at, 0.034, Math.max(0.4, len * 1.6)));
+      if (n % 8 === 0) bowl(c, out, M(88), t, 0.007, e * 12);
+      return e * 8;
+    } });
+}
+// SPA 4: ocean pads, very slow, waves rolling in, a soft bell melody.
+{
+  const CH = [[50, 54, 57, 61, 64], [47, 50, 54, 57, 62], [43, 55, 59, 62, 66], [45, 52, 57, 59, 64]];
+  const MEL = [[[2, 78, 6]], [[0, 74, 4], [4, 76, 4]], [[2, 71, 6]], [[0, 73, 4], [4, 76, 4]]];
+  NEW.spa.push({ name: "Ocean", note: "Slow pads with waves rolling in and soft bells. The calmest one.", bpm: 56,
+    bar(c, out, t, n) {
+      const e = 60 / 56 / 2, len = e * 8;
+      pad(c, out, CH[n % 4].map(M), Math.max(0, t - 0.4), len + 1.6, 0.0045, 800);
+      wash(c, out, t + e * 0.5, len * 1.1, 0.03, { freq: 500 });
+      mel(t, e, MEL[n % 4], (at, f, l) => bell(c, out, f, at, 0.02, l + 1.5));
+      return len;
+    } });
+}
+// SPA 5: kalimba, a bright thumb-piano pattern in F with a shaker. Light and happy.
+{
+  const PAT = [[65, 72, 69, 77, 72, 74, 69, 72], [62, 69, 65, 74, 69, 72, 65, 69], [58, 65, 62, 70, 65, 74, 62, 65], [60, 67, 64, 72, 67, 74, 72, 67]];
+  const ROOT = [41, 38, 34, 36];
+  NEW.spa.push({ name: "Kalimba", note: "Bright thumb-piano pattern in F with a soft shaker. Light and sunny.", bpm: 100,
+    bar(c, out, t, n) {
+      const e = 60 / 100 / 2, i = n % 4;
+      PAT[i].forEach((m, s) => { if (!(i === 3 && n % 8 === 7 && s === 7)) kalimba(c, out, M(m + (n % 8 >= 4 && s % 4 === 3 ? 12 : 0)), t + s * e, s % 2 ? 0.026 : 0.034, 1.1); });
+      for (let s = 0; s < 8; s++) shaker(c, out, t + s * e, s % 2 ? 0.004 : 0.008);
+      pluck(c, out, M(ROOT[i]), t, 0.04, e * 6, 600);
+      return e * 8;
+    } });
+}
+
+// ARCADE 1: boss level, fast and minor, a thin pulse lead and a driving bass.
+{
+  const MEL = [[81, 0, 76, 79, 81, 84, 83, 79], [77, 0, 81, 77, 72, 77, 81, 84], [83, 0, 79, 74, 79, 83, 86, 83], [76, 80, 83, 88, 83, 80, 76, 0]];
+  const ROOT = [45, 41, 43, 40];
+  NEW.arcade.push({ name: "Boss level", note: "Fast and dramatic, in A minor. Tense but fun.", bpm: 160,
+    bar(c, out, t, n) {
+      const e = 60 / 160 / 2, i = n % 4;
+      for (let s = 0; s < 8; s++) {
+        const at = t + s * e;
+        if (MEL[i][s]) chip(c, out, M(MEL[i][s]), at, e * 0.85, 0.013, "p12");
+        chip(c, out, M(ROOT[i] - 12 + (s % 2 ? 12 : 0)), at, e * 0.7, 0.035, "triangle");
+        if (s === 0 || s === 4) kick(c, out, at, 0.08);
+        if (s === 2 || s === 6) snare(c, out, at, 0.03, 0.06, 3000);
+        else hat(c, out, at, 0.007);
+      }
+      return e * 8;
+    } });
+}
+// ARCADE 2: overworld march, a proud little tune in F on a pulse wave.
+{
+  const MEL = [[72, 0, 72, 74, 77, 0, 76, 74], [74, 0, 70, 0, 74, 77, 74, 70], [72, 0, 67, 0, 72, 76, 79, 76], [77, 0, 72, 0, 69, 0, 0, 0],
+    [69, 72, 77, 72, 69, 72, 77, 81], [82, 81, 79, 77, 74, 0, 77, 0], [76, 77, 79, 76, 72, 74, 76, 79], [77, 0, 0, 0, 65, 0, 0, 0]];
+  const ROOT = [41, 46, 48, 41, 41, 46, 48, 41];
+  NEW.arcade.push({ name: "Overworld", note: "A proud adventure march in F. Walking-around-the-map music.", bpm: 120,
+    bar(c, out, t, n) {
+      const e = 60 / 120 / 2, i = n % 8, r = ROOT[i];
+      for (let s = 0; s < 8; s++) {
+        const at = t + s * e;
+        if (MEL[i][s]) chip(c, out, M(MEL[i][s]), at, e * (MEL[i][s + 1] === 0 ? 1.7 : 0.85), 0.012, "p25");
+        if (s % 2 === 0) chip(c, out, M([r, r + 7, r + 12, r + 7][s / 2] - 12), at, e * 1.4, 0.035, "triangle");
+        if (s === 2 || s === 6) snare(c, out, at, 0.02, 0.05, 2500);
+        if (s % 2) hat(c, out, at, 0.009);
+      }
+      return e * 8;
+    } });
+}
+// ARCADE 3: puzzle room, quirky staccato notes with surprising turns.
+{
+  const MEL = [[72, 0, 74, 75, 76, 0, 0, 79, 0, 76, 0, 72, 0, 0, 71, 0], [72, 0, 75, 0, 80, 0, 79, 0, 75, 0, 72, 0, 0, 68, 0, 0],
+    [69, 0, 72, 0, 77, 76, 77, 0, 81, 0, 77, 0, 72, 0, 0, 0], [71, 0, 74, 0, 77, 0, 74, 0, 79, 78, 79, 0, 74, 0, 71, 0]];
+  const ROOT = [48, 44, 41, 43];
+  NEW.arcade.push({ name: "Puzzle room", note: "Quirky, tiptoeing tune with cheeky twists. Thinking music.", bpm: 112,
+    bar(c, out, t, n) {
+      const x = 60 / 112 / 4, i = n % 4;
+      for (let s = 0; s < 16; s++) {
+        const at = t + s * x, m = MEL[i][s];
+        if (m) { chip(c, out, M(m), at, x * 0.6, 0.011); chip(c, out, M(m - 12), at, x * 0.6, 0.012, "triangle"); }
+        if ([0, 3, 8, 11].includes(s)) chip(c, out, M(ROOT[i] - 12 + (s === 3 || s === 11 ? 12 : 0)), at, x * 1.5, 0.035, "triangle");
+        if (s % 4 === 2) hat(c, out, at, 0.01);
+      }
+      return x * 16;
+    } });
+}
+// ARCADE 4: bonus stage, a fast happy tune with a sparkly arpeggio underneath.
+{
+  const MEL = [[79, 0, 83, 0, 86, 83, 79, 0], [76, 0, 79, 0, 84, 79, 76, 0], [78, 81, 86, 81, 78, 74, 78, 81], [79, 0, 86, 0, 83, 0, 0, 0],
+    [76, 79, 83, 79, 76, 0, 71, 0], [72, 76, 79, 84, 79, 76, 72, 0], [74, 78, 81, 86, 84, 81, 78, 74], [79, 0, 79, 0, 79, 0, 0, 0]];
+  const CH = [[55, 59, 62], [48, 52, 55], [50, 54, 57], [55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62]];
+  NEW.arcade.push({ name: "Bonus stage", note: "Fast, happy, sparkly in G. Collect-the-coins music.", bpm: 150,
+    bar(c, out, t, n) {
+      const e = 60 / 150 / 2, x = e / 2, i = n % 8, ch = CH[i];
+      for (let s = 0; s < 16; s++) chip(c, out, M(ch[s % 3] + 12 * (1 + (Math.floor(s / 3) % 2))), t + s * x, x * 0.8, 0.005, "p12");
+      for (let s = 0; s < 8; s++) {
+        const at = t + s * e;
+        if (MEL[i][s]) chip(c, out, M(MEL[i][s]), at, e * 0.85, 0.013, "p25");
+        chip(c, out, M(ch[0] - 12 + (s % 2 ? 7 : 0)), at, e * 0.6, 0.032, "triangle");
+        if (s === 0 || s === 4) kick(c, out, at, 0.07);
+        if (s % 2) hat(c, out, at, 0.01);
+      }
+      return e * 8;
+    } });
+}
+// ARCADE 5: underwater, a dreamy waltz on a wobbly triangle wave, with bubbles.
+{
+  const MEL = [[[0, 76, 3], [3, 74, 1], [4, 72, 2]], [[0, 72, 4], [4, 69, 2]], [[0, 74, 2], [2, 77, 2], [4, 81, 2]], [[0, 79, 6]],
+    [[0, 76, 2], [2, 79, 2], [4, 84, 2]], [[0, 83, 3], [3, 81, 1], [4, 79, 2]], [[0, 77, 2], [2, 76, 2], [4, 74, 2]], [[0, 71, 4], [4, 74, 2]]];
+  const CH = [[60, 64, 67, 71], [57, 60, 64, 67], [57, 60, 62, 65], [55, 59, 62, 65]];
+  const ROOT = [48, 45, 50, 43];
+  NEW.arcade.push({ name: "Underwater", note: "Dreamy chiptune waltz with a wobbly lead and bubbles. Floaty.", bpm: 108,
+    bar(c, out, t, n) {
+      const q = 60 / 108, e = q / 2, i = n % 8, ch = CH[i % 4];
+      chip(c, out, M(ROOT[i % 4] - 12), t, q * 1.5, 0.04, "triangle");
+      for (const b of [1, 2]) ch.forEach((m) => chip(c, out, M(m), t + b * q, 0.12, 0.005, "p25"));
+      mel(t, e, MEL[i], (at, f, len) => chip(c, out, f, at, len * 0.95, 0.03, "triangle", 0.012));
+      if (n % 2) bubble(c, out, t + q * 2.5, 0.012);
+      return q * 3;
+    } });
+}
+
+// ---------- round 2: more spa, and arcade with an East Asian feel ----------
+// A chip note that slides up into its pitch, like a bowed erhu or a bent flute note.
+function slideChip(c, out, freq, at, dur, gain, type = "p25", from = 0.94, vib = 0.008) {
+  const osc = c.createOscillator(), g = quiet(c);
+  if (type === "p25" || type === "p12") osc.setPeriodicWave(pulseWave(c, type === "p25" ? 0.25 : 0.125)); else osc.type = type;
+  osc.frequency.setValueAtTime(freq * from, at);
+  osc.frequency.exponentialRampToValueAtTime(freq, at + Math.min(0.08, dur * 0.4));
+  if (vib && dur > 0.3) {
+    const lfo = c.createOscillator(), d = quiet(c);
+    lfo.frequency.value = 6;
+    d.gain.setValueAtTime(0, at + 0.1); d.gain.linearRampToValueAtTime(freq * vib, at + dur);
+    lfo.connect(d).connect(osc.frequency); lfo.start(at); lfo.stop(at + dur + 0.03);
+  }
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.005);
+  g.gain.setValueAtTime(gain, at + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(out); osc.start(at); osc.stop(at + dur + 0.02);
+}
+// A taiko-like drum: a kick tuned higher, with a little skin noise.
+function tom(c, out, at, gain, pitch = 180) {
+  const osc = c.createOscillator(), g = quiet(c);
+  osc.frequency.setValueAtTime(pitch, at); osc.frequency.exponentialRampToValueAtTime(pitch * 0.55, at + 0.18);
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+  osc.connect(g).connect(out); osc.start(at); osc.stop(at + 0.3);
+  noiseHit(c, out, at, { type: "bandpass", freq: 900, q: 1, gain: gain * 0.25, decay: 0.05 });
+}
+const woodblock = (c, out, at, gain, f = 1150) => { tone(c, out, f, at, 0.05, gain, "triangle"); tone(c, out, f * 2.1, at, 0.02, gain * 0.3, "sine"); };
+// A soft gong: low beating sines and a shimmer of noise, long fade.
+function gong(c, out, at, gain) {
+  for (const [f, sh] of [[98, 1], [99.2, 0.8], [196.6, 0.4], [283, 0.25]]) tone(c, out, f, at, 3, gain * sh, "sine");
+  noiseHit(c, out, at, { type: "bandpass", freq: 3000, q: 0.7, gain: gain * 0.3, attack: 0.02, decay: 1.2 });
+}
+
+// SPA 6: zither tune with a soft kalimba pattern underneath, G pentatonic.
+{
+  const KAL = [[55, 62, 67, 62, 71, 62, 67, 62], [52, 59, 64, 59, 67, 59, 64, 59], [48, 55, 64, 55, 67, 55, 64, 55], [50, 57, 62, 57, 66, 57, 62, 57]];
+  const ROOT = [43, 40, 36, 38];
+  const MEL = [
+    [[0, 67, 3], [3, 69, 1], [4, 71, 4]], [[0, 69, 2], [2, 67, 2], [4, 64, 4]], [[0, 64, 2], [2, 67, 2], [4, 72, 2], [6, 71, 2]], [[0, 69, 8]],
+    [[0, 71, 3], [3, 74, 1], [4, 76, 4]], [[0, 74, 2], [2, 71, 2], [4, 69, 2], [6, 67, 2]], [[0, 64, 2], [2, 67, 2], [4, 69, 2], [6, 62, 2]], [[0, 67, 8]],
+  ];
+  NEW.spa.push({ fresh: true, name: "Zither & kalimba", note: "Your two favourites together: zither tune over a soft kalimba pattern.", bpm: 88,
+    bar(c, out, t, n) {
+      const e = 60 / 88 / 2, i = n % 4;
+      KAL[i].forEach((m, s) => kalimba(c, out, M(m + 12), t + s * e, s === 0 ? 0.02 : 0.013, 0.9));
+      zither(c, out, M(ROOT[i]), t, 0.045, e * 7);
+      mel(t, e, MEL[n % 8], (at, f, len) => zither(c, out, f, at, 0.034, Math.max(0.4, len * 1.5)));
+      if (n % 8 === 0) bowl(c, out, M(86), t, 0.006, e * 10);
+      return e * 8;
+    } });
+}
+// SPA 7: morning tea, a kalimba tune in D with zither runs sweeping into each phrase.
+{
+  const MEL = [
+    [[0, 74, 2], [2, 76, 2], [4, 78, 2], [6, 81, 2]], [[0, 78, 4], [4, 76, 4]], [[0, 74, 1], [1, 76, 1], [2, 78, 2], [4, 83, 2], [6, 81, 2]], [[0, 78, 8]],
+    [[0, 81, 2], [2, 83, 2], [4, 86, 2], [6, 83, 2]], [[0, 81, 2], [2, 78, 2], [4, 76, 4]], [[0, 78, 2], [2, 76, 2], [4, 74, 2], [6, 71, 2]], [[0, 74, 8]],
+  ];
+  const ROOT = [50, 47, 43, 45];
+  NEW.spa.push({ fresh: true, name: "Morning tea", note: "Kalimba tune in D, zither sweeps into each phrase, soft shaker.", bpm: 76,
+    bar(c, out, t, n) {
+      const e = 60 / 76 / 2;
+      zither(c, out, M(ROOT[n % 4]), t, 0.045, e * 7);
+      zither(c, out, M(ROOT[n % 4] + 7), t + e * 4, 0.025, e * 4);
+      mel(t, e, MEL[n % 8], (at, f, len) => kalimba(c, out, f, at, 0.034, Math.max(0.8, len * 1.2)));
+      if (n % 2) [62, 64, 66, 69, 71].forEach((m, k) => zither(c, out, M(m), t + e * 7 + k * 0.045, 0.016, 0.6));
+      for (let s = 0; s < 8; s++) shaker(c, out, t + s * e, s % 2 ? 0.003 : 0.006);
+      return e * 8;
+    } });
+}
+// SPA 8: lantern river, a slow zither tune with water-drop kalimba notes and a soft drone.
+{
+  const MEL = [
+    [[0, 72, 3], [3, 74, 1], [4, 76, 4]], [[0, 79, 2], [2, 76, 2], [4, 74, 4]], [[0, 72, 2], [2, 69, 2], [4, 67, 4]], [[0, 69, 6], [6, 72, 2]],
+    [[0, 76, 3], [3, 79, 1], [4, 81, 4]], [[0, 79, 2], [2, 76, 2], [4, 74, 2], [6, 76, 2]], [[0, 74, 2], [2, 72, 2], [4, 69, 4]], [[0, 72, 8]],
+  ];
+  const ROOT = [48, 45, 41, 43];
+  const DROPS = [84, 86, 88, 91, 93, 96];
+  NEW.spa.push({ fresh: true, name: "Lantern river", note: "Slow zither tune, kalimba droplets, a soft drone. Evening calm.", bpm: 70,
+    bar(c, out, t, n) {
+      const e = 60 / 70 / 2;
+      if (n % 2 === 0) pad(c, out, [36, 43, 48].map(M), t, e * 16 + 1, 0.004, 600);
+      zither(c, out, M(ROOT[n % 4]), t, 0.045, e * 7);
+      mel(t, e, MEL[n % 8], (at, f, len) => zither(c, out, f, at, 0.034, Math.max(0.5, len * 1.6)));
+      for (let k = 0; k < 2; k++) kalimba(c, out, M(DROPS[Math.floor(Math.random() * DROPS.length)]), t + e * (1 + Math.floor(Math.random() * 6)) + 0.03, 0.009, 0.8);
+      if (n % 4 === 0) bowl(c, out, M(84), t, 0.006, e * 10);
+      return e * 8;
+    } });
+}
+// SPA 9: bamboo garden, a low kalimba ostinato, wood clicks, and a zither answering in A minor pentatonic.
+{
+  const KAL = [[57, 64, 60, 64, 57, 64, 62, 64], [57, 64, 60, 64, 57, 64, 62, 64], [55, 62, 60, 62, 55, 62, 64, 62], [55, 62, 60, 62, 55, 62, 64, 62]];
+  const MEL = [[[0, 76, 2], [2, 74, 1], [3, 72, 1], [4, 69, 4]], [[2, 72, 2], [4, 74, 2], [6, 76, 2]], [[0, 79, 2], [2, 76, 2], [4, 74, 4]], [[0, 72, 2], [2, 74, 2], [4, 69, 4]]];
+  NEW.spa.push({ fresh: true, name: "Bamboo garden", note: "Low kalimba pattern, wood clicks, a zither tune in A minor. Grounded.", bpm: 92,
+    bar(c, out, t, n) {
+      const e = 60 / 92 / 2, i = n % 4;
+      KAL[i].forEach((m, s) => kalimba(c, out, M(m), t + s * e, s % 4 === 0 ? 0.03 : 0.02, 0.7));
+      for (const s of [3, 6]) woodblock(c, out, t + s * e, 0.012);
+      zither(c, out, M(i < 2 ? 45 : 43), t, 0.04, e * 7);
+      mel(t, e, MEL[i], (at, f, len) => zither(c, out, f, at, 0.032, Math.max(0.4, len * 1.5)));
+      return e * 8;
+    } });
+}
+// SPA 10: hand harp waltz, kalimba arpeggios in three, a zither tune on top, in F.
+{
+  const ARP = [[53, 60, 65, 69, 65, 60], [50, 57, 62, 65, 62, 57], [46, 53, 58, 62, 58, 53], [48, 55, 60, 67, 60, 55], [53, 60, 65, 69, 65, 60], [50, 57, 62, 65, 62, 57], [48, 55, 60, 67, 60, 55], [53, 60, 65, 69, 65, 60]];
+  const MEL = [
+    [[0, 72, 3], [3, 74, 1], [4, 77, 2]], [[0, 74, 4], [4, 72, 2]], [[0, 70, 2], [2, 74, 2], [4, 77, 2]], [[0, 76, 4], [4, 74, 2]],
+    [[0, 72, 2], [2, 77, 2], [4, 81, 2]], [[0, 79, 3], [3, 77, 1], [4, 74, 2]], [[0, 76, 2], [2, 74, 2], [4, 72, 2]], [[0, 77, 6]],
+  ];
+  NEW.spa.push({ fresh: true, name: "Hand harp waltz", note: "Kalimba arpeggios in three, zither tune on top, in F. Gently swaying.", bpm: 84,
+    bar(c, out, t, n) {
+      const q = 60 / 84, e = q / 2, i = n % 8;
+      ARP[i].forEach((m, s) => kalimba(c, out, M(m + 12), t + s * e, s === 0 ? 0.022 : 0.014, 1));
+      zither(c, out, M(ARP[i][0] - 12), t, 0.045, q * 2.8);
+      mel(t, e, MEL[i], (at, f, len) => zither(c, out, f, at, 0.032, Math.max(0.5, len * 1.4)));
+      return q * 3;
+    } });
+}
+
+// ARCADE 6: dragon dance, a festive tune in the Chinese five-note scale, taiko drums, a cymbal crash.
+{
+  const MEL = [[72, 74, 76, 79, 76, 74, 72, 0], [81, 79, 76, 79, 81, 0, 84, 0], [79, 76, 74, 72, 74, 76, 74, 0], [72, 0, 69, 67, 69, 0, 72, 0],
+    [84, 81, 79, 81, 84, 0, 86, 84], [81, 79, 76, 74, 76, 79, 81, 0], [79, 81, 79, 76, 74, 72, 74, 76], [72, 0, 72, 0, 72, 0, 0, 0]];
+  const ROOT = [48, 45, 43, 48, 48, 45, 43, 48];
+  NEW.arcade.push({ fresh: true, name: "Dragon dance", note: "Festive, fast tune in the Chinese five-note scale. Taiko drums, cymbal.", bpm: 150,
+    bar(c, out, t, n) {
+      const e = 60 / 150 / 2, i = n % 8, r = ROOT[i];
+      for (let s = 0; s < 8; s++) {
+        const at = t + s * e, m = MEL[i][s];
+        if (m) slideChip(c, out, M(m), at, e * (MEL[i][s + 1] === 0 ? 1.7 : 0.85), 0.013, "p25", s === 0 ? 0.89 : 1, 0);
+        chip(c, out, M(r - 12 + (s % 2 ? 7 : 0)), at, e * 0.6, 0.032, "triangle");
+        if ([0, 2, 3, 6].includes(s)) tom(c, out, at, s === 0 ? 0.09 : 0.06, s === 0 ? 150 : 190);
+        if (s % 2) woodblock(c, out, at, 0.01);
+      }
+      if (n % 4 === 0) openHat(c, out, t, 0.02);
+      return e * 8;
+    } });
+}
+// ARCADE 7: ninja dash, a tense minor tune in the Japanese hirajoshi scale, fast driving bass.
+{
+  const MEL = [[76, 0, 79, 78, 76, 71, 72, 71], [76, 0, 79, 83, 84, 83, 79, 78], [79, 78, 76, 72, 71, 72, 76, 0], [71, 72, 71, 67, 66, 67, 64, 0],
+    [76, 0, 79, 78, 76, 71, 72, 71], [76, 0, 79, 83, 84, 83, 79, 78], [79, 78, 76, 72, 71, 72, 76, 0], [76, 78, 79, 83, 84, 0, 88, 0]];
+  const ROOT = [40, 40, 36, 35];
+  NEW.arcade.push({ fresh: true, name: "Ninja dash", note: "Fast and sneaky, a Japanese minor scale over a driving bass.", bpm: 156,
+    bar(c, out, t, n) {
+      const e = 60 / 156 / 2, i = n % 8, r = ROOT[i % 4];
+      for (let s = 0; s < 8; s++) {
+        const at = t + s * e, m = MEL[i][s];
+        if (m) chip(c, out, M(m), at, e * 0.8, 0.012, "p12");
+        chip(c, out, M(r - 12 + (s % 2 ? 12 : 0)), at, e * 0.6, 0.035, "triangle");
+        if (s === 0 || s === 4) kick(c, out, at, 0.08);
+        if (s === 2 || s === 6) snare(c, out, at, 0.025, 0.05, 3200);
+        else hat(c, out, at, 0.007);
+      }
+      return e * 8;
+    } });
+}
+// ARCADE 8: cherry blossom, a gentle Japanese-scale tune on a soft wobbly lead with plucked chip arpeggios.
+{
+  const MEL = [[[0, 74, 2], [2, 76, 2], [4, 79, 4]], [[0, 81, 3], [3, 79, 1], [4, 76, 4]], [[0, 79, 2], [2, 76, 2], [4, 74, 2], [6, 71, 2]], [[0, 74, 8]],
+    [[0, 83, 2], [2, 81, 2], [4, 79, 4]], [[0, 81, 2], [2, 83, 2], [4, 86, 4]], [[0, 83, 2], [2, 81, 1], [3, 79, 1], [4, 76, 4]], [[0, 74, 8]]];
+  const ARPS = { A: [62, 69, 74, 76], B: [55, 62, 67, 71], C: [57, 64, 69, 71] };
+  const ORDER = ["A", "B", "C", "A", "A", "B", "C", "A"], BASS = { A: 38, B: 43, C: 45 };
+  NEW.arcade.push({ fresh: true, name: "Cherry blossom", note: "Gentle Japanese-scale tune with plucky chip arpeggios. Soft and pretty.", bpm: 100,
+    bar(c, out, t, n) {
+      const e = 60 / 100 / 2, i = n % 8, a = ARPS[ORDER[i]];
+      [0, 1, 2, 3, 2, 1, 2, 3].forEach((k, s) => chip(c, out, M(a[k]), t + s * e, 0.09, 0.008));
+      for (const s of [0, 4]) chip(c, out, M(BASS[ORDER[i]] - 12 + (s ? 7 : 0)), t + s * e, e * 3, 0.035, "triangle");
+      mel(t, e, MEL[i], (at, f, len) => slideChip(c, out, f, at, len * 0.95, 0.028, "triangle", 0.95, 0.012));
+      for (const s of [2, 6]) woodblock(c, out, t + s * e, 0.007, 1400);
+      return e * 8;
+    } });
+}
+// ARCADE 9: tea house town, a bouncy village tune in the five-note scale, wood blocks on the off-beat.
+{
+  const MEL = [[[0, 76, 1], [1, 79, 1], [2, 81, 2], [4, 79, 1], [5, 76, 1], [6, 74, 2]], [[0, 72, 2], [2, 74, 1], [3, 76, 1], [4, 79, 4]],
+    [[0, 81, 1], [1, 84, 1], [2, 81, 1], [3, 79, 1], [4, 76, 2], [6, 79, 2]], [[0, 74, 3], [3, 76, 1], [4, 72, 4]]];
+  const ROOT = [48, 45, 43, 48];
+  NEW.arcade.push({ fresh: true, name: "Tea house town", note: "Bouncy village tune in the five-note scale. Wood blocks, sliding lead.", bpm: 120,
+    bar(c, out, t, n) {
+      const e = 60 / 120 / 2, i = n % 4, r = ROOT[i];
+      [r, r + 12, r + 7, r + 12].forEach((m, k) => chip(c, out, M(m - 12), t + k * e * 2, e * 1.3, 0.034, "triangle"));
+      for (const s of [1, 3, 5, 7]) woodblock(c, out, t + s * e, 0.011);
+      for (const s of [0, 4]) tom(c, out, t + s * e, 0.05, 170);
+      mel(t, e, MEL[i], (at, f, len) => slideChip(c, out, f, at, len * 0.9, 0.013, "p12", len >= 2 ? 0.92 : 1, 0.006));
+      return e * 8;
+    } });
+}
+// ARCADE 10: mountain shrine, a mysterious adventure in the Japanese "in" scale with a gong and toms.
+{
+  const MEL = [[74, 0, 75, 74, 70, 0, 69, 0], [67, 0, 69, 70, 69, 67, 63, 62], [74, 75, 79, 0, 81, 79, 75, 74], [75, 74, 70, 69, 74, 0, 0, 0]];
+  const BASS = [50, 57, 62, 57, 50, 57, 63, 57];
+  NEW.arcade.push({ fresh: true, name: "Mountain shrine", note: "Mysterious adventure in an old Japanese scale. Gong, toms, steady bass.", bpm: 132,
+    bar(c, out, t, n) {
+      const e = 60 / 132 / 2, i = n % 4, mel8 = MEL[i];
+      for (let s = 0; s < 8; s++) {
+        const at = t + s * e, m = mel8[s];
+        if (m) slideChip(c, out, M(m), at, e * (mel8[s + 1] === 0 ? 1.8 : 0.85), 0.013, "p25", mel8[s - 1] === 0 || s === 0 ? 0.92 : 1, 0.006);
+        chip(c, out, M(BASS[s] - 12), at, e * 0.7, 0.034, "triangle");
+        if ([0, 3, 6].includes(s)) tom(c, out, at, 0.06, s === 0 ? 140 : 200);
+      }
+      if (n % 4 === 0) gong(c, out, t, 0.02);
+      return e * 8;
+    } });
+}
+
+// ---------- playing ----------
+const GROUPS = ["spa", "arcade", "piano", "beat", "lofi"];
+const TRACKS = [];
+for (const g of GROUPS) {
+  TRACKS.push({ ...CURRENT[g], id: `${g}-now`, group: g, current: true });
+  NEW[g].forEach((tr, k) => TRACKS.push({ ...tr, id: `${g}-${k + 1}`, group: g, label: `${g} ${k + 1}` }));
+}
+// Loudness trims so the loops sit at a similar level (measured with window.labMeasure()).
+const TRIM = { "spa-1": 0.7, "spa-4": 1.3 };
+let ctx = null, master = null, live = null;
+function getCtx() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = +document.getElementById("vol").value; master.connect(ctx.destination);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+function stop() {
+  if (!live) return;
+  clearTimeout(live.timer);
+  const old = live.out;
+  old.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+  setTimeout(() => old.disconnect(), 600);
+  live = null;
+  render();
+}
+function play(track) {
+  stop();
+  const c = getCtx();
+  const out = quiet(c);
+  out.connect(master);
+  out.gain.setTargetAtTime(1.6 * (TRIM[track.id] ?? 1), c.currentTime, 0.05);
+  live = { track, out, n: 0, s: {}, nextAt: c.currentTime + 0.12, timer: 0 };
+  const tick = () => {
+    if (!live || live.out !== out) return;
+    while (live.nextAt < c.currentTime + 0.8) { live.nextAt += track.bar(c, out, live.nextAt, live.n, live.s); live.n++; }
+    live.timer = setTimeout(tick, 150);
+  };
+  tick();
+  render();
+}
+
+// ---------- page ----------
+let picks = {};
+try { picks = JSON.parse(localStorage.getItem("hem-music-picks") || "{}"); } catch {}
+function render() {
+  const main = document.getElementById("main");
+  main.innerHTML = "";
+  for (const g of GROUPS) {
+    const sec = document.createElement("section");
+    sec.innerHTML = `<h2>${g === "lofi" ? "Lo-fi" : g}</h2><div class="grid"></div>`;
+    const grid = sec.querySelector(".grid");
+    for (const tr of TRACKS.filter((x) => x.group === g)) {
+      const card = document.createElement("div");
+      const on = live && live.track === tr;
+      card.className = "card" + (on ? " playing" : "") + (picks[g] === tr.id ? " picked" : "");
+      card.innerHTML = `<div class="top"><b>${on ? "■ " : "▶ "}${tr.name}</b><span class="tag ${tr.current ? "cur" : ""}">${tr.current ? "in game now" : `${tr.fresh ? "NEW " : ""}#${tr.id.split("-")[1]}`} · ${tr.bpm} bpm</span></div>
+        <p>${tr.note}</p><label><input type="radio" name="pick-${g}" ${picks[g] === tr.id ? "checked" : ""}/> keep this one</label>`;
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("label")) return;
+        on ? stop() : play(tr);
+      });
+      card.querySelector("input").addEventListener("change", () => {
+        picks[g] = tr.id;
+        try { localStorage.setItem("hem-music-picks", JSON.stringify(picks)); } catch {}
+        render();
+      });
+      grid.appendChild(card);
+    }
+    main.appendChild(sec);
+  }
+  const txt = GROUPS.filter((g) => picks[g]).map((g) => { const tr = TRACKS.find((x) => x.id === picks[g]); return `${g}: ${tr.name} (${tr.id})`; }).join(", ");
+  document.getElementById("picks").textContent = txt || "none yet";
+  const btn = document.getElementById("stopBtn");
+  btn.className = live ? "stop" : "";
+}
+document.getElementById("stopBtn").onclick = stop;
+document.getElementById("vol").oninput = (e) => { if (master) master.gain.value = +e.target.value; };
+document.getElementById("copy").onclick = () => navigator.clipboard?.writeText(document.getElementById("picks").textContent);
+render();
+
+// For checking: renders each loop silently (no sound comes out) and reports its loudness.
+window.labMeasure = async (secs = 10) => {
+  const res = [];
+  for (const tr of TRACKS) {
+    const sr = 22050, c = new OfflineAudioContext(1, sr * secs, sr), out = c.createGain();
+    out.gain.value = 1.6 * (TRIM[tr.id] ?? 1); out.connect(c.destination);
+    let t = 0.05, n = 0; const s = {};
+    try {
+      while (t < secs) { t += tr.bar(c, out, t, n++, s); }
+      const d = (await c.startRendering()).getChannelData(0);
+      let peak = 0, sum = 0;
+      for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; sum += v * v; }
+      res.push({ id: tr.id, rms: +Math.sqrt(sum / d.length).toFixed(4), peak: +peak.toFixed(3) });
+    } catch (err) { res.push({ id: tr.id, error: String(err) }); }
+  }
+  return res;
+};
+</script>
+</body>
+</html>

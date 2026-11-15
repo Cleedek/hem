@@ -48,12 +48,11 @@ function quiet(c: BaseAudioContext): GainNode {
 }
 
 // ---------- music ----------
-// Music made in code, in five moods (piano, spa, beat, lofi, arcade). It has its own switch, separate from the sound effects.
+// Music made in code, in eight moods (piano, spa, four beats, lofi, arcade). It has its own switch, separate from the sound effects.
 
 let musicOn = false;
 let musicTimer = 0;
 let musicOut: GainNode | null = null;
-let last = 2;
 let beat = 0;
 
 
@@ -73,9 +72,9 @@ function pianoNote(c: AudioContext, out: AudioNode, freq: number, at: number, ga
   }
 }
 
-// Three moods to pick from in the menu. Each one schedules a little ahead and says when to come back.
-export type MusicStyle = "piano" | "spa" | "beat" | "lofi" | "arcade";
-export const MUSIC_STYLES: MusicStyle[] = ["lofi", "beat", "arcade", "piano", "spa"];
+// The moods to pick from in the menu. Each one schedules a little ahead and says when to come back.
+export type MusicStyle = "piano" | "spa" | "beat" | "house" | "twostep" | "boombap" | "lofi" | "arcade";
+export const MUSIC_STYLES: MusicStyle[] = ["lofi", "beat", "house", "twostep", "boombap", "arcade", "piano", "spa"];
 let style: MusicStyle = "lofi"; // the default
 let nextAt = 0; // when the next bar of the beat starts, in audio time
 export function setMusicStyle(m: string | null | undefined) {
@@ -98,102 +97,38 @@ export function setMusicStyle(m: string | null | undefined) {
 }
 export const musicStyle = () => style;
 
-// The piano: a cheerful little tune in C major at a walking pace, played low and warm. The left hand bounces (low note, chord,
-// low note, chord), the right hand plays a short melody. The melody is made up fresh, but it repeats in the
-// shape of a song (A A B A over sixteen bars), so it sounds like a tune and not like notes picked at random.
+// The piano: a jazz lounge trio feel. A swung walking bass, short chord jabs, a soft ride and brushes, and a relaxed tune
+// over a ii-V-I in C (Dm7, G7, Cmaj7, with an A7 to lead back round). Eight bars, then it starts again.
 const midi = (m: number) => 440 * 2 ** ((m - 69) / 12);
-const PIANO_BPM = 116;
-// Each chord: the low note, and the three notes of the chord just below the middle of the keyboard (a deep, warm piano).
-const CHORD = {
-  C: { low: 36, notes: [52, 55, 60] },
-  F: { low: 41, notes: [53, 57, 60] },
-  G: { low: 43, notes: [50, 55, 59] },
-  Am: { low: 45, notes: [52, 57, 60] },
-  Dm: { low: 38, notes: [50, 53, 57] },
-};
-type ChordName = keyof typeof CHORD;
-const PIANO_A: ChordName[] = ["C", "F", "G", "C"];
-const PIANO_B: ChordName[] = ["Am", "F", "Dm", "G"];
-const PIANO_FORM = ["A", "A", "B", "A"];
-// Where the melody notes fall in a bar of eight eighths (1 = a note starts there).
-const PIANO_RHYTHMS = [
-  [1, 0, 1, 1, 0, 1, 1, 0],
-  [1, 1, 1, 0, 1, 0, 1, 0],
-  [1, 0, 0, 1, 1, 1, 1, 0],
-  [1, 0, 1, 0, 1, 1, 0, 1],
-  [0, 1, 1, 1, 0, 1, 1, 0],
+// Each bar: the chord (played without its root, the way a jazz pianist does), the four walking bass notes, and the tune
+// as [eighth it starts on, note, length in eighths].
+const JAZZ: { chord: number[]; bass: number[]; tune: [number, number, number][] }[] = [
+  { chord: [53, 57, 60, 64], bass: [38, 41, 45, 44], tune: [[0, 69, 1], [1, 72, 1], [2, 76, 2], [4, 74, 1], [5, 72, 1], [6, 69, 2]] },
+  { chord: [53, 57, 59, 64], bass: [43, 38, 41, 37], tune: [[0, 71, 3], [3, 74, 1], [4, 77, 1], [5, 76, 1], [6, 74, 2]] },
+  { chord: [52, 55, 59, 62], bass: [36, 40, 43, 46], tune: [[0, 76, 6], [6, 79, 1], [7, 76, 1]] },
+  { chord: [55, 58, 61, 65], bass: [45, 49, 52, 39], tune: [[0, 73, 2], [2, 76, 1], [3, 79, 1], [4, 77, 2], [6, 76, 2]] },
+  { chord: [53, 57, 60, 64], bass: [38, 41, 45, 44], tune: [[0, 74, 1], [1, 77, 1], [2, 81, 3], [5, 79, 1], [6, 77, 2]] },
+  { chord: [53, 57, 59, 64], bass: [43, 38, 41, 37], tune: [[0, 76, 1], [1, 74, 1], [2, 71, 2], [4, 67, 2], [6, 69, 1], [7, 71, 1]] },
+  { chord: [52, 55, 59, 62], bass: [36, 40, 43, 45], tune: [[0, 72, 2], [2, 76, 2], [4, 79, 2], [6, 83, 2]] },
+  { chord: [52, 55, 59, 62], bass: [36, 43, 40, 39], tune: [[0, 81, 4], [4, 79, 4]] },
 ];
-const C_MAJOR = [55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76]; // G3 up to E5
-type PianoNoteAt = { slot: number; m: number; len: number };
-let pianoTunes: Record<string, PianoNoteAt[][]> = {};
-// Four bars of melody over the chords: each bar starts on a note of its chord, then mostly steps along the scale,
-// climbing in the first half and coming home in the last bar, which ends on a long chord note.
-function pianoPhrase(chords: ChordName[]): PianoNoteAt[][] {
-  let at = C_MAJOR.indexOf(64);
-  return chords.map((name, bar) => {
-    const rhythm = PIANO_RHYTHMS[Math.floor(Math.random() * PIANO_RHYTHMS.length)];
-    const tones = CHORD[name].notes.map((n) => n % 12);
-    const slots = rhythm.flatMap((on, i) => (on ? [i] : []));
-    const last = bar === chords.length - 1;
-    const notes: PianoNoteAt[] = [];
-    slots.forEach((slot, k) => {
-      if (k === 0 || (last && k === slots.length - 1)) {
-        // land on the chord note nearest to where the tune is
-        const fits = (j: number) => j >= 0 && j < C_MAJOR.length && tones.includes(C_MAJOR[j] % 12);
-        for (let d = 0; d < C_MAJOR.length; d++) {
-          const j = [at + d, at - d].find(fits);
-          if (j !== undefined) {
-            at = j;
-            break;
-          }
-        }
-      } else {
-        const up = bar < 2 ? [1, 1, 2, -1] : [-1, -1, 1, -2];
-        at = Math.max(0, Math.min(C_MAJOR.length - 1, at + up[Math.floor(Math.random() * up.length)]));
-      }
-      const next = slots[k + 1] ?? 8;
-      notes.push({ slot, m: C_MAJOR[at], len: last && k === slots.length - 1 ? 1.8 : (next - slot) * 0.32 });
-    });
-    return notes;
-  });
-}
 function pianoStep(c: AudioContext, out: AudioNode): number {
-  const eighth = 60 / PIANO_BPM / 2;
+  const quarter = 60 / 104; // 104 beats a minute
+  const eighth = quarter / 2;
+  const swing = eighth / 3; // every second eighth comes a third late: the swing
+  const at = (slot: number) => nextAt + slot * eighth + (slot % 2 ? swing : 0);
   if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
-  const bar = beat % 16;
-  if (bar === 0 || !pianoTunes.A) pianoTunes = { A: pianoPhrase(PIANO_A), B: pianoPhrase(PIANO_B) }; // a new tune every sixteen bars
-  const part = PIANO_FORM[Math.floor(bar / 4)];
-  const chord = CHORD[(part === "A" ? PIANO_A : PIANO_B)[bar % 4]];
-  const t = nextAt;
-  // Left hand: oom-pah.
-  pianoNote(c, out, midi(chord.low), t, 0.06, 1.3);
-  pianoNote(c, out, midi(chord.low + 7), t + eighth * 4, 0.05, 1.2);
-  for (const slot of [2, 6]) for (const n of chord.notes) pianoNote(c, out, midi(n), t + eighth * slot + 0.008, 0.018, 0.5);
-  // Right hand: the tune, a little swung, and a bright extra octave on the last note of each half.
-  for (const n of pianoTunes[part][bar % 4]) {
-    const at = t + eighth * n.slot + (n.slot % 2 ? eighth * 0.12 : 0);
-    pianoNote(c, out, midi(n.m), at, 0.05, n.len + 0.6);
-    if (bar % 8 === 7 && n.len > 1) pianoNote(c, out, midi(n.m + 12), at + 0.01, 0.02, n.len);
-  }
-  nextAt += eighth * 8;
+  const bar = JAZZ[beat % JAZZ.length];
+  bar.bass.forEach((m, k) => pianoNote(c, out, midi(m), nextAt + k * quarter, 0.055, quarter * 1.1));
+  for (const slot of [0, 3]) for (const m of bar.chord) pianoNote(c, out, midi(m), at(slot) + 0.006, 0.014, 0.35);
+  for (const slot of [0, 2, 3, 4, 6, 7]) hat(c, out, at(slot), slot % 2 ? 0.005 : 0.008);
+  for (const slot of [2, 6]) brush(c, out, at(slot), 0.012);
+  for (const [slot, m, len] of bar.tune) pianoNote(c, out, midi(m), at(slot), 0.045, len * eighth + 0.4);
+  nextAt += quarter * 4;
   beat++;
   return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
 }
 
-// A singing bowl: two sines a hair apart, so the sound slowly breathes, with a very long fade.
-function bowl(c: AudioContext, out: AudioNode, freq: number, at: number, gain: number, dur: number) {
-  for (const [f, share] of [[freq, 1], [freq * 1.004, 0.7], [freq * 2.76, 0.12]] as const) {
-    const osc = c.createOscillator();
-    const g = quiet(c);
-    osc.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(gain * share, at + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    osc.connect(g).connect(out);
-    osc.start(at);
-    osc.stop(at + dur + 0.05);
-  }
-}
 // A plucked zither, like the Vietnamese đàn tranh: a bright quick start and a long ring, and the note slides
 // up into its pitch the way a player presses the string. Long notes get a little vibrato.
 function zither(c: AudioContext, out: AudioNode, freq: number, at: number, gain: number, dur: number) {
@@ -227,38 +162,47 @@ function zither(c: AudioContext, out: AudioNode, freq: number, at: number, gain:
     osc.stop(at + dur / mult + 0.05);
   }
 }
-// G major five-note scale (G A B D E), bright and open, the sound of a lot of East Asian folk music.
-const SPA = [293.66, 329.63, 392, 440, 493.88, 587.33, 659.25, 783.99, 880];
-const SPA_BASS = [98, 82.41, 65.41, 73.42]; // G, E, C, D: one bar each, a warm, hopeful turn
-// Where the melody notes fall in a bar of eight eighths. Some bars are busy, some leave room to breathe.
-const SPA_RHYTHMS = [
-  [0, 2, 3, 4, 6],
-  [0, 1, 2, 4, 6, 7],
-  [0, 3, 4, 6],
-  [0, 2, 4, 5, 6],
-  [0, 4, 6, 7],
+// The spa: a bamboo garden in A minor's five-note scale (A C D E G). A low kalimba pattern, soft wood clicks,
+// a low zither string, and a zither tune answering on top.
+const KALIMBA_A = [57, 64, 60, 64, 57, 64, 62, 64];
+const KALIMBA_G = [55, 62, 60, 62, 55, 62, 64, 62];
+const SPA_BARS: { kalimba: number[]; root: number; tune: [number, number, number][] }[] = [
+  { kalimba: KALIMBA_A, root: 45, tune: [[0, 76, 2], [2, 74, 1], [3, 72, 1], [4, 69, 4]] },
+  { kalimba: KALIMBA_A, root: 45, tune: [[2, 72, 2], [4, 74, 2], [6, 76, 2]] },
+  { kalimba: KALIMBA_G, root: 43, tune: [[0, 79, 2], [2, 76, 2], [4, 74, 4]] },
+  { kalimba: KALIMBA_G, root: 43, tune: [[0, 72, 2], [2, 74, 2], [4, 69, 4]] },
 ];
-
-// The spa: an unhurried, melodic tune on a plucked zither over a soft low string, with a bowl now and then.
+// A short pure tone that fades out: the base of the kalimba and the wood block.
+function ping(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, type: OscillatorType = "sine") {
+  const osc = c.createOscillator();
+  const g = quiet(c);
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(out);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+// A kalimba (thumb piano): a soft round note with a quick metallic tick on top.
+function kalimba(c: AudioContext, out: AudioNode, freq: number, at: number, gain: number, dur: number) {
+  ping(c, out, freq, at, dur, gain);
+  ping(c, out, freq * 5.4, at, 0.09, gain * 0.25);
+  ping(c, out, freq * 2, at, dur * 0.3, gain * 0.12);
+}
+function woodblock(c: AudioContext, out: AudioNode, at: number, gain: number) {
+  ping(c, out, 1150, at, 0.05, gain, "triangle");
+  ping(c, out, 2415, at, 0.02, gain * 0.3);
+}
 function spaStep(c: AudioContext, out: AudioNode): number {
-  const eighth = 60 / 92 / 2; // 92 beats a minute: easy, not sleepy
+  const eighth = 60 / 92 / 2; // 92 beats a minute
   if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
-  const bar = beat % SPA_BASS.length;
-  const root = SPA_BASS[bar];
-  // A low string on the first beat and its fifth halfway, so the tune has something to stand on.
-  zither(c, out, root, nextAt, 0.05, eighth * 7);
-  zither(c, out, root * 1.5, nextAt + eighth * 4, 0.03, eighth * 4);
-  // The melody walks the scale in small steps; the last note of every fourth bar rests on the home note.
-  const rhythm = SPA_RHYTHMS[(beat * 3 + Math.floor(beat / 4)) % SPA_RHYTHMS.length];
-  rhythm.forEach((pos, k) => {
-    const lastOfPhrase = bar === 3 && k === rhythm.length - 1;
-    last = lastOfPhrase ? 2 : Math.max(0, Math.min(SPA.length - 1, last + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
-    const next = rhythm[k + 1] ?? 8;
-    const len = Math.max(0.35, (next - pos) * eighth * 1.6);
-    zither(c, out, SPA[last], nextAt + pos * eighth, 0.035, lastOfPhrase ? eighth * 6 : len);
-  });
-  // A bowl rings in softly at the start of every fourth bar, a little of the old calm.
-  if (bar === 0) bowl(c, out, SPA[5] * 2, nextAt, 0.008, eighth * 10);
+  const bar = SPA_BARS[beat % SPA_BARS.length];
+  bar.kalimba.forEach((m, i) => kalimba(c, out, midi(m), nextAt + i * eighth, i % 4 === 0 ? 0.03 : 0.02, 0.7));
+  for (const i of [3, 6]) woodblock(c, out, nextAt + i * eighth, 0.012);
+  zither(c, out, midi(bar.root), nextAt, 0.04, eighth * 7);
+  for (const [i, m, len] of bar.tune) zither(c, out, midi(m), nextAt + i * eighth, 0.032, Math.max(0.4, len * eighth * 1.5));
   nextAt += eighth * 8;
   beat++;
   return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
@@ -268,7 +212,7 @@ function spaStep(c: AudioContext, out: AudioNode): number {
 let noise: AudioBuffer | null = null;
 function noiseBuffer(c: AudioContext): AudioBuffer {
   if (!noise || noise.sampleRate !== c.sampleRate) {
-    noise = c.createBuffer(1, c.sampleRate * 0.1, c.sampleRate);
+    noise = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate); // long enough for an open hat or a clap
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
@@ -289,13 +233,13 @@ function hat(c: AudioContext, out: AudioNode, at: number, gain: number) {
   src.start(at);
   src.stop(at + 0.06);
 }
-function kick(c: AudioContext, out: AudioNode, at: number) {
+function kick(c: AudioContext, out: AudioNode, at: number, gain = 0.12) {
   const osc = c.createOscillator();
   const g = quiet(c);
   osc.frequency.setValueAtTime(140, at);
   osc.frequency.exponentialRampToValueAtTime(45, at + 0.12);
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(0.12, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
   osc.connect(g).connect(out);
   osc.start(at);
@@ -339,6 +283,117 @@ function beatStep(c: AudioContext, out: AudioNode): number {
   return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
 }
 
+// House: a steady deep-house groove in A minor. Kick on every beat, an open hat on the off-beat, a clap, chord stabs.
+const HOUSE: { chord: number[]; root: number }[] = [
+  { chord: [57, 60, 64, 67], root: 45 }, // A minor 7
+  { chord: [57, 60, 64, 67], root: 45 },
+  { chord: [57, 60, 62, 65], root: 38 }, // D minor 7
+  { chord: [55, 59, 62, 64], root: 40 }, // E minor 7
+];
+function houseStep(c: AudioContext, out: AudioNode): number {
+  const sixteenth = 60 / 122 / 4; // 122 beats a minute
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const bar = HOUSE[beat % HOUSE.length];
+  for (let i = 0; i < 16; i++) {
+    const at = nextAt + i * sixteenth;
+    if (i % 4 === 0) kick(c, out, at, 0.11);
+    if (i % 4 === 2) {
+      openHat(c, out, at, 0.016);
+      synth(c, out, midi(bar.root), at, sixteenth * 1.8, 0.05, 500);
+    } else hat(c, out, at, 0.004);
+    if (i === 4 || i === 12) clap(c, out, at, 0.03);
+  }
+  for (const i of beat % 2 ? [3, 6, 10] : [3, 10]) for (const m of bar.chord) synth(c, out, midi(m), nextAt + i * sixteenth, 0.22, 0.009, 2200);
+  nextAt += sixteenth * 16;
+  beat++;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
+}
+
+// Two-step: a skippy UK garage shuffle in E flat, a bass that wobbles in time and short chords.
+const TWOSTEP: { chord: number[]; root: number }[] = [
+  { chord: [55, 58, 62, 63], root: 39 }, // E flat major 7
+  { chord: [55, 58, 60, 63], root: 36 }, // C minor 7
+  { chord: [56, 60, 63, 65], root: 41 }, // F minor 7
+  { chord: [56, 58, 62, 65], root: 34 }, // B flat 7
+];
+// A saw bass whose filter opens and closes in time with the music.
+function wobble(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, rate: number) {
+  const osc = c.createOscillator();
+  const lp = c.createBiquadFilter();
+  const g = quiet(c);
+  const lfo = c.createOscillator();
+  const depth = c.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.value = freq;
+  lp.type = "lowpass";
+  lp.frequency.value = 420;
+  lp.Q.value = 6;
+  lfo.frequency.value = rate;
+  depth.gain.value = 300;
+  lfo.connect(depth).connect(lp.frequency);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.01);
+  g.gain.setValueAtTime(gain, at + dur * 0.8);
+  g.gain.linearRampToValueAtTime(0, at + dur);
+  osc.connect(lp).connect(g).connect(out);
+  osc.start(at);
+  lfo.start(at);
+  osc.stop(at + dur + 0.02);
+  lfo.stop(at + dur + 0.02);
+}
+function twostepStep(c: AudioContext, out: AudioNode): number {
+  const sixteenth = 60 / 132 / 4; // 132 beats a minute
+  const at = (i: number) => nextAt + i * sixteenth + (i % 2 ? sixteenth * 0.33 : 0); // the shuffle
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const bar = TWOSTEP[beat % TWOSTEP.length];
+  for (let i = 0; i < 16; i++) {
+    if (i === 0 || i === 10 || (i === 7 && beat % 2)) kick(c, out, at(i), 0.11);
+    if (i === 4 || i === 12) snare(c, out, at(i), 0.04, 0.1, 2000);
+    if (i % 4 === 2) hat(c, out, at(i), 0.014);
+    else if (i % 2) hat(c, out, at(i), 0.006);
+  }
+  wobble(c, out, midi(bar.root), at(0), sixteenth * 7, 0.035, 132 / 60);
+  wobble(c, out, midi(bar.root + 12), at(10), sixteenth * 5, 0.025, 132 / 30);
+  for (const i of [3, 9]) for (const m of bar.chord) keys(c, out, midi(m), at(i), sixteenth * 2.5, 0.012);
+  nextAt += sixteenth * 16;
+  beat++;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
+}
+
+// Boom bap: a laid-back hip-hop beat in C minor, dusty piano chords, a deep bass and a little riff every other bar.
+const BOOMBAP: { chord: number[]; root: number }[] = [
+  { chord: [55, 58, 60, 63], root: 36 }, // C minor 7
+  { chord: [55, 56, 60, 63], root: 32 }, // A flat major 7
+  { chord: [53, 56, 60, 63], root: 41 }, // F minor 7
+  { chord: [53, 55, 59, 62], root: 43 }, // G 7
+];
+const BOOMBAP_RIFFS: [number, number, number][][] = [
+  [[0, 75, 2], [3, 74, 2], [6, 72, 3], [10, 67, 4]],
+  [[0, 72, 2], [3, 75, 2], [6, 79, 2], [10, 77, 3], [13, 74, 2]],
+];
+function boombapStep(c: AudioContext, out: AudioNode): number {
+  const sixteenth = 60 / 90 / 4; // 90 beats a minute
+  const at = (i: number) => nextAt + i * sixteenth + (i % 2 ? sixteenth * 0.25 : 0); // a lazy swing
+  if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
+  const bar = BOOMBAP[beat % BOOMBAP.length];
+  for (let i = 0; i < 16; i++) {
+    if (i === 0 || i === 7 || i === 10) kick(c, out, at(i));
+    if (i === 4 || i === 12) snare(c, out, at(i), 0.045, 0.12);
+    if (i % 2 === 0) hat(c, out, at(i), i % 4 ? 0.008 : 0.013);
+  }
+  synth(c, out, midi(bar.root), at(0), sixteenth * 5, 0.055, 380);
+  synth(c, out, midi(bar.root), at(7), sixteenth * 2, 0.04, 380);
+  synth(c, out, midi(bar.root), at(10), sixteenth * 4, 0.05, 380);
+  bar.chord.forEach((m, k) => {
+    keys(c, out, midi(m), at(0) + k * 0.015, sixteenth * 7, 0.016);
+    keys(c, out, midi(m), at(6) + k * 0.015, sixteenth * 3, 0.01);
+  });
+  if (beat % 2) for (const [i, m, len] of BOOMBAP_RIFFS[Math.floor(beat / 2) % 2]) pianoNote(c, out, midi(m), at(i), 0.028, len * sixteenth + 0.3);
+  nextAt += sixteenth * 16;
+  beat++;
+  return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
+}
+
 // Lo-fi: a slow, lazy groove. Soft kick and snare with a swing, warm electric piano chords, a little vinyl hiss.
 const LOFI_CHORDS = [
   [220, 261.63, 329.63, 392], // A minor 7
@@ -367,20 +422,30 @@ function keys(c: AudioContext, out: AudioNode, freq: number, at: number, dur: nu
     lfo.stop(at + dur + 0.05);
   }
 }
-function snare(c: AudioContext, out: AudioNode, at: number, gain: number) {
-  noiseBuffer(c);
+function snare(c: AudioContext, out: AudioNode, at: number, gain: number, decay = 0.09, freq = 1800) {
+  noiseHit(c, out, at, "bandpass", freq, 1, gain, 0.002, decay);
+}
+// A short burst of filtered noise: the base of the hats, snares, claps and brushes.
+function noiseHit(c: AudioContext, out: AudioNode, at: number, type: BiquadFilterType, freq: number, q: number, gain: number, attack: number, decay: number) {
   const src = c.createBufferSource();
-  const bp = c.createBiquadFilter();
+  const f = c.createBiquadFilter();
   const g = quiet(c);
-  src.buffer = noise;
-  bp.type = "bandpass";
-  bp.frequency.value = 1800;
+  src.buffer = noiseBuffer(c);
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
   g.gain.setValueAtTime(0, at);
-  g.gain.linearRampToValueAtTime(gain, at + 0.002);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
-  src.connect(bp).connect(g).connect(out);
+  g.gain.linearRampToValueAtTime(gain, at + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+  src.connect(f).connect(g).connect(out);
   src.start(at);
-  src.stop(at + 0.1);
+  src.stop(at + attack + decay + 0.03);
+}
+const openHat = (c: AudioContext, out: AudioNode, at: number, gain: number) => noiseHit(c, out, at, "highpass", 8000, 1, gain, 0.002, 0.18);
+const brush = (c: AudioContext, out: AudioNode, at: number, gain: number) => noiseHit(c, out, at, "bandpass", 4000, 0.6, gain, 0.01, 0.09);
+function clap(c: AudioContext, out: AudioNode, at: number, gain: number) {
+  // Three quick bursts, the last one rings: hands that do not quite clap together.
+  for (let k = 0; k < 3; k++) noiseHit(c, out, at + k * 0.011, "bandpass", 1500, 1.2, gain * (k === 2 ? 1 : 0.6), 0.002, k === 2 ? 0.13 : 0.01);
 }
 function lofiStep(c: AudioContext, out: AudioNode): number {
   const eighth = 60 / 78 / 2; // 78 beats a minute
@@ -405,40 +470,58 @@ function lofiStep(c: AudioContext, out: AudioNode): number {
   return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
 }
 
-// Arcade: a quick, cheerful tune in square waves, like an old handheld console.
-function chip(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, type: OscillatorType = "square") {
+// Arcade: "ninja dash", a fast, sneaky tune in the Japanese hirajoshi scale (E F# G B C) on a thin pulse wave,
+// like an old console, over a driving bass.
+let pulse12: { ctx: BaseAudioContext; wave: PeriodicWave } | null = null;
+function pulseWave(c: AudioContext): PeriodicWave {
+  // A square wave that is "on" only an eighth of the time: thinner and more nasal than a plain square.
+  if (pulse12?.ctx !== c) {
+    const n = 48;
+    const real = new Float32Array(n);
+    for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(Math.PI * k * 0.125);
+    pulse12 = { ctx: c, wave: c.createPeriodicWave(real, new Float32Array(n)) };
+  }
+  return pulse12.wave;
+}
+function chip(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, type: OscillatorType | "pulse" = "square") {
   const osc = c.createOscillator();
   const g = quiet(c);
-  osc.type = type;
+  if (type === "pulse") osc.setPeriodicWave(pulseWave(c));
+  else osc.type = type;
   osc.frequency.value = freq;
-  g.gain.setValueAtTime(gain, at);
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.003);
   g.gain.setValueAtTime(gain, at + dur * 0.7);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   osc.connect(g).connect(out);
   osc.start(at);
   osc.stop(at + dur + 0.02);
 }
-// Two bars of tune each round, picked from four phrases. 0 = rest. C major, a bright five-note scale.
-const ARCADE_TUNES = [
-  [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33],
-  [523.25, 0, 523.25, 587.33, 659.25, 0, 783.99, 0],
-  [880, 783.99, 659.25, 783.99, 659.25, 587.33, 523.25, 0],
-  [587.33, 659.25, 587.33, 523.25, 440, 523.25, 587.33, 0],
+// One bar per row, eight eighths each, 0 = rest. The last bar climbs up before it starts again.
+const NINJA_TUNE = [
+  [76, 0, 79, 78, 76, 71, 72, 71],
+  [76, 0, 79, 83, 84, 83, 79, 78],
+  [79, 78, 76, 72, 71, 72, 76, 0],
+  [71, 72, 71, 67, 66, 67, 64, 0],
+  [76, 0, 79, 78, 76, 71, 72, 71],
+  [76, 0, 79, 83, 84, 83, 79, 78],
+  [79, 78, 76, 72, 71, 72, 76, 0],
+  [76, 78, 79, 83, 84, 0, 88, 0],
 ];
-const ARCADE_BASS = [130.81, 110, 87.31, 98]; // C, A, F, G
+const NINJA_BASS = [28, 28, 24, 23]; // E, E, C, B
 function arcadeStep(c: AudioContext, out: AudioNode): number {
-  const eighth = 60 / 140 / 2; // 140 beats a minute
+  const eighth = 60 / 156 / 2; // 156 beats a minute
   if (nextAt < c.currentTime + 0.05) nextAt = c.currentTime + 0.1;
-  const tune = ARCADE_TUNES[(beat + Math.floor(beat / 4)) % ARCADE_TUNES.length];
-  const root = ARCADE_BASS[beat % ARCADE_BASS.length];
+  const tune = NINJA_TUNE[beat % NINJA_TUNE.length];
+  const root = NINJA_BASS[beat % NINJA_BASS.length];
   for (let i = 0; i < 8; i++) {
     const at = nextAt + i * eighth;
-    if (tune[i]) chip(c, out, tune[i], at, eighth * 0.85, 0.014);
-    chip(c, out, i % 2 ? root * 2 : root, at, eighth * 0.6, 0.03, "triangle"); // a jumping bass
-    if (i % 2 === 1) hat(c, out, at, 0.012);
+    if (tune[i]) chip(c, out, midi(tune[i]), at, eighth * 0.8, 0.012, "pulse");
+    chip(c, out, midi(root + (i % 2 ? 12 : 0)), at, eighth * 0.6, 0.035, "triangle"); // the bass jumps an octave
+    if (i === 0 || i === 4) kick(c, out, at, 0.08);
+    if (i === 2 || i === 6) snare(c, out, at, 0.025, 0.05, 3200);
+    else hat(c, out, at, 0.007);
   }
-  // A sparkle at the end of every fourth round.
-  if (beat % 4 === 3) [1046.5, 1318.51, 1567.98].forEach((f, k) => chip(c, out, f, nextAt + eighth * 6 + k * 0.05, 0.08, 0.008));
   nextAt += eighth * 8;
   beat++;
   return Math.max(50, (nextAt - c.currentTime - 0.25) * 1000);
@@ -455,7 +538,7 @@ function musicStep() {
       musicOut.connect(c.destination);
     }
     musicOut.gain.setTargetAtTime(musicVol * 1.6, c.currentTime, 0.4);
-    const steps = { piano: pianoStep, spa: spaStep, beat: beatStep, lofi: lofiStep, arcade: arcadeStep };
+    const steps = { piano: pianoStep, spa: spaStep, beat: beatStep, house: houseStep, twostep: twostepStep, boombap: boombapStep, lofi: lofiStep, arcade: arcadeStep };
     wait = steps[style](c, musicOut);
   } else nextAt = 0;
   musicTimer = window.setTimeout(musicStep, wait);
