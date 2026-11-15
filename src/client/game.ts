@@ -435,12 +435,11 @@ function renderTank(id: "water" | "gas", days: number, quiet = false) {
 
 // How to play: one small picture and one short line per step. The pictures use the game's own colours and icons.
 const HOW: { art: string; color: string; dark?: boolean; title: string; text: string }[] = [
-  { art: "grab", color: CONFIG.items.eggs.color, title: "Unpack", text: "Drag the delivery into the fridge and onto the shelf." },
-  { art: "ring", color: CONFIG.items.noodles.color, title: "Watch the days", text: "Every item shows how long it still lasts." },
-  { art: "basket", color: CONFIG.items.rice.color, title: "Order for tomorrow", text: "It arrives in the morning.<br>Too much? Drag it down to sell it." },
-  { art: "water", color: "var(--water)", dark: true, title: "Keep the water", text: "Your streak counts the days with water<br>in the barrel." },
-  { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little and vote on what the neighbours order." },
-  { art: "next", color: "#26262B", dark: true, title: "Want more?", text: "After your day, keep playing solo." },
+  { art: "grab", color: CONFIG.items.eggs.color, title: "Unpack", text: "Into the fridge and onto the shelf." },
+  { art: "ring", color: CONFIG.items.noodles.color, title: "Watch the days", text: "Days left, on every item." },
+  { art: "basket", color: CONFIG.items.rice.color, title: "Order for tomorrow", text: "Arrives next morning." },
+  { art: "water", color: "var(--water)", dark: true, title: "Keep the water", text: "No water, no streak." },
+  { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little, vote." },
 ];
 $("#how-steps").innerHTML = HOW.map((h) => {
   const pic = h.art === "ring" ? `<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7" opacity=".25"/><circle cx="10" cy="10" r="7" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 10 10)"/></svg>` : icon(h.art);
@@ -782,6 +781,7 @@ function familyTips(): string[] {
     t("A special at home makes everyone a little happier."),
     t("Anything missing makes them sadder."),
     t("Everyone craves something different each day. The order shows tomorrow's cravings."),
+    t("Getting what they crave makes them happier."),
     t("A family feast makes everyone fully happy."),
     t`The whole family fully happy: +${short(CONFIG.joy.bonus)} every morning.`,
   ];
@@ -1179,6 +1179,8 @@ function renderOrder() {
   };
   // How long what is at home lasts: a little house and the days ("⌂ 6 days"). Warnings stay in words.
   const home = (n: number | string) => `<span class="sub-home">${icon("house")}${n}</span>`;
+  // How long a new piece keeps: a little leaf and the days ("🍃 3 days"), so it does not read like the house.
+  const fresh = (n: number) => `<span class="sub-fresh" title="${t`Stays fresh ${plural(n, "day")}`}">${icon("greens")}${plural(n, "day")}</span>`;
   const list = $("#order-list");
   list.innerHTML = "";
   // Today's special is always on top, marked as the offer of the day. Then everything else in groups,
@@ -1193,14 +1195,15 @@ function renderOrder() {
     const optional = G.OPTIONAL.has(id);
     // Two different things, said two different ways: "⌂ 2 days" is how long what you have lasts,
     // "Stays fresh 2 days" is how long a new piece keeps.
-    let sub = now <= 0 ? t("None at home") : now === 1 ? t("Runs out tonight") : home(plural(now, "day"));
+    // Nothing at home is only worth saying for what the family needs; drinks and snacks just show no house.
+    let sub = now <= 0 ? (optional ? "" : t("None at home")) : now === 1 ? t("Runs out tonight") : home(plural(now, "day"));
     if (G.onTheWay(state, id)) sub = t("On its way, arrives tomorrow"); // held up by yesterday's rain
-    if (sp) sub = t`Stays fresh ${plural(sp.freshDays, "day")} · up to ${CONFIG.specialMax}`;
+    if (sp) sub = `${fresh(sp.freshDays)} · ${t`up to ${CONFIG.specialMax}`}`;
     else if (id === "treats") sub = now > 0 ? `${home(plural(now, "day"))} · ${low(t("Cats get happier faster"))}` : t("Cats get happier faster");
     // Ordered: "⌂ 6 → 12 days", short enough for a phone now that − and the count take room.
     else if (qty && after !== now) sub = now > 1 ? `${home(now)} <b>→ ${plural(after, "day")}</b>` : `${sub} <b>→ ${after}</b>`;
     if (late) sub += ` <em>· ${t("a day late")}</em>`;
-    if (!sp) sub = cravers(id) + sub;
+    if (!sp) sub = sub ? cravers(id) + sub : cravers(id).replace(/ · $/, ""); // no dot after the craving when nothing follows
     return orderRow({
       name: t(sp ? sp.name : G.nameOf(id)),
       tag: sp ? `${icon("tag")}<span>${t("Today's special")}</span>` : undefined,
@@ -1219,7 +1222,7 @@ function renderOrder() {
   const produceRow = (p: G.Produce) =>
     orderRow({
       name: t(p.name),
-      sub: cravers(p.name) + t`Stays fresh ${plural(p.freshDays, "day")}`,
+      sub: cravers(p.name) + fresh(p.freshDays),
       price: G.producePrice(state, p.name),
       cheap: todayId === "sale",
       qty: G.produceCount(state, p.name),
@@ -1251,17 +1254,17 @@ function renderOrder() {
   for (const p of G.PRODUCE.filter((p) => p.group === "veg")) list.appendChild(produceRow(p));
   heading(t("Fruit"), t("One square of the shape is one portion")); // said once here: the rows are too narrow on a phone
   for (const p of G.PRODUCE.filter((p) => p.group === "fruit")) list.appendChild(produceRow(p));
-  heading(t("Drinks and snacks"), t("Nobody needs them, but someone may crave one"));
+  heading(t("Drinks and snacks"));
   for (const id of ["beer", "wine", "chips", "crackers"] as const) list.appendChild(supplyRow(id));
   heading(t("For the cats"));
   for (const id of ["kibble", "catfood", "treats"] as const) list.appendChild(supplyRow(id));
 
   grewRow = "";
-  const tm = tomorrow();
-  $("#forecast").innerHTML = `<i style="background:${tm.color}"></i><div><b>${tm.title}</b><span>${tm.text}</span></div>`;
+  // Tomorrow's event as the same small card the day card shows; tapping it gives the full sentence.
+  $("#forecast").innerHTML = eventCard(G.eventFor(state.cal + 1), t("Tomorrow"), false);
 }
 
-// Tomorrow's event, said the same way on the order screen and on the card of the day.
+// Tomorrow's event (the card of the day uses it to warn about water in a heat wave).
 function tomorrow() {
   const ev = CONFIG.events[G.eventFor(state.cal + 1)];
   return { color: ev.color, title: t`Tomorrow · ${t(ev.name)}`, text: t(ev.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"))), heat: G.eventFor(state.cal + 1) === "heat" };
@@ -1304,7 +1307,7 @@ function renderAlley(reveal = false) {
     <div class="a-chips">
       ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${alleyName(k)}</button>`).join("")}
     </div>
-    <div class="a-hint" id="give-hint">${gave ? t("Thank you. The alley got this from you.") : t("Costs you one day of that supply. You need at least two.")}</div>
+    <div class="a-hint" id="give-hint">${gave ? t("Thank you. The alley got this from you.") : ""}</div>
 
     <h3 class="a-title">${t("What should the alley order?")}</h3>
     <div class="a-votes${vote ? "" : " open"}">
@@ -1319,10 +1322,10 @@ function renderAlley(reveal = false) {
     </div>
     <div class="a-hint">${
       !vote
-        ? `${t("Tap one to vote. The winner gets more stock tonight.")} ${t`Vote with the majority and get ${dong(CONFIG.alley.voteBonus)} tomorrow.`}`
+        ? t`Pick the winner: +${short(CONFIG.alley.voteBonus)} tomorrow.`
         : G.votesFor(state, vote) >= most
-          ? t`Most of the alley agrees with you so far. If it stays that way, you get ${dong(CONFIG.alley.voteBonus)} tomorrow.`
-          : t`Most of the alley wants ${low(alleyName(G.ALLEY_KINDS.find((k) => G.votesFor(state, k) === most)!))} so far. No ${dong(CONFIG.alley.voteBonus)} tomorrow unless your pick catches up.`
+          ? t`Leading · +${short(CONFIG.alley.voteBonus)} tomorrow`
+          : t`Behind · +${short(CONFIG.alley.voteBonus)} if it wins`
     }</div>
     ${
       realAlley() && streaks?.leaders.length
@@ -1429,7 +1432,7 @@ function renderCard() {
   }
   $("#card").classList.toggle("is-daily", !state.solo);
   $("#card-note").textContent = state.solo
-    ? t("Solo game. Nothing here changes your streak or the alley.")
+    ? t("Solo · doesn't count")
     : t("Done for today. Your next delivery comes tomorrow.");
   $("#card-bored").classList.toggle("hidden", state.solo);
   $("#card-next").textContent = state.solo ? t("Next day") : solo ? t`Continue solo · Day ${solo.day}` : t("Keep playing solo");
@@ -1473,7 +1476,14 @@ function renderCard() {
   $("#card-body").innerHTML =
     sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}${REDUCED ? "" : " wait"}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
     (state.solo && state.today.fast !== undefined ? `<div class="c-speed${state.today.fast ? " ok" : ""}"><i></i><span>${t`Time ${clock(state.today.ms ?? 0)}`}</span><b>${state.today.fast ? `+${short(state.today.fast)}` : "0"}</b></div>` : "") +
-    `<div class="c-foot"><span><b>${state.streak}</b> ${form(state.streak, "streak")}</span><span>${t`Cat moments ${`<b>${state.moments?.length ?? 0}</b>`} of ${CAT_SCENES}`}</span><span>${t`Alley stocked ${`<b>${a.held}</b>`} of ${CONFIG.alley.weekGoal} nights`}</span></div>`;
+    // Three small figures, each an icon and a number; the full sentence is the label (tooltip, screen reader).
+    `<div class="c-foot">${[
+      ["water", `${state.streak} ${form(state.streak, "streak")}`, `<b>${state.streak}</b>`],
+      ["paw", t`Cat moments ${state.moments?.length ?? 0} of ${CAT_SCENES}`, `<b>${state.moments?.length ?? 0}</b>/${CAT_SCENES}`],
+      ["handshake", t`Alley stocked ${a.held} of ${CONFIG.alley.weekGoal} nights`, `<b>${a.held}</b>/${CONFIG.alley.weekGoal}`],
+    ]
+      .map(([art, label, fig]) => `<span role="img" title="${label}" aria-label="${label}">${icon(art)}<span>${fig}</span></span>`)
+      .join("")}</div>`;
   if (REDUCED) return;
 
   // The result arrives one line at a time: each part you earned rings a note higher and adds to the score.
@@ -1608,16 +1618,23 @@ function showMorning(report: G.Report | null) {
     if (report.catsLeft) body.push(line("bad", t("The cats went to the neighbours"), t("Three mornings without food. They come home when there is cat food again."), undefined, "paw"));
     if (report.catsBack) body.push(line("surprise", t("The cats came home"), t("Banh Mi and Poki smelled the cat food."), "var(--good)", "paw"));
     // The cats: a new moment is good news.
-    if (catNote > 0) body.push(line("surprise", t("New cat moment"), t`Banh Mi and Poki, ${catNote} of ${CAT_SCENES} moments seen.`, "var(--good)", "paw"));
+    if (catNote > 0) body.push(line("surprise", t("New cat moment"), `${catNote}/${CAT_SCENES}`, "var(--good)", "paw"));
     catNote = 0;
     // The family: fully happy pays; otherwise who is happier or sadder than yesterday.
     const jb = report.joyBefore;
     const ja = G.joyOf(state);
-    const up = G.MEMBERS.filter((m) => ja[m] > jb[m]).map((m) => memberName(m));
-    const down = G.MEMBERS.filter((m) => ja[m] < jb[m]).map((m) => memberName(m));
+    const upM = G.MEMBERS.filter((m) => ja[m] > jb[m]);
+    const downM = G.MEMBERS.filter((m) => ja[m] < jb[m]);
+    const up = upM.map((m) => memberName(m));
+    const down = downM.map((m) => memberName(m));
+    // Who is happier or sadder, as their faces with an arrow; the sentence stays for screen readers.
+    const said = [down.length ? t`Less happy: ${listOf(down)}.` : "", up.length ? t`Happier: ${listOf(up)}.` : ""].join(" ").trim();
+    const faces = `<span class="m-faces" role="img" aria-label="${said}">${[...downM.map((m) => [m, "down"]), ...upM.map((m) => [m, "up"])]
+      .map(([m, dir]) => `<span class="m-face ${dir}">${joyFace(m as G.Member, ja[m as G.Member], 20)}<i>${dir === "up" ? "↑" : "↓"}</i></span>`)
+      .join("")}</span>`;
     if (report.joyBonus) body.push(line("surprise", t("A happy family"), t("Everyone is fully happy."), "var(--good)", "heart", report.joyBonus));
-    else if (down.length) body.push(line("warn key", t("Long faces"), [t`Less happy: ${listOf(down)}.`, up.length ? t`Happier: ${listOf(up)}.` : ""].join(" ").trim(), undefined, "heart"));
-    else if (up.length) body.push(line("surprise", t("Smiles at home"), t`Happier: ${listOf(up)}.`, "var(--good)", "heart"));
+    else if (down.length) body.push(line("warn key", t("Long faces"), faces, undefined, "heart"));
+    else if (up.length) body.push(line("surprise", t("Smiles at home"), faces, "var(--good)", "heart"));
     // You voted with the majority: a small reward, green like all good news.
     if (report.voteBonus) body.push(line("surprise", t("Your vote won"), t("The alley ordered what you voted for."), "var(--good)", "cash", report.voteBonus));
     // What the night took, in words. The same things then leave the kitchen when this sheet closes.
@@ -1633,7 +1650,7 @@ function showMorning(report: G.Report | null) {
     body.push(
       report.delivered.length
         ? line("in", t("Delivered"), report.delivered.map((d) => (d.count > 1 ? `${d.count} × ${t(d.name)}` : t(d.name))).join(", "), undefined, "truck")
-        : line("mute", t("No delivery"), report.delayed.length ? t("The rain held everything up.") : t("You ordered nothing yesterday."), undefined, "truck"),
+        : line("mute", t("No delivery"), "", undefined, "truck"),
     );
     if (report.delayed.length) body.push(line("warn", t("Held up by the rain"), t`Coming tomorrow: ${report.delayed.map((n) => t(n)).join(", ")}.`, undefined, "rain"));
     const off = report.wentOff ?? [];
@@ -1642,13 +1659,15 @@ function showMorning(report: G.Report | null) {
     if (off.length) body.push(line("bad", t("Went off on the shelf"), `${off.map((n) => t(n)).join(", ")}. ${t("Once opened, it belongs in the fridge.")}`, undefined, "trash"));
     const warm = state.items.filter((i) => (report.openedIds ?? []).includes(i.id) && G.goingOff(i)).map((i) => t(i.name));
     if (warm.length) body.push(line("warn", t("Opened last night"), t`${warm.join(", ")}: move to the fridge today, or it goes off tonight.`, undefined, "alert"));
-    if (report.lost.length) body.push(line("bad", t("Left in the box"), `${report.lost.map((n) => t(n)).join(", ")}. ${t("Gone by morning.")}`, undefined, "trash"));
-    const out = report.out.filter((id) => id !== "water").map((id) => t(G.nameOf(id)));
+    const lost = report.lost.map((n) => t(n));
+    if (lost.length) body.push(line("bad", t("Left in the box"), lost.join(", "), undefined, "trash"));
+    // Whatever was just named as left in the box is not named again here.
+    const out = report.out.filter((id) => id !== "water").map((id) => t(G.nameOf(id))).filter((n) => !lost.includes(n));
     if (out.length) body.push(line("warn", t("You are out of"), out.join(", "), undefined, "alert"));
     body.push(
       report.alleyBadge
         ? line("in", t("The alley held for a week"), t("Everyone who chipped in gets a badge."), undefined, "handshake")
-        : line("mute", t("The alley"), t`The neighbours voted to order: ${low(alleyName(report.alleyWinner))}.`, undefined, "handshake"),
+        : line("mute", t`The alley ordered ${low(alleyName(report.alleyWinner))}`, "", undefined, "handshake"),
     );
     ok.textContent = G.boxCount(state) ? t("Unpack") : t("Start the day");
   }

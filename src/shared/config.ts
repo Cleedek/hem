@@ -19,20 +19,21 @@ export const CONFIG = {
   // Size of the two storage grids (columns x rows).
   grids: {
     fridge: { cols: 4, rows: 4 },
-    shelf: { cols: 4, rows: 2 },
+    shelf: { cols: 4, rows: 3 }, // 3 rows: the first delivery needs 10 squares of shelf
   },
 
   // The kitchen starts small and grows: the fridge and the shelf can be made taller, one row at a time, for money.
   // prices = what the first, second... extra row costs. max = how many extra rows each can get.
   // daily: true = the daily kitchen can grow too, false = only the solo kitchen.
   // The more rows, the smaller everything is drawn on a small phone.
-  expand: { prices: [150_000, 320_000, 550_000], max: { fridge: 2, shelf: 2 }, daily: true },
+  expand: { prices: [150_000, 320_000, 550_000], max: { fridge: 2, shelf: 1 }, daily: true },
   // A row of the fridge or the shelf filled from wall to wall pays this, once per row per day (no money from re-stacking).
   rowBonus: 1_000,
   // A family feast: possible after `streak` stocked days in a row, once every `every` days. Something to save money for.
   feast: { price: 180_000, streak: 5, every: 5 },
   // How happy the family is, 0 to `max` for each of dad, mum, the kid and the cats. Everyone starts at `start`.
-  // A special at home makes the people happier, anything missing makes them sadder, fed cats purr.
+  // A special at home and getting what they crave each make the people happier, a craving not met or anything
+  // missing makes them sadder, fed cats purr.
   // A feast makes everyone fully happy. Every night the whole family is fully happy, the kitchen gets `bonus`.
   joy: { start: 3, max: 5, bonus: 50_000 },
   // How long the family can go without. Water: mornings with an empty barrel in a row; the first one warns,
@@ -55,9 +56,9 @@ export const CONFIG = {
   tanks: {
     // size + unit are only for the label under the gauge (20 L barrel, 12 kg canister).
     // big = the bigger one from Upgrades: cost = what the upgrade costs once, then every refill has this size, lasts this long
-    // and costs this price (a little cheaper per day than the small one).
-    water: { name: "Water barrel", short: "Water", price: 30_000, lastsDays: 5, startDays: 1, size: 20, unit: "L", big: { cost: 200_000, size: 32, lastsDays: 8, price: 45_000 } },
-    gas: { name: "Gas canister", short: "Gas", price: 90_000, lastsDays: 14, startDays: 6, size: 12, unit: "kg", big: { cost: 260_000, size: 18, lastsDays: 21, price: 130_000 } },
+    // and costs this price (cheaper per day than the small one: water 5k a day instead of 6k, gas 5.7k instead of 6.4k).
+    water: { name: "Water barrel", short: "Water", price: 30_000, lastsDays: 5, startDays: 1, size: 20, unit: "L", big: { cost: 150_000, size: 32, lastsDays: 8, price: 40_000 } },
+    gas: { name: "Gas canister", short: "Gas", price: 90_000, lastsDays: 14, startDays: 6, size: 12, unit: "kg", big: { cost: 200_000, size: 18, lastsDays: 21, price: 120_000 } },
   },
 
   // The living room, where the family has dinner. It starts bare; every thing here is bought in Upgrades.

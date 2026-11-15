@@ -3097,3 +3097,19 @@ button {
 .speed.hidden { display: none; }
 /* The news boxes are as wide as the alert above them. */
 .ev-stack { margin-inline: -10px; }
+
+/* ---------- less text: faces, icons and figures instead of sentences ---------- */
+/* Morning: who is happier or sadder, as their faces with a small arrow. */
+.m-faces { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.m-line .m-faces .m-face { display: inline-flex; align-items: center; gap: 2px; color: inherit; }
+.m-face i { width: auto; height: auto; margin: 0; border-radius: 0; background: none; font-style: normal; font-weight: 600; font-size: 14px; }
+.m-face.down i { color: var(--bad-ink); }
+.m-face.up i { color: var(--good-ink); }
+/* Order: how long a new piece keeps, a leaf and the days (the house is what is at home). */
+.row-sub .sub-fresh .ico { color: var(--good); }
+/* Order: tomorrow's event as the same small card the day card shows. */
+#forecast { display: block; padding: 0; background: none; }
+/* Day card: streak, cat moments and alley nights as an icon and a number. */
+.c-foot { justify-content: flex-start; gap: 6px 18px; }
+.c-foot > span { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.c-foot .ico { width: 15px; height: 15px; stroke-width: 2; }

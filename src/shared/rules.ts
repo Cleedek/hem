@@ -211,7 +211,8 @@ export function joyAfter(s: State): Joy {
   const people = (treat ? 1 : 0) - Math.min(missing, 2) - (s.water <= 0 ? 1 : 0) - (s.gas <= 0 ? 1 : 0);
   const clamp = (n: number) => Math.max(0, Math.min(J.max, n));
   const next = { ...now };
-  for (const m of ["dad", "mum", "kid"] as const) next[m] = clamp(now[m] + people - (hasCraving(s, m) ? 0 : 1));
+  // What they crave, at home: happier. Not at home: sadder. So a well-stocked kitchen lifts them even without a special.
+  for (const m of ["dad", "mum", "kid"] as const) next[m] = clamp(now[m] + people + (hasCraving(s, m) ? 1 : -1));
   const treats = s.items.some((i) => i.kind === "treats" && i.where !== "box");
   next.cats = clamp(now.cats + (out.includes("kibble") || out.includes("catfood") ? -2 : treats ? 2 : 1));
   return next;
@@ -335,15 +336,18 @@ function emptyOrder(): Order {
 
 export function newGame(cal: number): State {
   const items: Item[] = [];
+  // The first delivery's special is yesterday's, unless that one is too big for the first fridge (cold beer):
+  // then the one from the day before. Two days in a row never have the same special.
+  const spDay = specialFor(cal - 1).cells.length > 3 ? cal - 2 : cal - 1;
   for (const [kind, count] of Object.entries(CONFIG.firstDelivery)) {
-    for (let i = 0; i < count; i++) items.push(makeItem(kind as ItemKind, kind === "special" ? cal - 1 : cal, i));
+    for (let i = 0; i < count; i++) items.push(makeItem(kind as ItemKind, kind === "special" ? spDay : cal, i));
   }
   CONFIG.firstProduce.forEach((name, i) => items.push(makeItem("veg", cal, i, name)));
   for (const i of items) i.got = 1;
   const s: State = {
     v: VERSION,
     solo: false,
-    base: 2,
+    base: 3,
     done: false,
     day: 1,
     cal,
@@ -380,9 +384,15 @@ export function restore(s: State) {
     s.catFood = true;
   }
   // Kitchens saved before the grids started small keep the size they had: the difference counts as rows already bought.
-  if (s.base !== 2) {
+  if (s.base === undefined || s.base < 2) {
     s.more = { fridge: (s.more?.fridge ?? 0) + 1, shelf: (s.more?.shelf ?? 0) + 1 };
     s.base = 2;
+  }
+  // Since base 3 the shelf starts a row taller. A shelf row bought before counts as that row, so the kitchen keeps
+  // its size; a kitchen that had bought none simply gets the taller start.
+  if (s.base === 2) {
+    s.more = { fridge: s.more?.fridge ?? 0, shelf: Math.max(0, (s.more?.shelf ?? 0) - 1) };
+    s.base = 3;
   }
 }
 
@@ -761,7 +771,7 @@ export function score(s: State) {
   const left = boxCount(s);
   const parts = [
     { label: t("Nothing ran out"), ok: s.today.out.length === 0 },
-    { label: left ? t`Delivery not unpacked: ${left} left in the box` : t("Delivery unpacked"), ok: left === 0 },
+    { label: t("Delivery unpacked"), ok: left === 0 }, // written as the goal like the others; the empty dot says it was missed
     { label: t("Nothing spoiled"), ok: s.today.spoiled === 0 },
     { label: t("Gave to the alley"), ok: s.today.gave !== null },
     { label: t("Something special at home"), ok: s.feastDay === s.day || s.items.some((i) => i.kind === "special" && i.where !== "box") },
