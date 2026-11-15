@@ -1509,7 +1509,8 @@ button {
   justify-content: center;
   gap: 8px 18px;
   flex-wrap: wrap;
-  margin: 0 0 clamp(12px, 5vh, 30px);
+  /* 12px above: the tagline has no bottom margin of its own on the title screens (see ".menu .tagline") */
+  margin: 12px 0 clamp(12px, 5vh, 30px);
   font-size: 13px;
   color: var(--muted);
 }
