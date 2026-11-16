@@ -5,6 +5,12 @@
 // To change an icon: pick another file name from node_modules/@tabler/icons/icons/outline and swap it here.
 
 import avocado from "@tabler/icons/outline/avocado.svg?raw";
+import cheese from "@tabler/icons/outline/cheese.svg?raw";
+import bread from "@tabler/icons/outline/bread.svg?raw";
+import ham from "@tabler/icons/outline/sausage.svg?raw";
+import donut from "@tabler/icons/outline/lifebuoy.svg?raw";
+import cake from "@tabler/icons/outline/cake.svg?raw";
+import vinyl from "@tabler/icons/outline/vinyl.svg?raw";
 import banana from "@tabler/icons/outline/banana.svg?raw";
 import beer from "@tabler/icons/outline/beer.svg?raw";
 import rainSvg from "@tabler/icons/outline/cloud-rain.svg?raw";
@@ -134,6 +140,13 @@ const ICONS: Record<string, string> = {
   dragonfruit: citrus,
   coconut: cupSoda,
   grapes: grape,
+  cheese,
+  bread,
+  ham,
+  donut, // the icon set has no donut: a ring with a hole reads as one at this size
+  cookie,
+  cake,
+  vinyl,
 };
 
 // A plain filled house with a door cut out of the bottom (the icon sets only have outlines): "at home" in the order list.

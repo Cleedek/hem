@@ -20,6 +20,13 @@
   --cell: 56px;
   --bcell: 42px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Motion: one family of curves. Things that arrive slow down into place (--ease-out), drawers move like
+     a drawer on rails (--ease-sheet), and things that land or pop settle like a spring (--spring, --spring-bouncy).
+     The springs are real damped springs where the browser can draw them (see @supports below). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+  --spring-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
   font-family: "Be Vietnam Pro", -apple-system, "Helvetica Neue", sans-serif;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -28,6 +35,10 @@
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+  /* Nothing in the game is text to select or copy, so a phone never needs its magnifier or its copy menu here. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 html,
@@ -40,6 +51,8 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  /* No double-tap zoom anywhere: a quick second tap is just a second tap. */
+  touch-action: manipulation;
 }
 
 button {
@@ -88,6 +101,13 @@ button {
   pointer-events: auto;
 }
 
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.042, 0.143, 0.274, 0.415, 0.55, 0.671, 0.774, 0.857, 0.921, 0.968, 1.001, 1.022, 1.033, 1.038, 1.038, 1.035, 1.031, 1.025, 1.02, 1.015, 1.011, 1.007, 1.004, 1);
+    --spring-bouncy: linear(0, 0.064, 0.22, 0.42, 0.626, 0.812, 0.961, 1.067, 1.132, 1.16, 1.16, 1.141, 1.111, 1.077, 1.045, 1.017, 0.997, 0.983, 0.975, 0.973, 0.975, 0.979, 0.985, 0.99, 0.995, 0.999, 1.002, 1.004, 1.004, 1.004, 1.004, 1.003, 1);
+  }
+}
+
 .unit-label {
   height: 18px;
   font-size: 11px;
@@ -108,7 +128,7 @@ button {
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  transition: transform 0.15s var(--ease), background 0.2s;
+  transition: transform 0.35s var(--spring), background 0.2s;
 }
 .btn:active {
   transform: scale(0.96);
@@ -194,8 +214,11 @@ button {
 .menu-dots i:nth-child(5) { animation-delay: 0.48s; }
 .menu-dots i:nth-child(6) { animation-delay: 0.6s; }
 @keyframes bob {
-  0%, 60%, 100% { transform: translateY(0); }
-  30% { transform: translateY(-7px); }
+  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  24% { transform: translateY(-7px); animation-timing-function: cubic-bezier(0.7, 0, 0.8, 0.3); }
+  46% { transform: translateY(0); animation-timing-function: ease-out; }
+  53% { transform: translateY(-1.6px); animation-timing-function: ease-in; }
+  60%, 100% { transform: translateY(0); }
 }
 .menu h1 {
   margin: 0;
@@ -315,7 +338,7 @@ button {
   right: 0;
   bottom: 0;
   height: 50%;
-  transition: height 1s cubic-bezier(0.3, 0.9, 0.3, 1);
+  transition: height 1.3s var(--spring-bouncy);
 }
 .water .neck {
   width: 16px;
@@ -404,12 +427,14 @@ button {
   background-color: var(--shelf);
 }
 .grid.shake {
-  animation: shake 0.3s ease-out;
+  animation: shake 0.42s ease-in-out;
 }
 @keyframes shake {
-  25% { transform: translateX(-5px); }
-  50% { transform: translateX(4px); }
-  75% { transform: translateX(-2px); }
+  14% { transform: translateX(-6px); }
+  32% { transform: translateX(5px); }
+  50% { transform: translateX(-3.5px); }
+  68% { transform: translateX(2px); }
+  84% { transform: translateX(-1px); }
 }
 
 .box {
@@ -465,7 +490,7 @@ button {
 .body {
   position: absolute;
   inset: 0;
-  transition: transform 0.14s var(--ease), filter 0.14s;
+  transition: transform 0.32s var(--spring), filter 0.2s ease-out;
 }
 .sq {
   position: absolute;
@@ -610,22 +635,21 @@ button {
   pointer-events: none;
   z-index: 50;
 }
-/* Opened and still on the shelf: a cool blue ring breathes around it until it is moved into the fridge. */
-.grid .item.warm::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border: 2px solid var(--water, #3E9BE0);
-  border-radius: 12px;
-  pointer-events: none;
-  animation: warm-ring 0.9s ease-in-out infinite alternate;
+/* Opened and still on the shelf: the item itself breathes lighter until it is moved into the fridge.
+   The squares of the item light up, not a frame over them, so the glow always has the item's own shape. */
+@property --glow {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
 }
-@keyframes warm-ring {
-  from { opacity: 0.35; }
-  to { opacity: 1; }
+.grid .item.warm { animation: warm-glow 0.9s ease-in-out infinite alternate; }
+.grid .item.warm .tile .sq { background: color-mix(in srgb, var(--color), #fff var(--glow)); }
+@keyframes warm-glow {
+  from { --glow: 0%; }
+  to { --glow: 45%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .grid .item.warm::after { animation: none; }
+  .grid .item.warm { animation: none; --glow: 30%; }
 }
 .item.dragging {
   position: absolute;
@@ -665,12 +689,12 @@ button {
   opacity: 1;
   transform: translateY(100%);
   visibility: hidden;
-  transition: transform 0.42s cubic-bezier(0.25, 0.9, 0.3, 1), visibility 0s 0.42s;
+  transition: transform 0.34s var(--ease-sheet), visibility 0s 0.34s;
 }
 .slide.is-active {
   transform: none;
   visibility: visible;
-  transition-delay: 0s;
+  transition: transform 0.5s var(--ease-sheet), visibility 0s;
 }
 .slide-title {
   font-size: 12px;
@@ -753,7 +777,7 @@ button {
   font-size: 18px;
   font-weight: 300;
   line-height: 1;
-  transition: transform 0.12s var(--ease), opacity 0.2s;
+  transition: transform 0.3s var(--spring), opacity 0.2s;
   position: relative;
 }
 .step:active {
@@ -786,13 +810,13 @@ button {
   background: rgba(38, 38, 43, 0);
   pointer-events: none;
   visibility: hidden;
-  transition: background 0.35s, visibility 0s 0.45s;
+  transition: background 0.28s ease, visibility 0s 0.34s;
 }
 .sheet-wrap.is-active {
   background: rgba(38, 38, 43, 0.28);
   pointer-events: auto;
   visibility: visible;
-  transition-delay: 0s;
+  transition: background 0.4s ease, visibility 0s;
 }
 .sheet {
   width: 100%;
@@ -802,10 +826,11 @@ button {
   display: flex;
   flex-direction: column;
   transform: translateY(105%);
-  transition: transform 0.45s cubic-bezier(0.25, 0.95, 0.3, 1);
+  transition: transform 0.34s var(--ease-sheet);
 }
 .sheet-wrap.is-active .sheet {
   transform: none;
+  transition: transform 0.5s var(--ease-sheet);
 }
 .sheet h2 {
   margin: 4px 0 18px;
@@ -956,14 +981,15 @@ button {
   font-size: 13px;
   text-align: center;
   opacity: 0;
-  transform: translate(-50%, -8px);
+  transform: translate(-50%, -10px) scale(0.96);
   pointer-events: none;
-  transition: opacity 0.2s, transform 0.25s var(--ease);
+  transition: opacity 0.18s ease, transform 0.18s ease-in;
   top: 62px;
 }
 .toast.show {
   opacity: 1;
   transform: translate(-50%, 0);
+  transition: opacity 0.2s ease, transform 0.45s var(--spring);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1175,7 +1201,7 @@ button {
   background: var(--card);
   box-shadow: 0 0 0 1px var(--line);
   font-size: 14px;
-  transition: transform 0.12s var(--ease), opacity 0.2s;
+  transition: transform 0.3s var(--spring), opacity 0.2s;
 }
 .chip i {
   width: 9px;
@@ -1232,7 +1258,7 @@ button {
   display: block;
   height: 100%;
   border-radius: 3px;
-  transition: width 0.5s var(--ease);
+  transition: width 0.6s var(--ease-out);
 }
 .v-row b {
   width: 22px;
@@ -1557,7 +1583,7 @@ button {
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  transition: opacity 0.16s, background 0.16s, color 0.16s, transform 0.16s var(--ease);
+  transition: opacity 0.16s, background 0.16s, color 0.16s, transform 0.3s var(--spring);
 }
 .sell .ico {
   width: 20px;
@@ -1689,7 +1715,7 @@ button {
 }
 .ring-fill {
   stroke-dasharray: 100 100;
-  transition: stroke-dasharray 0.7s var(--ease);
+  transition: stroke-dasharray 0.7s var(--ease-out);
 }
 .ghost .ring {
   display: none;
@@ -1757,7 +1783,7 @@ button {
 
 /* The card of the day: lines wait, then come in one by one. */
 .c-line {
-  transition: opacity 0.25s ease, transform 0.25s var(--ease);
+  transition: opacity 0.25s ease, transform 0.4s var(--spring);
 }
 .c-line.wait {
   opacity: 0;
@@ -1785,7 +1811,7 @@ button {
 }
 
 .grid {
-  transition: height 0.4s var(--ease);
+  transition: height 0.5s var(--ease-out);
 }
 
 /* How to play: a small picture and a short line per step. */
@@ -2026,7 +2052,7 @@ button {
   color: var(--paper);
   font-size: 14px;
   font-weight: 500;
-  transition: transform 0.12s var(--ease);
+  transition: transform 0.3s var(--spring);
 }
 .shop-buy:active { transform: scale(0.95); }
 .shop-buy.poor {
@@ -2044,7 +2070,7 @@ button {
 
 /* ---------- wide windows: desktop and full screen ---------- */
 /* Same game, same dragging. The kitchen sits on the left, the delivery and the buttons on the right. */
-@media (min-width: 760px) and (min-height: 520px) {
+@media (min-width: 680px) and (min-height: 520px) {
   #app {
     max-width: 1180px;
     max-height: 860px;
@@ -2123,10 +2149,10 @@ button {
     border-radius: 26px;
     padding-bottom: 26px;
     opacity: 0;
-    transform: translateY(28px);
-    transition: transform 0.35s cubic-bezier(0.25, 0.95, 0.3, 1), opacity 0.25s ease;
+    transform: translateY(14px) scale(0.97);
+    transition: transform 0.22s ease-in, opacity 0.2s ease;
   }
-  .sheet-wrap.is-active .sheet { opacity: 1; }
+  .sheet-wrap.is-active .sheet { opacity: 1; transition: transform 0.45s var(--spring), opacity 0.2s ease; }
 }
 @media (min-width: 1181px) and (min-height: 861px) {
   #app { border-radius: 28px; }
@@ -2146,7 +2172,7 @@ button {
 }
 .m-line.mute.has-ico > .ico { color: var(--muted); }
 .m-line.has-ico { gap: 12px; }
-@media (min-width: 760px) and (min-height: 520px) {
+@media (min-width: 680px) and (min-height: 520px) {
   .kitchen .box-items.is-empty { align-content: center; }
 }
 
@@ -2205,7 +2231,7 @@ button {
   transform-box: fill-box;
 }
 .d-steam {
-  animation: d-rise 1.8s ease-out infinite;
+  animation: d-rise 1.8s linear infinite;
 }
 .d-steam.s2 { animation-delay: 0.6s; }
 .d-steam.s3 { animation-delay: 1.2s; }
@@ -2221,13 +2247,13 @@ button {
 }
 .d-eye {
   transform-origin: 50% 50%;
-  animation: d-blink 2.8s infinite;
+  animation: d-blink 5.6s infinite;
 }
 .d-mum .d-eye { animation-delay: -1.1s; }
 .d-kid .d-eye { animation-delay: -1.9s; }
 .d-say {
   transform-origin: 50% 0%;
-  animation: d-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: d-pop 0.5s var(--spring-bouncy) both;
   animation-delay: calc(var(--d-wait, 0ms) + 450ms);
 }
 .d-glow {
@@ -2243,9 +2269,11 @@ button {
 .d-bub.b2 { animation-delay: 3.6s; }
 /* Steam rises, spreads a little and thins out. */
 @keyframes d-rise {
-  from { transform: translateY(5px) scale(0.85, 0.8); opacity: 0; }
-  30% { opacity: 0.75; }
-  to { transform: translateY(-14px) scale(1.3, 1.1); opacity: 0; }
+  from { transform: translate(0, 5px) scale(0.85, 0.8); opacity: 0; }
+  25% { opacity: 0.75; }
+  35% { transform: translate(1.4px, -2px) scale(1, 0.92); }
+  70% { transform: translate(-1.2px, -10px) scale(1.2, 1.04); opacity: 0.4; }
+  to { transform: translate(0.6px, -16px) scale(1.36, 1.14); opacity: 0; }
 }
 /* Each gas flame flickers on its own: taller, shorter, a little to the side. */
 @keyframes d-flick {
@@ -2257,12 +2285,14 @@ button {
   from { transform: translateY(0) rotate(-1deg); }
   to { transform: translateY(-3px) rotate(1deg); }
 }
+/* People blink unevenly: one blink, a pause, then a quick double one. The lid drops faster than it opens. */
 @keyframes d-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.1); }
+  0%, 44%, 47.6%, 90%, 93.2%, 94.4%, 97.6%, 100% { transform: scaleY(1); }
+  45.4%, 91.3%, 95.7% { transform: scaleY(0.1); }
 }
 @keyframes d-pop {
-  from { transform: scale(0.4); opacity: 0; }
+  from { transform: scale(0.6); opacity: 0; }
+  30% { opacity: 1; }
   to { transform: scale(1); opacity: 1; }
 }
 @keyframes d-glow {
@@ -2287,10 +2317,12 @@ button {
   to { transform: skewX(7deg); }
 }
 @keyframes d-bub {
-  0% { transform: translateY(0); opacity: 0; }
+  0% { transform: translate(0, 0); opacity: 0; animation-timing-function: linear; }
   10% { opacity: 0.9; }
-  45% { transform: translateY(-22px); opacity: 0.8; }
-  50%, 100% { transform: translateY(-24px); opacity: 0; }
+  15% { transform: translate(0.9px, -6px); animation-timing-function: linear; }
+  30% { transform: translate(-0.9px, -14px); animation-timing-function: linear; }
+  45% { transform: translate(0.5px, -22px) scale(1.15); opacity: 0.8; }
+  50%, 100% { transform: translate(0.5px, -24px) scale(1.5); opacity: 0; }
 }
 .dinner.still .d-svg * {
   animation: none;
@@ -2344,23 +2376,29 @@ button {
   border: 0;
 }
 
-/* Dinner: the hand with the chopsticks goes up to the mouth and back to the bowl. */
-.d-eat {
-  animation: d-eat 1.9s ease-in-out infinite;
-}
-.d-p-mum .d-eat { animation-delay: -0.8s; }
-.d-p-kid .d-eat { animation-duration: 1.4s; animation-delay: -0.4s; }
-@keyframes d-eat {
-  0%, 45%, 100% { transform: rotate(0deg); }
-  62%, 80% { transform: rotate(var(--turn)); }
-}
+/* Dinner: the hand with the chopsticks moves inside the picture itself (dinner.ts). The mouth keeps its time
+   (--eat, --eat-d): open while the food is there, then a few chews while the hand goes back to the bowl. */
 .d-mouth {
   transform-origin: 50% 0%;
-  animation: d-chew 0.38s ease-in-out infinite alternate;
+  animation: d-chew var(--eat, 2.3s) ease-in-out var(--eat-d, 0s) infinite;
 }
 @keyframes d-chew {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(0.55); }
+  0%, 10%, 20%, 30%, 52%, 90%, 100% { transform: scaleY(1); }
+  5%, 15%, 25%, 85%, 95% { transform: scaleY(0.5); }
+  60%, 78% { transform: scaleY(1.35); }
+}
+/* The one who speaks does not eat: their mouth moves with the words. */
+.d-talk {
+  transform-origin: 50% 0%;
+  animation: d-talk 0.9s ease-in-out calc(var(--d-wait, 0ms) + 450ms) infinite;
+}
+@keyframes d-talk {
+  0%, 100% { transform: scaleY(1); }
+  14% { transform: scaleY(0.35); }
+  30% { transform: scaleY(1.2); }
+  46% { transform: scaleY(0.55); }
+  62% { transform: scaleY(1.3); }
+  80% { transform: scaleY(0.45); }
 }
 
 /* Order: the shape of one package, drawn small after its name. */
@@ -2425,10 +2463,10 @@ button {
   animation: d-tail 2.6s ease-in-out infinite alternate;
 }
 .d-cat .d-eye { transform-box: fill-box; }
-.d-cat .d-eye { animation-duration: 4s; }
+.d-cat .d-eye { animation-duration: 7.4s; }
 @keyframes d-tail {
-  from { transform: rotate(-8deg); }
-  to { transform: rotate(10deg); }
+  from { transform: rotate(-8deg) skewX(-3deg); }
+  to { transform: rotate(10deg) skewX(4deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .d-cat .d-tail { animation: none; }
@@ -2440,9 +2478,10 @@ button {
   transform-origin: 50% 100%;
   animation: d-breathe 3.4s ease-in-out infinite;
 }
+/* In a little quicker than out, with a short rest before the next breath. */
 @keyframes d-breathe {
-  0%, 100% { transform: scale(1, 1); }
-  50% { transform: scale(1.02, 1.07); }
+  0%, 88%, 100% { transform: scale(1, 1); }
+  38% { transform: scale(1.02, 1.07); }
 }
 /* A sleeping cat flicks one ear now and then. */
 .d-ear { transform-origin: 50% 100%; animation: d-ear 6s ease-in-out infinite; }
@@ -2486,14 +2525,32 @@ button {
   24% { opacity: 1; translate: -3px -3.5px; }
   38%, 100% { opacity: 0; translate: -5px 6px; }
 }
-/* The girl's feet do not reach the floor, so they swing. */
-.d-swing { animation: d-swing 1.3s ease-in-out infinite alternate; }
+/* Things from the shop: a note or two drifts up from the radio, and the picture on the television flickers. */
+.d-note { opacity: 0; animation: d-note 3.6s ease-out infinite; }
+.d-note.n2 { animation-delay: -1.8s; }
+@keyframes d-note {
+  0% { opacity: 0; translate: 0 4px; rotate: -8deg; }
+  18% { opacity: 0.6; }
+  50% { translate: 1px -5px; rotate: 7deg; }
+  100% { opacity: 0; translate: -5px -13px; rotate: -6deg; }
+}
+.d-tv { animation: d-tv 2.3s steps(1) infinite; }
+@keyframes d-tv {
+  0%, 100% { opacity: 0; }
+  22% { opacity: 0.14; }
+  41% { opacity: 0.04; }
+  63% { opacity: 0.18; }
+  78% { opacity: 0.07; }
+}
+/* The girl's feet do not reach the floor, so they swing: towards us and back under the chair. Seen from the
+   front that is a shin that gets a little shorter and longer, one leg after the other. */
+.d-swing { animation: d-swing 0.9s ease-in-out infinite alternate; }
 @keyframes d-swing {
-  from { transform: rotate(-5deg); }
-  to { transform: rotate(6deg); }
+  from { transform: scaleY(1.04); }
+  to { transform: scaleY(0.8); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .d-breathe, .d-zz, .d-nibble, .d-ear, .d-swing, .d-crumb { animation: none; }
+  .d-breathe, .d-zz, .d-nibble, .d-ear, .d-swing, .d-crumb, .d-note, .d-tv, .d-mouth, .d-talk { animation: none; }
 }
 
 /* Hover hint under the quick sound switches in the menu (only where a mouse can hover). */
@@ -2548,10 +2605,15 @@ button {
   font-size: 13px;
   color: var(--muted);
 }
+/* The best game in each kitchen: two quiet lines between today and the buttons. Empty until there is one. */
+.title-best { display: grid; gap: 6px; width: min(100%, 300px); margin: -20px auto 28px; font-size: 13px; color: var(--muted); }
+.title-best:empty { display: none; }
+.title-best div { display: flex; justify-content: space-between; gap: 12px; }
+.title-best b { font-weight: 500; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tt-line span { display: inline-flex; align-items: center; gap: 6px; }
 .tt-line svg { width: 16px; height: 16px; color: var(--d); }
 /* Buttons on the title answer a mouse more clearly (a mouse can hover even in the narrow phone view). */
-.btn { transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+.btn { transition: background 0.15s ease, box-shadow 0.2s ease, transform 0.35s var(--spring); }
 .link { transition: color 0.15s ease; }
 @media (hover: hover) {
   .btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(38, 38, 43, 0.16); }
@@ -2560,18 +2622,6 @@ button {
   [data-theme="dark"] .btn.outline:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--ink); background: #2a2a2f; }
 }
 
-/* ---------- delivery box: names ---------- */
-.label .nm { display: none; }
-.box-items .item .label .nm {
-  display: block;
-  max-width: calc(var(--c) * var(--w) - var(--c) * 0.22 - 8px);
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  font-weight: 400;
-  opacity: 0.85;
-}
 /* ---------- card: total, best day and tomorrow ---------- */
 .card-total {
   display: flex;
@@ -2602,7 +2652,7 @@ button {
   transform: translateY(-1px);
 }
 .card-tomorrow b { font-weight: 500; }
-.card-tomorrow em { font-style: normal; color: var(--bad-ink); }
+.card-tomorrow > em { font-style: normal; color: var(--bad-ink); } /* the barrel warning, not the figure on the event card */
 
 /* ---------- a full row lights up ---------- */
 .row-flash {
@@ -2665,7 +2715,7 @@ button {
 
 /* Nothing ordered: only the + shows. The first tap slides − and the count out of it. */
 .stepper.empty .minus, .stepper.empty .qty { display: none; }
-.stepper.grew .minus, .stepper.grew .qty { animation: step-in 0.2s var(--ease) both; }
+.stepper.grew .minus, .stepper.grew .qty { animation: step-in 0.32s var(--spring) both; }
 @keyframes step-in { from { opacity: 0; transform: translateX(16px) scale(0.85); } }
 @media (prefers-reduced-motion: reduce) { .stepper.grew .minus, .stepper.grew .qty { animation: none; } }
 
@@ -2724,7 +2774,7 @@ button {
 .fam-text span.miss { color: var(--bad-ink); }
 .family-tip { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 6px 6px 14px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 6%, transparent); text-align: left; }
 .family-tip p { flex: 1; margin: 0; font-size: 13px; color: var(--muted); }
-.family-tip p.in { animation: tip-in 0.35s ease-out; }
+.family-tip p.in { animation: tip-in 0.4s var(--ease-out); }
 @keyframes tip-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
 .family-tip-dots { display: flex; justify-content: center; gap: 5px; margin: 8px 0 18px; }
 .family-tip-dots i { width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 18%, transparent); }
@@ -2820,7 +2870,7 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: transform 0.12s var(--ease), box-shadow 0.15s;
+  transition: transform 0.3s var(--spring), box-shadow 0.15s;
 }
 .pill:active { transform: scale(0.96); }
 .pill.mine::before { content: "✓ "; color: var(--muted); }
@@ -2843,7 +2893,7 @@ button {
   font-variant-numeric: tabular-nums;
   transition: background 0.3s;
 }
-.speed b { font-weight: 600; }
+.speed b { font-weight: 500; }
 .speed em { font-style: normal; color: #2F8F5C; }
 [data-theme="dark"] .speed em { color: #7FD3A2; }
 .speed.late { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--muted); }
@@ -2878,7 +2928,7 @@ button {
 
 /* The end of a kitchen: three small ghosts rise slowly from their seats, swaying a little, and fade.
    The cats hop off to the right, to the neighbours. With reduced motion it is one still picture. */
-.d-ghost { animation: d-ghost-rise 4.6s ease-in-out var(--gd, 0s) both; }
+.d-ghost { animation: d-ghost-rise 4.6s cubic-bezier(0.45, 0.05, 0.6, 0.95) var(--gd, 0s) both; }
 .d-ghost-sway { animation: d-ghost-sway 1.8s ease-in-out infinite alternate; }
 @keyframes d-ghost-rise {
   0% { transform: translateY(26px); opacity: 0; }
@@ -2890,14 +2940,17 @@ button {
   from { transform: translateX(-3px) rotate(-2deg); }
   to { transform: translateX(3px) rotate(2deg); }
 }
-.d-run { animation: d-cat-run 2.2s ease-in var(--rd, 0s) both; }
+/* Each hop is a small arc: up slowing down, down speeding up, and every hop a little longer than the last. */
+.d-run { transform-origin: 50% 100%; animation: d-cat-run 2.2s linear var(--rd, 0s) both; }
 @keyframes d-cat-run {
-  0% { transform: translate(0, 0); }
-  10% { transform: translate(14px, -7px); }
-  20% { transform: translate(28px, 0); }
-  30% { transform: translate(44px, -7px); }
-  40% { transform: translate(60px, 0); }
-  100% { transform: translate(240px, 0); }
+  0% { transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
+  9% { transform: translate(11px, -7px) rotate(-5deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
+  18% { transform: translate(24px, 0) rotate(3deg); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
+  28% { transform: translate(42px, -8px) rotate(-5deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
+  38% { transform: translate(62px, 0) rotate(3deg); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
+  50% { transform: translate(92px, -9px) rotate(-5deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
+  62% { transform: translate(126px, 0) rotate(2deg); animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6); }
+  100% { transform: translate(260px, 0) rotate(0deg); }
 }
 
 /* Danger: the family has gone too long without water or food. A small red mark on the family gauge,
@@ -2963,7 +3016,9 @@ button {
 }
 .ev-card.good { --tone: var(--good); }
 .ev-card.bad { --tone: var(--bad); }
-.ev-pic {
+/* .ev-card in front: the card keeps its own colours wherever it is put (the order screen greys every span,
+   the day card reddens every em). */
+.ev-card .ev-pic {
   flex: none;
   display: grid;
   place-items: center;
@@ -2978,7 +3033,7 @@ button {
 .ev-text small { font-size: 10px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .ev-text b { font-size: 17px; font-weight: 500; line-height: 1.2; }
 .ev-text span { font-size: 13px; line-height: 1.35; color: var(--muted); }
-.ev-big {
+.ev-card .ev-big {
   flex: none;
   font-style: normal;
   font-size: 22px;
@@ -2988,6 +3043,14 @@ button {
   color: color-mix(in srgb, var(--tone) 72%, var(--ink));
 }
 .ev-card.plain .ev-big { color: var(--ink); }
+/* Good and bad news: the texts take the card's hue instead of grey. The title is the darkest (ink with a hint of
+   the colour), the label and the line under it a lighter shade of the same colour. Mixed with --ink, so in dark mode
+   they turn light instead of dark and keep their contrast. Sand cards keep plain grey: sand text would be too faint. */
+.ev-card.good, .ev-card.bad { --soft: color-mix(in srgb, var(--tone) 62%, var(--ink)); }
+.ev-card.good .ev-text b, .ev-card.bad .ev-text b { color: color-mix(in srgb, var(--tone) 30%, var(--ink)); }
+.ev-card.good .ev-text small, .ev-card.bad .ev-text small,
+.ev-card.good .ev-text span, .ev-card.bad .ev-text span,
+.ev-card.good .ev-more, .ev-card.bad .ev-more { color: var(--soft); }
 .ev-more { display: none; flex-basis: 100%; padding: 4px 2px 2px; font-size: 13px; line-height: 1.4; color: var(--muted); }
 .ev-card.open .ev-more { display: block; }
 /* On the card of the day the event of tomorrow is such a card too; the old sand box around it goes. */
@@ -3023,7 +3086,7 @@ button {
   white-space: nowrap;
 }
 /* A wide screen has empty room in the middle of the header: the clock goes there, bigger. */
-@media (min-width: 760px) and (min-height: 520px) {
+@media (min-width: 680px) and (min-height: 520px) {
   .kitchen.has-clock .top { margin-bottom: 0; }
   .speed {
     top: 50%;
@@ -3036,6 +3099,12 @@ button {
     font-size: 17px;
   }
   .speed svg { width: 16px; height: 16px; }
+  /* There is room on the first line here: "Solo" sits next to the day, the event stays under them. */
+  .day-block { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 10px; }
+  .day-block .day-sub { display: contents; }
+  .day-sub .solo-tag { grid-column: 2; grid-row: 1; margin: 0; padding: 3px 9px; font-size: 11px; }
+  .day-sub .solo-tag.hidden { display: none; }
+  .day-sub .event { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 
 /* ---------- the old man at the door: one centred column, roomier, no rule above the buttons ---------- */
@@ -3057,10 +3126,15 @@ button {
   background: color-mix(in srgb, var(--dot) 15%, var(--paper));
   font-size: 15px;
 }
-.m-line.key b { font-size: 17px; font-weight: 600; line-height: 1.25; color: color-mix(in srgb, var(--dot) 72%, var(--ink)); }
+.m-line.key b { font-size: 17px; font-weight: 500; line-height: 1.25; color: color-mix(in srgb, var(--dot) 72%, var(--ink)); }
 .m-line.key span { color: var(--ink); }
 .m-line.key.has-ico > .ico { width: 26px; height: 26px; margin: 0; }
 .m-line.key + .m-line, .ev-stack + .m-line { border-top: 0; }
+/* Who is happier or sadder: one plain line, the faces right after the title. */
+.m-line.faces { align-items: center; }
+.m-line.faces > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.m-line.faces b { color: var(--ink); }
+.m-line.faces .m-faces { margin-top: 0; }
 /* 2. The news of the night and of today: small boxes side by side, the icon on top, the text under it. */
 .ev-stack { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 6px; }
 .ev-stack .ev-card {
@@ -3070,11 +3144,24 @@ button {
   align-content: start;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 11px;
+  padding: 12px 12px 10px; /* the bottom is 2px less: the last line's own leading makes up the rest */
   border-radius: 16px;
   background: color-mix(in srgb, var(--tone) 9%, var(--paper));
 }
-.ev-stack .ev-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Closed, the card has no row for the longer text: an empty row would still add its gap under the text. */
+.ev-stack .ev-card:not(.open) { grid-template-areas: "pic big" "text text"; }
+/* A card alone on its row (just today, or the odd one of three) is the classic wide row: icon, text, figure. */
+.ev-stack .ev-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "pic text big" "more more more";
+  align-items: center;
+  gap: 4px 12px;
+}
+.ev-stack .ev-card:last-child:nth-child(odd):not(.open) { grid-template-areas: "pic text big"; }
+.ev-stack .ev-card:last-child:nth-child(odd) .ev-pic { width: 40px; height: 40px; border-radius: 12px; }
+.ev-stack .ev-card:last-child:nth-child(odd) .ev-pic svg { width: 22px; height: 22px; }
+.ev-stack .ev-card:last-child:nth-child(odd) .ev-big { font-size: 20px; }
 .ev-stack .ev-pic { grid-area: pic; width: 30px; height: 30px; border-radius: 10px; }
 .ev-stack .ev-pic svg { width: 18px; height: 18px; }
 .ev-stack .ev-big { grid-area: big; justify-self: end; font-size: 17px; }
@@ -3106,10 +3193,314 @@ button {
 .m-face.down i { color: var(--bad-ink); }
 .m-face.up i { color: var(--good-ink); }
 /* Order: how long a new piece keeps, a leaf and the days (the house is what is at home). */
-.row-sub .sub-fresh .ico { color: var(--good); }
+.row-sub .sub-fresh .ico { color: var(--good); fill: currentColor; }
+.row-sub .sub-home { color: var(--good-ink); }
+.row-sub .sub-home .ico { fill: currentColor; }
 /* Order: tomorrow's event as the same small card the day card shows. */
 #forecast { display: block; padding: 0; background: none; }
 /* Day card: streak, cat moments and alley nights as an icon and a number. */
 .c-foot { justify-content: flex-start; gap: 6px 18px; }
 .c-foot > span { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .c-foot .ico { width: 15px; height: 15px; stroke-width: 2; }
+/* The family sheet, everyone happy: the money it brings on a second line, in green. */
+#family-title .family-bonus { display: block; color: var(--good-ink); }
+
+/* ---------- one sentence on top of the alley: what it is and what it gives back ---------- */
+.a-intro { margin: 0 0 18px; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; text-wrap: balance; }
+
+/* ---------- card of the day: how the alley did, the time to the next day, a word under each small figure ---------- */
+.card-alley { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.card-alley:empty { display: none; }
+.card-alley b, .card-note b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.c-foot { justify-content: space-between; gap: 8px 10px; }
+.c-foot small { font-size: 11px; color: var(--muted); }
+
+/* ---------- the album ---------- */
+.album-sheet { max-height: min(92%, 760px); display: flex; flex-direction: column; }
+.album { flex: 1; min-height: 0; overflow-y: auto; margin: 6px 0 14px; text-align: left; }
+.al-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.al-head:first-child { margin-top: 4px; }
+.al-head b { font-weight: 500; }
+.al-head span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.al-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.al-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.al-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); color: var(--muted); }
+.al-tile b { font-size: 14px; font-weight: 500; }
+.al-tile span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.al-tile .ico { width: 13px; height: 13px; color: currentColor; }
+.al-tile.on { border: 1px solid transparent; background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--ink); }
+.al-tile.on span { color: var(--good-ink); }
+.al-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.al-empty { background: none; border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); color: var(--muted); font-style: normal; font-size: 14px; }
+.al-paw { display: grid; place-items: center; width: 24px; height: 26px; color: color-mix(in srgb, var(--ink) 20%, transparent); }
+.al-paw .ico { width: 20px; height: 20px; }
+.al-paw.on { color: var(--gas); }
+.al-decor { gap: 8px 10px; }
+.al-decor span { display: inline-flex; gap: 2px; }
+.al-decor i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.al-decor i.on { background: var(--good); }
+.al-rec { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 14px; color: var(--muted); }
+.al-rec b { font-weight: 500; color: var(--ink); white-space: nowrap; }
+.card-alley { text-wrap: balance; }
+.card-alley b { white-space: nowrap; }
+
+/* ---------- the living room, big: opened by a tap on its picture in Upgrades ---------- */
+.room-open { position: relative; display: block; padding: 0; border: 0; background: none; cursor: zoom-in; max-width: 100%; }
+.room-grow { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--night) 62%, transparent); color: #f7f4ee; }
+.room-zoom { position: absolute; inset: 0; z-index: 80; display: flex; flex-direction: column; justify-content: center; gap: 14px; background: var(--night); cursor: zoom-out; animation: room-in 0.25s ease-out; }
+.room-pan { overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0 16px; }
+.room-pan::-webkit-scrollbar { display: none; }
+.room-zoom .d-svg { display: block; height: min(66vh, 620px); width: auto; max-width: none; max-height: none; margin: 0 auto; border-radius: 22px; clip-path: none; }
+.room-zoom p { margin: 0; text-align: center; font-size: 13px; color: var(--night-ink); opacity: 0.7; }
+@keyframes room-in { from { opacity: 0; } }
+/* The picture grows out of the small one instead of only fading in. */
+.room-zoom .d-svg { animation: room-pic 0.45s var(--spring) both; }
+@keyframes room-pic { from { transform: scale(0.92); } }
+
+/* ---------- header on a phone: two lines that never run into each other ---------- */
+/* First line: the day on the left, the streak and the menu on the right. Second line: Solo and the event on the left,
+   the solo clock at the right end. A long event name is cut with dots, nothing wraps or overlaps. */
+.streak span, .event span { white-space: nowrap; }
+@media not ((min-width: 680px) and (min-height: 520px)) {
+  .kitchen .top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 26px auto; align-items: center; }
+  .kitchen .day-block { display: contents; }
+  .kitchen .day { grid-column: 1; grid-row: 1; white-space: nowrap; }
+  .kitchen .top-right { grid-column: 2 / -1; grid-row: 1; justify-self: end; }
+  .kitchen .day-sub { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+  .kitchen.has-clock .day-sub { grid-column: 1 / 3; margin-right: 10px; }
+  .kitchen .event { min-width: 0; }
+  .kitchen .event i { flex: none; }
+  .kitchen .event span { overflow: hidden; text-overflow: ellipsis; }
+  .kitchen .speed { position: static; transform: none; grid-column: 3; grid-row: 2; justify-self: end; margin: 5px 0 0; }
+  .kitchen.has-clock .top { margin-bottom: 12px; }
+}
+
+/* ---------- narrow, tall screen: water, gas and the family in a row above the fridge ---------- */
+/* layout() in game.ts turns this on when it makes the squares clearly bigger. */
+.kitchen.tanks-top .room { flex-direction: column; gap: 8px; }
+.kitchen.tanks-top .tanks { --tank: 24px; transform: none; zoom: 1; width: 100%; flex-direction: row; justify-content: space-around; padding: 7px 0; border: solid color-mix(in srgb, var(--ink) 10%, transparent); border-width: 1px 0; /* a thin line above and below: header, gauges, storage */ align-items: center; gap: 8px; }
+.kitchen.tanks-top .tank { display: grid; grid-template-columns: auto auto; column-gap: 8px; align-content: center; text-align: left; }
+.kitchen.tanks-top .vessel { grid-row: 1 / span 3; margin: 0; }
+.kitchen.tanks-top .water .vbody, .kitchen.tanks-top .gas .vbody { --vh: 34px; height: 34px; border-radius: 8px; }
+.kitchen.tanks-top .water .neck, .kitchen.tanks-top .gas .neck { height: 6px; }
+.kitchen.tanks-top .gas .neck { border-width: 2px; }
+.kitchen.tanks-top .vbody > .ico, .kitchen.tanks-top .fill > .ico { width: 14px; height: 14px; }
+.kitchen.tanks-top .tank-name { font-size: 10px; letter-spacing: 0.12em; }
+.kitchen.tanks-top .tank-days { margin-top: 0; font-size: 13px; line-height: 1.25; }
+.kitchen.tanks-top .tank-amount { font-size: 11px; line-height: 1.2; }
+.kitchen.tanks-top .family { display: grid; grid-template-columns: auto auto; justify-items: start; padding: 2px 4px; gap: 3px 8px; }
+.kitchen.tanks-top .family .tank-name { grid-column: 1 / -1; }
+.kitchen.tanks-top .family .tank-name { margin-bottom: 0; }
+
+/* ---------- wide screen: the delivery box level with the fridge and the shelf ---------- */
+/* layout() in game.ts gives the height of fridge and shelf together (--stor-h) and how far down they start (--kit-top). */
+@media (min-width: 680px) and (min-height: 520px) {
+  .kitchen .room { align-items: flex-start; padding-top: var(--kit-top, 0px); }
+  .kitchen .tanks { height: var(--stor-h, auto); justify-content: center; }
+  .kitchen .box { align-self: start; height: var(--stor-h, auto); max-height: calc(100% - var(--kit-top, 0px) - var(--tank-row, 0px)); margin-top: calc(var(--kit-top, 0px) + var(--tank-row, 0px)); }
+  /* A window that is not very wide: the gauges in a row above the fridge, the fridge and the shelf as big as the column allows. */
+  .kitchen.tanks-top .room { align-items: center; justify-content: flex-start; }
+  .kitchen.tanks-top .tanks { height: auto; border-width: 0; } /* the thin lines above and below are only for a phone */
+}
+
+/* ---------- upgrades: rows grow with their text, so nothing overlaps on a narrow screen ---------- */
+.shop-row { height: auto; min-height: 84px; padding: 12px 0; }
+.shop-text { min-width: 0; }
+.shop-pic.tank.gas { color: var(--gas); }
+.shop-pic.tank svg { display: block; }
+
+/* ---------- press feel ---------- */
+/* A button goes down at once under the finger and comes back up on the spring. */
+:is(.btn, .step, .chip, .pill, .shop-buy, .icon-btn.tool, .set-chips button):active {
+  transition-duration: 0.08s;
+  transition-timing-function: ease-out;
+}
+/* With a mouse the hover lift used to cancel the press, so the button did not answer the click. */
+.btn:not(:disabled):active { transform: scale(0.96); box-shadow: none; }
+
+/* ---------- the golden cat (100 days of water): its paw waves and it glints ---------- */
+.d-paw { transform-box: fill-box; transform-origin: 20% 100%; animation: d-paw 0.9s ease-in-out infinite alternate; }
+.d-glint { transform-box: fill-box; transform-origin: 50% 50%; animation: d-glint 2.4s ease-in-out infinite; }
+.d-glint.g2 { animation-delay: 1.2s; }
+@keyframes d-paw { from { transform: rotate(-10deg); } to { transform: rotate(16deg); } }
+@keyframes d-glint { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .d-paw, .d-glint { animation: none; } }
+
+/* ---------- album, living room: each kind by name, with a dot for every variant ---------- */
+.al-decor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-top: 10px; }
+.al-decor div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted); }
+.al-decor div span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-decor em { flex: none; display: inline-flex; gap: 3px; }
+
+/* ---------- album: it fades out where it continues, so it is clear there is more to scroll to ---------- */
+.album {
+  --fade-top: 0px;
+  --fade-bottom: 56px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
+  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
+  transition: --fade-top 0.3s ease, --fade-bottom 0.3s ease;
+}
+.album.more-up { --fade-top: 56px; }
+.album.at-end { --fade-bottom: 0px; }
+
+/* ---------- settings: the look ---------- */
+.set-chips button[aria-disabled="true"] { opacity: 0.45; }
+.set-note { margin: 0; font-size: 13px; color: var(--muted); }
+.set-note:empty { display: none; }
+
+/* ---------- the pixel art look ---------- */
+/* Opens at CONFIG.pixel.day and is switched on in Settings. The same game, drawn blocky: a pixel typeface,
+   square corners everywhere, hard edges, and every drawing cut into small squares (the #px filter in game.html). */
+:root[data-look="pixel"] {
+  font-family: "VT323", "Be Vietnam Pro", monospace;
+  font-size-adjust: 0.5; /* the pixel letters are small for their size: match the height of the usual ones */
+  font-synthesis: none;
+  font-variant-ligatures: none; /* no joined "fi": it would come from the usual typeface */
+  -webkit-font-smoothing: none;
+}
+[data-look="pixel"] input[type="range"]::-webkit-slider-thumb { border-radius: 0; }
+[data-look="pixel"] input[type="range"]::-moz-range-thumb { border-radius: 0; }
+[data-look="pixel"] *,
+[data-look="pixel"] *::before,
+[data-look="pixel"] *::after {
+  border-radius: 0 !important;
+  font-weight: 400 !important;
+}
+/* Small line icons only get hard edges and a thicker line: cut into squares they would be unreadable.
+   The big drawings (the living room at dinner, the old man at the door) are cut into squares. */
+[data-look="pixel"] svg { shape-rendering: crispEdges; }
+[data-look="pixel"] .ico { stroke-width: 2; }
+[data-look="pixel"] :is(.d-px, .d-cook) { filter: url(#px); } /* everything but the speech bubble, which stays sharp */
+/* Pixel art has flat colours, hard outlines and few frames. So: no soft shading or blurred steam, a dark outline
+   round every person and cat, and every movement in a few steps instead of a glide. */
+[data-look="pixel"] :is(.d-svg, .door-art) :is([fill^="url(#d-"], [filter="url(#d-soft)"]) { display: none; }
+[data-look="pixel"] :is(.d-person, .d-cat, .d-ghost) { filter: url(#px-line); }
+[data-look="pixel"] :is(.d-svg, .door-art) * { animation-timing-function: steps(3, jump-none) !important; }
+/* Solid buttons lose a square from each corner, like a button drawn on a grid. */
+[data-look="pixel"] .btn:not(.outline) {
+  clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+
+/* ---------- Upgrades and Album read as buttons; a dot when Upgrades has an answer ---------- */
+#open-shop, #open-album { color: var(--ink); font-weight: 600; }
+#open-shop::after, #open-album::after { inset: -12px -10px; }
+#open-shop.has-news::before {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: -9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bad);
+}
+/* Morning: the routine lines fold away under one word. */
+details.m-quiet > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+details.m-quiet > summary::-webkit-details-marker { display: none; }
+details.m-quiet > summary::after { content: " +"; }
+details.m-quiet[open] > summary::after { content: " \2212"; }
+
+/* Album: how far the kitchens have got towards the pixel art look. */
+.al-bar { height: 6px; margin-top: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.al-bar i { display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--ink); }
+.al-bar.on i { background: var(--good); }
+
+/* ---------- a present from next door: wrapping paper and a ribbon until it is put away ---------- */
+.item.wrapped .label { display: none; }
+.item.wrapped .body::before,
+.item.wrapped .body::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  background: #E3B95B;
+  pointer-events: none;
+}
+.item.wrapped .body::before { left: calc(50% - 3px); width: 6px; top: var(--pad); bottom: var(--pad); }
+.item.wrapped .body::after { top: calc(50% - 3px); height: 6px; left: var(--pad); right: var(--pad); }
+.item.wrapped .ico { z-index: 2; color: #F3DFA6; }
+/* The paper coming off: a flash of the wrapping that grows and fades over the opened item. */
+.unwrap {
+  position: absolute;
+  inset: var(--pad);
+  z-index: 5;
+  border-radius: var(--r);
+  background: #2F4B6E;
+  box-shadow: 0 0 0 2px #E3B95B inset;
+  pointer-events: none;
+  animation: unwrap 0.6s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes unwrap {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); }
+  35% { opacity: 1; transform: scale(1.12) rotate(-3deg); }
+  100% { opacity: 0; transform: scale(1.6) rotate(8deg); }
+}
+.card-tomorrow > em.note { color: var(--ink); }
+
+/* ---------- dark theme: the two event pictures that were made for paper ---------- */
+/* A quiet day is a pale sand tile and a power cut a dark brown one: on a dark sheet the first glares and the
+   second disappears. Both become a tinted tile with the picture in a light shade of the same colour. */
+[data-theme="dark"] .ev-card.plain .ev-pic { background: #3a3936; color: #cfc9be; }
+[data-theme="dark"] .ev-card .ev-pic.art-power { background: #4a3a31; color: #f0c98a; }
+
+/* ---------- gauges: a little closer together, and a thin line between them in the row ---------- */
+.tanks { gap: 18px; }
+.kitchen.tanks-top .tanks { justify-content: stretch; gap: 0; }
+.kitchen.tanks-top .tanks > * { flex: 1 1 0; min-width: 0; justify-content: center; }
+.kitchen.tanks-top .tanks > .family { justify-content: center; justify-self: center; }
+.kitchen.tanks-top .tanks > * + * { border-left: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.kitchen.tanks-top .tank { column-gap: 6px; padding: 0 4px; }
+
+/* ---------- card of the day: air around the line about the alley ---------- */
+.card-alley { margin: 14px 0 16px; }
+
+/* ---------- footer links are small buttons: capitals, like the main button above them ---------- */
+.links .link { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+
+/* ---------- alley: everything on one screen ---------- */
+.a-title { margin: 18px 0 12px; }
+.a-badges { min-height: 36px; }
+
+/* ---------- order: a delivery held up by rain is news, not an alarm ---------- */
+.row-sub .sub-way { color: #b8621b; font-weight: 500; }
+[data-theme="dark"] .row-sub .sub-way { color: #e39a55; }
+
+/* ---------- dinner on a big screen: as large as the window allows ---------- */
+.dinner { container-type: size; }
+.dinner .d-svg { max-width: none; width: min(100cqw, 120cqh); height: auto; }
+@media (min-width: 900px) and (min-height: 600px) { .dinner { padding: 24px; } }
+
+/* ---------- something new: a keepsake that came this morning ---------- */
+.new-tag { display: inline-block; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--good); color: #fff; font-size: 10px; font-style: normal; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; vertical-align: 2px; }
+.m-line[data-see-keep] { cursor: pointer; }
+.m-line.new.has-ico > .ico { animation: new-pop 1.6s ease-in-out infinite; }
+button.al-tile { text-align: left; cursor: pointer; font: inherit; }
+button.al-tile:active { transform: scale(0.97); }
+.al-tile.new { box-shadow: 0 0 0 2px var(--good); animation: new-glow 1.8s ease-in-out infinite; }
+#open-album { position: relative; }
+#open-album.has-news::before { content: ""; position: absolute; top: 1px; right: -9px; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+/* The ring around it in the living room. */
+.d-new { fill: none; stroke: #ffd76a; stroke-width: 2.5; transform-box: fill-box; transform-origin: 50% 50%; animation: d-new 1.5s ease-in-out infinite; }
+@keyframes d-new { 0%, 100% { opacity: 0.35; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes new-pop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes new-glow { 0%, 100% { box-shadow: 0 0 0 2px var(--good); } 50% { box-shadow: 0 0 0 2px var(--good), 0 0 0 7px color-mix(in srgb, var(--good) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .d-new, .m-line.new.has-ico > .ico, .al-tile.new { animation: none; } }
+
+/* ---------- soundtracks that wait for a record; the record sheet ---------- */
+.set-chips button[aria-disabled="true"] { border-style: dashed; color: var(--muted); opacity: 0.75; }
+.set-chips button[aria-disabled="true"]::before { content: "●"; margin-right: 7px; font-size: 9px; vertical-align: 2px; opacity: 0.7; }
+.record-sheet { text-align: center; }
+.record-art { display: block; width: 132px; height: 132px; margin: 14px auto 6px; }
+.record-disc { transform-box: fill-box; transform-origin: 50% 50%; animation: record-spin 4s linear infinite; }
+@keyframes record-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .record-disc { animation: none; } }
+.record-sheet .sheet-actions { border-top: 0; margin: 0; padding: 22px 0 0; gap: 8px; }
+
+/* ---------- upgrades: the last one, a wider fridge and shelf; what the picked things cost ---------- */
+.shop-pic.wide { background: linear-gradient(90deg, var(--fridge) 0 50%, var(--shelf) 50% 100%); box-shadow: inset -7px 0 0 color-mix(in srgb, var(--good) 70%, transparent); }
+#shop .card-note b.short { color: var(--bad-ink); }

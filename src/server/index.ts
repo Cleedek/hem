@@ -5,7 +5,7 @@ import { serve } from "@hono/node-server";
 import { context, createServer, getServerPort, reddit, redis } from "@devvit/web/server";
 import type { TriggerResponse, UiResponse } from "@devvit/web/shared";
 import { Hono } from "hono";
-import type { AlleyKind, AlleyRequest, AlleyResponse, DoorRequest, DoorResponse, ErrorResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
+import type { AlleyKind, AlleyRequest, AlleyResponse, DayRequest, DayResponse, DoorRequest, DoorResponse, ErrorResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
 import { CONFIG } from "../shared/config";
 import { ALLEY_KINDS, SCORE_LABELS, calOf, eventFor, shareText, specialFor } from "../shared/rules";
 
@@ -224,6 +224,29 @@ app.post("/api/door", async (c) => {
   }
   const day = await redis.hGetAll(dayKey(today));
   return c.json<DoorResponse>({ type: "door", invited: num(day, "door_in"), answered: num(day, "door_answered") });
+});
+
+// ---------- how the alley did today ----------
+// Each player's score is counted once a day, when they finish the day. The card of the day then says how the
+// whole alley did: the average score and how many had a perfect day.
+async function dayView(today: number): Promise<DayResponse> {
+  const day = await redis.hGetAll(dayKey(today));
+  const players = num(day, "done");
+  return { type: "day", players, average: players ? Math.round(num(day, "score_sum") / players) : 0, perfect: players ? Math.round((num(day, "score_100") / players) * 100) : 0 };
+}
+app.get("/api/day", async (c) => c.json<DayResponse>(await dayView(calOf(Date.now()))));
+app.post("/api/day", async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<ErrorResponse>({ type: "error", message: "Log in to count your day." }, 401);
+  const body = await c.req.json<DayRequest>().catch(() => null);
+  const score = body?.score;
+  if (typeof score !== "number" || !Number.isInteger(score) || score < 0 || score > 100) return c.json<ErrorResponse>({ type: "error", message: "Score is not valid." }, 400);
+  const today = calOf(Date.now());
+  if ((await redis.hSetNX(userKey(today, userId), "score", String(score))) === 1) {
+    await Promise.all([redis.hIncrBy(dayKey(today), "done", 1), redis.hIncrBy(dayKey(today), "score_sum", score), score >= 100 ? redis.hIncrBy(dayKey(today), "score_100", 1) : Promise.resolve(0)]);
+    await Promise.all([redis.expire(userKey(today, userId), KEEP_SECONDS), redis.expire(dayKey(today), KEEP_SECONDS)]);
+  }
+  return c.json<DayResponse>(await dayView(today));
 });
 
 // ---------- sharing ----------

@@ -34,10 +34,11 @@ export const LANGS: { id: Lang; name: string }[] = [
   { id: "nl", name: "Nederlands" },
 ];
 
-const DICTS: Record<Lang, Dict> = { en: {}, cs, vi, es, de, fr, pt, it, ro, nl };
+// English is the key itself; only a name that is shown differently from its key in the code is listed here.
+const DICTS: Record<Lang, Dict> = { en: { Greens: "Veggie mix" }, cs, vi, es, de, fr, pt, it, ro, nl };
 
 // Words that change with a number. English: one, many. The other languages list theirs under "#word".
-const EN_FORMS: Record<string, string[]> = { day: ["day", "days"], badge: ["badge", "badges"], piece: ["piece", "pieces"], portion: ["portion", "portions"], night: ["night", "nights"], streak: ["day streak", "day streak"] };
+const EN_FORMS: Record<string, string[]> = { day: ["day", "days"], badge: ["badge", "badges"], point: ["point", "points"], piece: ["piece", "pieces"], portion: ["portion", "portions"], night: ["night", "nights"], streak: ["day streak", "day streak"] };
 
 // Which form of a word goes with a number.
 const RULES: Record<Lang, (n: number) => number> = {

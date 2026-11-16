@@ -2,7 +2,7 @@
 // On Reddit: on Reddit's servers, tied to the player's account (so it follows them across devices).
 // In a plain browser (npm run local): in the browser's own storage.
 
-import type { AlleyKind, AlleyResponse, DoorResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
+import type { AlleyKind, AlleyResponse, DayResponse, DoorResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
 import { VERSION, type State } from "../shared/rules";
 
 // Everything that is kept: the daily kitchen, the optional solo kitchen, and which one was open.
@@ -11,7 +11,13 @@ export interface Save {
   daily: State;
   solo: State | null;
   mode: "daily" | "solo";
+  records?: Scores; // the best game in each kitchen; it stays when a kitchen ends or starts over
+  far?: number; // the furthest day ever reached, in either kitchen (the pixel art look opens with it)
 }
+// The best game so far: its points (every day's score added up) and the day it got to.
+// For the solo kitchen both count from where the solo game started: points earned and days played in solo.
+export type Run = { points: number; day: number };
+export type Scores = { daily: Run; solo: Run };
 
 const KEY = "hem-save";
 let online = false;
@@ -98,6 +104,20 @@ export async function door(answer: "in" | "no"): Promise<DoorResponse | null> {
     if (!res.ok) return null;
     const data = (await res.json()) as DoorResponse;
     return data.type === "door" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+// How the alley did today. With a score: count mine first (once a day). Gives null when not on Reddit.
+export async function day(score?: number): Promise<DayResponse | null> {
+  if (!online) return null;
+  try {
+    const sent = score !== undefined;
+    const res = await fetch("/api/day", { method: sent ? "POST" : "GET", headers: sent ? { "Content-Type": "application/json" } : undefined, body: sent ? JSON.stringify({ score }) : undefined, signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as DayResponse;
+    return data.type === "day" ? data : null;
   } catch {
     return null;
   }

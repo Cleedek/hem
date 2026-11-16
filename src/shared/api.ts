@@ -70,3 +70,16 @@ export type DoorResponse = {
 export type AlleyRequest = {
   kind: AlleyKind;
 };
+
+// ---------- how the alley did today ----------
+
+export type DayRequest = {
+  score: number; // your score for today, sent once when the day is finished
+};
+
+export type DayResponse = {
+  type: "day";
+  players: number; // how many people finished today so far, you included
+  average: number; // their average score, 0 to 100
+  perfect: number; // how many of a hundred had a perfect day
+};

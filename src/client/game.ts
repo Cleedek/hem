@@ -3,6 +3,7 @@
 import "@fontsource/be-vietnam-pro/300.css";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
+import "@fontsource/vt323/400.css"; // the pixel art look; the file is only fetched when that look is on
 import "./style.css";
 
 import { CONFIG, GRID_IDS, type GridId, type SupplyId } from "../shared/config";
@@ -53,6 +54,20 @@ const layer = $("#drag-layer");
 const boxEl = $("#box");
 const sellEl = $("#sell");
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Motion curves for the animations started from here (the same family as in style.css).
+// SPRING is a real damped spring: it runs a little past the spot and settles. Older browsers get a close curve.
+const SPRING = CSS.supports("transition-timing-function", "linear(0, 1)")
+  ? "linear(0, 0.042, 0.143, 0.274, 0.415, 0.55, 0.671, 0.774, 0.857, 0.921, 0.968, 1.001, 1.022, 1.033, 1.038, 1.038, 1.035, 1.031, 1.025, 1.02, 1.015, 1.011, 1.007, 1.004, 1)"
+  : "cubic-bezier(.3,1.3,.5,1)";
+const EASE_OUT = "cubic-bezier(.22,1,.36,1)";
+// "No": a shake that dies away instead of stopping dead.
+const shakeNo = (el: Element, delay = 0) =>
+  el.animate({ transform: [0, -5, 4.5, -3, 2, -1, 0].map((x) => `translateX(${x}px)`) }, { duration: 380, delay, easing: "ease-in-out" });
+// A small label that rises and fades: one rise that slows down, with the fade on its own clock.
+function riseAndFade(el: HTMLElement, x: string, from: number, to: number, ms: number, delay = 0): Animation {
+  el.animate({ transform: [`translate(${x}, ${from}px)`, `translate(${x}, ${to}px)`] }, { duration: ms, delay, easing: EASE_OUT, fill: "both" });
+  return el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.14 }, { opacity: 1, offset: 0.68 }, { opacity: 0 }], { duration: ms, delay, fill: "both" });
+}
 const gridEls = {
   fridge: $('[data-grid="fridge"]'),
   shelf: $('[data-grid="shelf"]'),
@@ -67,21 +82,96 @@ let daily = G.newGame(todayCal());
 let solo: G.State | null = null;
 let state = daily; // the kitchen on screen
 let cell = 56; // size of one grid square in pixels, set by layout()
-let combo = 0; // items placed in a row today, drives the rising notes
+let combo = 0; // items placed one soon after another, drives the rising notes
+let comboAt = 0; // when the last of them was placed
+const COMBO_PAUSE = 3000; // after this long without placing anything (in ms) the notes start from the bottom again
 let busy = false; // true while the night animation runs
 
 // ---------- saving ----------
 // See store.ts: on Reddit the game is kept on Reddit's servers, locally in the browser.
 
-const save = () => store.save({ v: G.VERSION, daily, solo, mode: state.solo ? "solo" : "daily" });
+// The best game in each kitchen, and the furthest day ever reached. Kept beside the kitchens, so they stay
+// when the family leaves, when you start over and when a solo game ends.
+let scores: store.Scores = { daily: { points: 0, day: 0 }, solo: { points: 0, day: 0 } };
+let far = 0;
+let lookNews = false; // pixel art has just opened and the player has not been told yet
+// A kitchen's points: every finished day's score added up (the card of a finished day already counts today).
+// The solo kitchen starts as a copy of the daily one, so its record leaves out what it started with.
+const pointsOf = (s: G.State) => (s.total ?? 0) + (s.done ? G.score(s).total : 0) - (s.from?.total ?? 0);
+const daysOf = (s: G.State) => s.day - (s.from?.day ?? 0);
+function noteScores(...kitchens: (G.State | null | undefined)[]) {
+  const before = far;
+  for (const s of kitchens) {
+    if (!s) continue;
+    const best = scores[s.solo ? "solo" : "daily"];
+    const points = pointsOf(s);
+    if (points > best.points || (points === best.points && daysOf(s) > best.day)) scores[s.solo ? "solo" : "daily"] = { points, day: daysOf(s) };
+    far = Math.max(far, s.day);
+  }
+  // The first time a kitchen gets this far, the next morning says what it opened (see showMorning).
+  if (before < CONFIG.pixel.day && far >= CONFIG.pixel.day) lookNews = true;
+}
+// What a saved game remembers of them, with its own kitchens counted in (older saves have no scores yet).
+function adoptScores(saved: store.Save) {
+  if (saved.records) scores = { daily: { ...saved.records.daily }, solo: { ...saved.records.solo } };
+  // A solo game from before this was counted: take the daily kitchen as where it started.
+  if (saved.solo && !saved.solo.from) saved.solo.from = { day: Math.min(saved.daily.day, saved.solo.day - 1), total: Math.min(saved.daily.total ?? 0, saved.solo.total ?? 0) };
+  far = Math.max(far, saved.far ?? 0);
+  noteScores(saved.daily, saved.solo);
+  applyLook();
+}
+// The look: the usual one, or pixel art once any kitchen has reached CONFIG.pixel.day. The choice is remembered
+// on this device (like dark mode); whether it is open comes from the saved game.
+const pixelOpen = () => far >= CONFIG.pixel.day;
+function applyLook() {
+  let want = false;
+  try {
+    want = localStorage.getItem("hem-look") === "pixel";
+  } catch {
+    /* ignore */
+  }
+  document.documentElement.dataset.look = want && pixelOpen() ? "pixel" : "classic";
+}
+// The pixel art look reads one point in the middle of every square (the #px filter). That point is kept about one
+// and a half screen pixels big, whatever the size of the drawing, so a square never blends two colours.
+let pixelFit = 0;
+function fitPixels() {
+  clearTimeout(pixelFit);
+  pixelFit = window.setTimeout(() => {
+    if (document.documentElement.dataset.look !== "pixel") return;
+    // The drawing on top: the last one that can really be seen (a closed sheet keeps its picture, only faded out).
+    const shown = [...document.querySelectorAll<SVGGraphicsElement>(".d-px")].filter((g) => g.getClientRects().length && (g.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true));
+    const scale = (shown[shown.length - 1]?.getScreenCTM()?.a ?? 0) * devicePixelRatio; // screen pixels in one unit of the drawing
+    if (!scale) return;
+    const dot = Math.min(1, 1.5 / scale);
+    const at = String((3 - dot) / 2);
+    const flood = $("#px-dot");
+    if (flood.getAttribute("width") === String(dot)) return;
+    for (const k of ["x", "y"]) flood.setAttribute(k, at);
+    for (const k of ["width", "height"]) flood.setAttribute(k, String(dot));
+    $("#px-grow").setAttribute("radius", at);
+  }, 50);
+}
+new MutationObserver(fitPixels).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-look"] });
+window.addEventListener("resize", fitPixels);
+// "1840 points · Day 23" for the daily kitchen, "620 points · 9 days" for a solo game.
+const bestLine = (k: "daily" | "solo") => `${plural(scores[k].points, "point")} · ${k === "solo" ? plural(scores[k].day, "day") : t`Day ${scores[k].day}`}`;
+
+const save = () => {
+  noteScores(daily, solo);
+  store.save({ v: G.VERSION, daily, solo, mode: state.solo ? "solo" : "daily", records: scores, far });
+};
 const load = () => store.cached();
 
 function enter(saved: store.Save) {
+  adoptScores(saved);
   daily = saved.daily;
   solo = saved.solo;
   state = saved.mode === "solo" && solo ? solo : daily;
   G.restore(daily);
   if (solo) G.restore(solo);
+  // A soundtrack that was already playing before records existed stays open.
+  if (RECORDS.includes(musicStyle()) && !styleOpen(musicStyle())) openStyle(musicStyle());
   combo = 0;
   renderAll();
   show("kitchen");
@@ -89,6 +179,21 @@ function enter(saved: store.Save) {
   checkNewDay();
   void syncAlley();
   maybeDoor();
+}
+
+// The living room as it is drawn: what was bought for it, and the keepsakes earned for long water streaks.
+// A keepsake that came this morning is lit up in the picture (`fresh`), so it is easy to find.
+const freshKeep = () => (state.fresh?.day === state.day ? state.fresh.id : undefined);
+const roomLook = (lit: string | undefined = freshKeep()) => ({ ...state.decor, ...Object.fromEntries((state.keeps ?? []).map((k) => [k, "on"])), fresh: lit });
+
+// ---------- soundtracks ----------
+// Most are open from the start; the ones in CONFIG.music.records come as records from next door.
+// A record found in either kitchen opens its soundtrack in both.
+const RECORDS: readonly string[] = CONFIG.music.records;
+const styleOpen = (id: string | undefined) => !!id && (!RECORDS.includes(id) || !!daily.records?.includes(id) || !!solo?.records?.includes(id));
+const styleName = (id: string) => document.querySelector(`#music-styles [data-style="${id}"]`)?.textContent?.trim() ?? id;
+function openStyle(id: string) {
+  for (const k of [daily, solo]) if (k && !k.records?.includes(id)) k.records = [...(k.records ?? []), id];
 }
 
 // ---------- the real alley (on Reddit) ----------
@@ -119,7 +224,7 @@ const syncAlley = (action?: "give" | "vote" | "rescue", kind?: G.AlleyKind) => (
 function checkNewDay() {
   if (state.solo || daily.cal >= todayCal()) return;
   if (!$("#kitchen").classList.contains("is-active")) return;
-  for (const id of ["order", "alley", "card", "pause", "howto", "shop", "family-sheet", "door"]) close(id);
+  for (const id of ["order", "alley", "card", "pause", "howto", "shop", "family-sheet", "door", "album", "record"]) close(id);
   goNextDay();
 }
 
@@ -141,7 +246,7 @@ try {
 
 const BOX_SCALE = 1; // items in the delivery box are drawn at full size so their labels stay readable
 
-const WIDE = window.matchMedia("(min-width: 760px) and (min-height: 520px)");
+const WIDE = window.matchMedia("(min-width: 680px) and (min-height: 520px)");
 // The order list fades out only on the side where there is more to scroll to.
 function orderEdges() {
   const el = $("#order-list");
@@ -150,7 +255,9 @@ function orderEdges() {
 }
 $("#order-list").addEventListener("scroll", orderEdges, { passive: true });
 
-const CLOCK_ROW = 26; // the height of that line, the same as in style.css (.kitchen.has-clock .top)
+const CLOCK_ROW = 12; // the solo clock shares the header's second line, which is that much taller with it (style.css, .kitchen.has-clock .top)
+const TANK_ROW = 70; // water, gas and the family as one row above the fridge: its height with the gap under it
+let tanksTop = false;
 function layout() {
   const w = app.clientWidth;
   const h = app.clientHeight;
@@ -162,29 +269,77 @@ function layout() {
   const rows = sizes.fridge.rows + sizes.shelf.rows;
   // The water and gas column grows with the squares: 0.9 of a square, never under 46 px.
   const fit = (room: number) => Math.min((room - 32) / (cols + 0.9), (room - 32 - 46) / cols);
+  const root = document.documentElement.style;
+  const kit = $("#kitchen");
+  const side = $(".tanks");
+  side.style.zoom = "1";
+  side.style.height = "";
+  side.style.setProperty("--tcols", String(cols)); // as wide as the fridge when it lies above it
+  // How tall the column of water, gas and the family is with squares of this size, when nothing squeezes it.
+  const sideHeight = (c: number) => {
+    kit.classList.remove("tanks-top");
+    root.setProperty("--cell", `${Math.floor(c)}px`);
+    side.style.height = "auto";
+    const n = side.offsetHeight;
+    side.style.height = "";
+    return n;
+  };
   if (WIDE.matches) {
     // Wide window: the kitchen on the left, the delivery and the buttons on the right.
     const inner = w - 64 - 32;
     const left = inner - Math.max(300, inner * 0.42);
-    cell = Math.floor(Math.max(30, Math.min(fit(left), (h - 170) / rows, 84)));
+    const beside = Math.min(fit(left), (h - 170) / rows, 84);
+    // In a window that is not very wide, water, gas and the family go in a row above the fridge and the fridge
+    // takes the whole left column: when that gives clearly bigger squares, or when the column would be clearly taller
+    // than the fridge and the shelf beside it and the squares stay about as big. A column only a little too tall
+    // stays beside and is drawn a little smaller (below).
+    const above = Math.min(left / cols, (h - 170 - TANK_ROW) / rows, 84);
+    tanksTop = above >= beside + 3 || (above >= beside * 0.9 && sideHeight(beside) > (Math.floor(beside) * rows + 50) * 1.1);
+    cell = Math.floor(Math.max(30, tanksTop ? above : beside));
   } else {
     // 278 = header, labels, gaps and the footer with its two buttons; the solo clock has a line of its own under the header
-    const byHeight = (h - 278 - (state.solo ? CLOCK_ROW : 0)) / (rows + boxRows * BOX_SCALE);
-    cell = Math.floor(Math.max(30, Math.min(fit(w - 32), byHeight, 76)));
+    const spare = h - 278 - (state.solo ? CLOCK_ROW : 0);
+    const squares = rows + boxRows * BOX_SCALE;
+    const beside = Math.min(fit(w - 32), spare / squares, 76);
+    // On a narrow, tall screen the column of water and gas makes the squares small. There the three gauges go
+    // in a row above the fridge and the fridge takes the full width, when that gives clearly bigger squares.
+    const above = Math.min((w - 36) / cols, (spare - TANK_ROW) / squares, 76);
+    tanksTop = above >= beside + 3;
+    cell = Math.floor(Math.max(30, tanksTop ? above : beside));
   }
-  const root = document.documentElement.style;
   root.setProperty("--cell", `${cell}px`);
   root.setProperty("--bcell", `${Math.round(cell * BOX_SCALE)}px`);
+  kit.classList.toggle("tanks-top", tanksTop);
   for (const id of GRID_IDS) {
     gridEls[id].style.setProperty("--cols", String(sizes[id].cols));
     gridEls[id].style.setProperty("--rows", String(sizes[id].rows));
   }
+  if (WIDE.matches) {
+    // The delivery box stands next to the fridge and the shelf: as tall as the two together, starting at the same height,
+    // and both sit in the middle of the room between the header and the buttons. With the gauges in a row above the
+    // fridge, the box starts under that row.
+    const tall = cell * rows + 50; // two labels of 20 px and the gap of 10 px between fridge and shelf
+    const row = tanksTop ? side.offsetHeight + 8 : 0; // the row of gauges and the gap under it
+    const room = h - $(".kitchen .top").offsetHeight - $(".kitchen .bottom").offsetHeight;
+    const k = kit.style;
+    k.setProperty("--stor-h", `${tall}px`);
+    k.setProperty("--tank-row", `${row}px`);
+    k.setProperty("--kit-top", `${Math.max(0, Math.floor((room - tall - row) / 2))}px`);
+    // A column beside the fridge that is still taller than it would run into the header: it is drawn smaller.
+    if (!tanksTop) {
+      const n = sideHeight(cell);
+      if (n > tall) {
+        const z = Math.max(0.55, tall / n);
+        side.style.zoom = String(z);
+        side.style.height = `${tall / z}px`;
+      }
+    }
+    return;
+  }
   // The column with water, gas and the family has a fixed size. On a short screen it is taller than the room it has
   // and would run into the header and the delivery box: there it is drawn smaller, as much as it needs.
-  const side = $(".tanks");
-  side.style.zoom = "1";
   const room = $(".room").clientHeight;
-  if (!WIDE.matches && room > 0 && side.offsetHeight > room) side.style.zoom = String(Math.max(0.55, room / side.offsetHeight));
+  if (!tanksTop && room > 0 && side.offsetHeight > room) side.style.zoom = String(Math.max(0.55, room / side.offsetHeight));
 }
 
 // A nudge for a player who seems stuck: after a few seconds of doing nothing with a full box,
@@ -202,13 +357,13 @@ function watchIdle() {
   clearTimeout(idleTimer);
   idleTimer = window.setTimeout(() => {
     if (!$("#kitchen").classList.contains("is-active") || document.querySelector(".sheet-wrap.is-active, .slide.is-active") || drag || busy) return;
-    const inBox = state.items.filter((i) => i.where === "box");
+    const inBox = state.items.filter((i) => i.where === "box" && !i.record); // a record is opened, not put away
     if (!inBox.length) return;
     const stuck = inBox.every((i) => !fitsSomewhere(i));
     const kind = stuck ? "stuck" : "drag";
     if (nudged === `${state.day}${kind}` || (kind === "drag" && state.day > 2)) return;
     nudged = `${state.day}${kind}`;
-    toast(stuck ? t("No room left. What stays in the box is gone by morning: buy a row in Upgrades, or drag it down to sell it.") : t("Drag the delivery into the fridge and onto the shelf."), 5200);
+    toast(stuck ? t("It does not fit. Move things around to make room, drag it down to sell it, or buy a row in Upgrades. What stays in the box is gone by morning.") : t("Drag the delivery into the fridge and onto the shelf."), 5200);
   }, 5000);
 }
 window.addEventListener("pointerdown", watchIdle, { passive: true });
@@ -358,7 +513,11 @@ function daysLabel(item: G.Item): string {
   return plural(item.left, "day");
 }
 
+// The card that came with a present from next door.
+const giftNote = (item: G.Item) => t(item.record ? CONFIG.gift.record.text : (CONFIG.gift.notes[item.gift ?? 0] ?? CONFIG.gift.notes[0]).text);
+
 function buildItem(item: G.Item): HTMLElement {
+  if (item.gift !== undefined) return buildGift(item);
   const el = buildShape(item, `item k-${item.kind}${item.dark ? " dark" : ""}`, true);
   el.dataset.id = String(item.id);
   el.dataset.name = t(item.name); // shown above the item while it is held
@@ -371,23 +530,26 @@ function buildItem(item: G.Item): HTMLElement {
   let topRow = 0;
   while (item.cells.some((c) => c[0] === topRow && c[1] === 0)) topRow++;
   label.textContent = topRow * cell < 52 ? t`${item.left}d` : daysLabel(item);
-  // In the delivery box the item also says what it is; in the kitchen the icon is enough.
-  // A one-square item has no room for it: its icon would sit under the name.
-  if (item.cells.length > 1) {
-    const nm = document.createElement("span");
-    nm.className = "nm";
-    nm.textContent = t(item.name);
-    label.appendChild(nm);
-  }
+  // No name on the item, in the box or in the kitchen: the icon says what it is, and the name shows above it while it is held.
   el.querySelector(".body")!.appendChild(label);
   if (item.left <= 1) el.classList.add("last-day");
   el.addEventListener("pointerdown", (e) => beginDrag(e, item, el));
+  // On an iPhone a double tap on an item opens the text magnifier, which then swallows the drag. Refusing the
+  // touch itself is the only thing that stops it; the pointer events the drag runs on still arrive.
+  el.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
   return el;
 }
 
 // The icons come from two sets and do not all fill their square the same: a banana or a mango is drawn
 // bigger than a chili. Each one is measured once and scaled so they all look about the same size.
 const iconScale = new Map<string, number>();
+// Equal length is not equal look: a full round shape still reads bigger than a thin bottle of the same height.
+// These nudge the measured size by eye, from how much area each drawing covers (1 = leave it).
+const OPTICAL: Record<string, number> = {
+  passion: 0.9, peanuts: 0.93, chips: 0.93, avocado: 0.94, crackers: 0.94, tofu: 0.94, mango: 0.94,
+  greens: 0.9, banana: 0.88, beer: 0.92,
+  catfood: 1.12, wine: 1.1, fish: 1.08,
+};
 function balanceIcon(el: HTMLElement) {
   const ico = el.querySelector<SVGGraphicsElement>(".body > .ico");
   const art = ico?.dataset.art;
@@ -397,10 +559,23 @@ function balanceIcon(el: HTMLElement) {
     const b = ico.getBBox();
     const size = Math.max(b.width, b.height);
     if (!size) return; // not on screen yet, try again next time
-    k = Math.min(1.12, Math.max(0.8, 17 / size));
+    k = Math.min(1.12, Math.max(0.8, 17 / size)) * (OPTICAL[art] ?? 1);
     iconScale.set(art, k);
   }
   ico.style.scale = String(k);
+}
+
+// A present still in its wrapping: the same shape (it has to fit somewhere), but paper and a ribbon instead of
+// the item's colour and days. The neighbour's note shows above it while it is held.
+function buildGift(item: G.Item): HTMLElement {
+  const el = buildShape({ ...item, color: "#2F4B6E", art: "gift" }, "item wrapped dark", true);
+  el.dataset.id = String(item.id);
+  el.dataset.name = giftNote(item);
+  el.setAttribute("aria-label", t("A present from next door"));
+  el.querySelector(".ring")?.remove();
+  el.addEventListener("pointerdown", (e) => beginDrag(e, item, el));
+  el.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+  return el;
 }
 
 function mount(el: HTMLElement, item: G.Item) {
@@ -436,10 +611,11 @@ function renderTank(id: "water" | "gas", days: number, quiet = false) {
 // How to play: one small picture and one short line per step. The pictures use the game's own colours and icons.
 const HOW: { art: string; color: string; dark?: boolean; title: string; text: string }[] = [
   { art: "grab", color: CONFIG.items.eggs.color, title: "Unpack", text: "Into the fridge and onto the shelf." },
-  { art: "ring", color: CONFIG.items.noodles.color, title: "Watch the days", text: "Days left, on every item." },
+  { art: "ring", color: CONFIG.items.noodles.color, title: "Watch the days", text: "Every item shows how many days it lasts." },
   { art: "basket", color: CONFIG.items.rice.color, title: "Order for tomorrow", text: "Arrives next morning." },
+  { art: "confetti", color: "#4FAE7B", dark: true, title: "Order exactly", text: "What they crave and what runs out in two days. Nothing more earns a bonus." },
   { art: "water", color: "var(--water)", dark: true, title: "Keep the water", text: "No water, no streak." },
-  { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little, vote." },
+  { art: "handshake", color: CONFIG.items.coffee.color, dark: true, title: "Help the alley", text: "Give a little and vote on what to order." },
 ];
 $("#how-steps").innerHTML = HOW.map((h) => {
   const pic = h.art === "ring" ? `<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7" opacity=".25"/><circle cx="10" cy="10" r="7" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 10 10)"/></svg>` : icon(h.art);
@@ -452,7 +628,7 @@ let shopTab: "kitchen" | "room" = "kitchen";
 let tryOn: Record<string, string> = {}; // the variant being looked at, by kind: it shows in the picture before it is bought
 const nope = (btn: HTMLElement) => {
   sfx.reject();
-  if (!REDUCED) btn.animate([{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }], { duration: 220 });
+  if (!REDUCED) shakeNo(btn);
 };
 function renderShop() {
   const free = state.money - G.orderTotal(state);
@@ -485,6 +661,40 @@ function renderShop() {
       <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-buy="${id}">${label}</button>
     </div>`;
   }).join("");
+  // The last step: one more column for both, once both are as tall as they get. Bought together, so the fridge
+  // and the shelf stay the same width.
+  {
+    const can = G.canWide(state);
+    const W = CONFIG.expand.wide;
+    const f = G.gridSize(state, "fridge");
+    const sh = G.gridSize(state, "shelf");
+    const sub = can === "done" ? t`${f.cols} × ${f.rows} and ${sh.cols} × ${sh.rows}, as wide as they get` : can === "locked" ? t("First make the fridge and the shelf as tall as they get.") : t`One more column for both: ${f.cols + W.cols} × ${f.rows} and ${sh.cols + W.cols} × ${sh.rows}`;
+    if (can !== "never")
+      $("#shop-list").insertAdjacentHTML(
+        "beforeend",
+        `<div class="shop-row">
+      <i class="shop-pic wide"></i>
+      <div class="shop-text"><b>${t("Wider fridge and shelf")}</b><span>${sub}</span></div>
+      <button class="shop-buy${can === "yes" ? "" : can === "no-money" ? " poor" : " owned"}" data-wide>${can === "done" ? t("Done") : can === "locked" ? t("Not yet") : short(W.price)}</button>
+    </div>`,
+      );
+    $("#shop-list").querySelector<HTMLElement>("[data-wide]")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      const now = G.canWide(state);
+      if (now === "done" || now === "locked" || now === "never") return sfx.tap();
+      if (now === "no-money" || !G.buyWide(state)) {
+        nope(btn);
+        $("#shop-note").textContent = t`That costs ${dong(W.price)}. Save up, or order less today.`;
+        return;
+      }
+      save();
+      renderAll();
+      sfx.morning();
+      close("shop");
+      toast(t("The fridge and the shelf are one column wider."), 4200);
+      for (const id of GRID_IDS) gridEls[id].animate([{ transform: "scale(1.04)" }, { transform: "scale(1)" }], { duration: 520, easing: SPRING });
+    });
+  }
   // A bigger water barrel and gas canister: one refill lasts longer.
   $("#shop-list").insertAdjacentHTML(
     "beforeend",
@@ -492,16 +702,15 @@ function renderShop() {
       const now = CONFIG.tanks[id];
       const big = now.big;
       const can = G.canBig(state, id);
-      // Two little vessels side by side, the one you have and the bigger one, drawn to scale: the difference at a glance.
-      const vessel = (x: number, w: number, h: number, cls: string) =>
+      // One small vessel in the same square as the other rows. The text says what you gain: more days and more litres or kilos per refill.
+      const pic = `<i class="shop-pic tank ${id}"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">${
         id === "water"
-          ? `<g class="${cls}"><rect x="${x + w * 0.3}" y="${40 - h - 3}" width="${w * 0.4}" height="4" rx="1.5"/><rect x="${x}" y="${40 - h}" width="${w}" height="${h}" rx="${w * 0.28}"/></g>`
-          : `<g class="${cls}"><path d="M${x + w * 0.28} ${40 - h} v-2.5 a${w * 0.22} 2.5 0 0 1 ${w * 0.44} 0 v2.5" fill="none" stroke-width="1.6"/><rect x="${x}" y="${40 - h}" width="${w}" height="${h}" rx="${w * 0.3}"/></g>`;
-      const ratio = now.size / big.size;
-      const pic = `<svg class="tank-cmp ${id}${can === "never" ? " got" : ""}" viewBox="0 0 56 42" aria-hidden="true">${vessel(2, 13 + 4 * ratio, 34 * ratio, "old")}<path d="M24 26 h7 m-3 -3 l3 3 l-3 3" fill="none" class="arrow"/>${vessel(36, 18, 34, "new")}</svg>`;
+          ? `<rect x="9.5" y="2.5" width="5" height="4" rx="1.2"/><rect x="6" y="5.5" width="12" height="16" rx="3.6"/>`
+          : `<path d="M9 6.5V5a3 2.2 0 0 1 6 0v1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="6" y="6.5" width="12" height="15" rx="3.6"/>`
+      }</svg></i>`;
       return `<div class="shop-row">
         ${pic}
-        <div class="shop-text"><b>${id === "water" ? t("Bigger water barrel") : t("Bigger gas canister")}</b><span>${now.size} → ${big.size} ${now.unit} · ${now.lastsDays} → ${plural(big.lastsDays, "day")}</span><span>${t`refill ${short(now.price)} → ${short(big.price)}`}</span></div>
+        <div class="shop-text"><b>${id === "water" ? t("Bigger water barrel") : t("Bigger gas canister")}</b><span>+${plural(big.lastsDays - now.lastsDays, "day")} · +${big.size - now.size} ${now.unit} (+${Math.round((big.size / now.size - 1) * 100)}%)</span><span>${t`refill ${short(big.price)}`}</span></div>
         <button class="shop-buy${can === "yes" ? "" : can === "never" ? " owned" : " poor"}" data-big="${id}">${can === "never" ? t("Done") : short(big.cost)}</button>
       </div>`;
     }).join(""),
@@ -527,7 +736,8 @@ function renderShop() {
   const F = CONFIG.feast;
   const fc = G.canFeast(state);
   const wait = state.feastDay === undefined ? 0 : F.every - (state.day - state.feastDay);
-  const fSub = fc === "tonight" ? t("Tonight the family feasts.") : fc === "locked" ? t`Water streak needed: ${F.streak}` : fc === "wait" ? t`Next feast in ${plural(wait, "day")}` : t("A big dinner: everyone fully happy, and it counts as something special.");
+  const bd = G.birthdayIn(state);
+  const fSub = fc !== "tonight" && bd?.days === 0 ? t`Birthday today: ${CONFIG.family[bd.who]}` : fc === "tonight" ? t("Tonight the family feasts.") : fc === "locked" ? t`Water streak needed: ${F.streak}` : fc === "wait" ? t`Next feast in ${plural(wait, "day")}` : t("A big dinner: everyone fully happy, and it counts as something special.");
   $("#shop-list").insertAdjacentHTML(
     "beforeend",
     `<div class="shop-row">
@@ -567,7 +777,7 @@ function renderShop() {
       sfx.morning();
       close("shop");
       toast(id === "fridge" ? t("The fridge is one row taller.") : t("The shelf is one row taller."));
-      gridEls[id].animate([{ transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.3,1.45,.5,1)" });
+      gridEls[id].animate([{ transform: "scale(1.04)" }, { transform: "scale(1)" }], { duration: 520, easing: SPRING });
     }),
   );
 }
@@ -577,7 +787,8 @@ function renderShop() {
 function renderRoomShop() {
   const free = state.money - G.orderTotal(state);
   const keep = $("#shop-list").scrollTop;
-  $("#shop-room").innerHTML = roomPreview(state.day, { ...state.decor, ...tryOn });
+  // A tap on the picture opens it big (see the room viewer below); the little arrows in its corner say so.
+  $("#shop-room").innerHTML = `<button class="room-open" aria-label="${t("Bigger view")}">${roomPreview(state.day, { ...roomLook(), ...tryOn }, REDUCED)}<i class="room-grow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></i></button>`;
   $("#shop-list").innerHTML = G.DECOR_SLOTS.map((slot) => {
     const opts = G.decorOptions(slot);
     const inRoom = state.decor?.[slot];
@@ -593,9 +804,28 @@ function renderRoomShop() {
     </div>`;
   }).join("");
   $("#shop-list").scrollTop = keep;
+  // Everything being tried on that is not bought yet, added up: what it costs together and what would be left.
+  const picked = G.DECOR_SLOTS.reduce((sum, slot) => sum + (tryOn[slot] && !G.ownsDecor(state, slot, tryOn[slot]) ? G.decorOptions(slot)[tryOn[slot]].price : 0), 0);
+  if (picked > 0) {
+    const cost = `<b>${dong(picked)}</b>`;
+    $("#shop-note").innerHTML = free >= picked ? t`Your selected items cost ${cost}. You would have ${`<b>${dong(free - picked)}</b>`} left.` : t`Your selected items cost ${cost}. You are ${`<b class="short">${dong(picked - free)}</b>`} short.`;
+  }
   $("#shop-list").querySelectorAll<HTMLElement>(".pill").forEach((p) =>
     p.addEventListener("click", () => {
-      tryOn[p.dataset.slot!] = p.dataset.v!;
+      const slot = p.dataset.slot as G.DecorSlot;
+      const v = p.dataset.v!;
+      const inRoom = state.decor?.[slot];
+      if (v !== (tryOn[slot] ?? inRoom)) tryOn[slot] = v;
+      else {
+        // The one already picked, tapped again: it is put away. If it stood in the room, it leaves the room
+        // (it stays bought, so putting it back costs nothing); if it was only being tried, the room shows what it had.
+        if (v === inRoom) {
+          G.clearDecor(state, slot);
+          save();
+          renderChrome();
+        }
+        delete tryOn[slot];
+      }
       sfx.tap();
       renderShop();
     }),
@@ -619,11 +849,89 @@ function renderRoomShop() {
     }),
   );
 }
+// The room viewer: the living room as big as the screen allows, with what is being tried on. On a phone the picture
+// is wider than the screen, so it can be dragged sideways. A tap closes it.
+// lit = a keepsake to light up (the morning report and the album open the room on a new one).
+function openRoomView(look: Record<string, string | undefined>, lit?: string) {
+  sfx.tap();
+  const view = document.createElement("div");
+  view.className = "room-zoom";
+  view.innerHTML = `<div class="room-pan">${roomPreview(state.day, look, REDUCED)}</div><p>${t("Drag to look around. Tap to close.")}</p>`;
+  app.appendChild(view);
+  const pan = view.querySelector<HTMLElement>(".room-pan")!;
+  // Start in the middle, on the table; or on the keepsake that is being shown.
+  const ring = lit ? view.querySelector<SVGGraphicsElement>(".d-new") : null;
+  const at = ring ? ring.getBoundingClientRect().left + ring.getBoundingClientRect().width / 2 - pan.getBoundingClientRect().left : pan.scrollWidth / 2;
+  pan.scrollLeft = Math.max(0, at - pan.clientWidth / 2);
+  view.addEventListener("click", () => {
+    sfx.tap();
+    view.remove();
+  });
+}
+$("#shop-room").addEventListener("click", () => {
+  if (shopTab !== "room") return;
+  openRoomView({ ...roomLook(), ...tryOn });
+});
+// A keepsake in the morning report or in the album: a tap shows it in the living room, lit up.
+document.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-see-keep]");
+  if (el) openRoomView(roomLook(el.dataset.seeKeep), el.dataset.seeKeep);
+});
 $("#open-shop").addEventListener("click", () => {
   sfx.tap();
   tryOn = {};
   renderShop();
   open("shop");
+});
+
+// ---------- the album ----------
+// Everything the family has collected, with an empty place for what is still missing: keepsakes for long water
+// streaks, the specials they tasted, the cat moments, the living room, and the two records.
+function renderAlbum() {
+  const head = (title: string, have: number, of: number, note = "") => `<div class="al-head"><b>${title}</b><span>${have} / ${of}</span></div>${note ? `<p class="al-note">${note}</p>` : ""}`;
+  const keeps = state.keeps ?? [];
+  const tasted = state.tasted ?? [];
+  const moments = state.moments?.length ?? 0;
+  const owned = state.decorOwned ?? [];
+  const decorAll = G.DECOR_SLOTS.reduce((n, slot) => n + Object.keys(G.decorOptions(slot)).length, 0);
+  const record = Math.max(state.best, state.streak);
+  // Pixel art: a second look for the whole game. Until it opens, the album shows how far there is to go.
+  const goal = CONFIG.pixel.day;
+  const reached = Math.min(far, goal);
+  $("#album-body").innerHTML =
+    head(t("Pixel art"), reached, goal, pixelOpen() ? t("Unlocked. Turn it on in Settings.") : t`A second look for the whole game, drawn in pixels. It opens when a kitchen reaches day ${goal}, daily or solo.`) +
+    `<div class="al-bar${pixelOpen() ? " on" : ""}"><i style="width:${(reached / goal) * 100}%"></i></div>` +
+    head(t("Keepsakes"), keeps.length, CONFIG.keepsakes.length, t("A gift for the living room when your water streak gets this long.")) +
+    `<div class="al-tiles">${CONFIG.keepsakes.map((k) => (keeps.includes(k.id) ? `<button class="al-tile on${freshKeep() === k.id ? " new" : ""}" data-see-keep="${k.id}"><b>${t(k.name)}${freshKeep() === k.id ? `<em class="new-tag">${t("New")}</em>` : ""}</b><span>${icon("water")}${plural(k.days, "streak")}</span></button>` : `<div class="al-tile"><b>${t(k.name)}</b><span>${icon("water")}${plural(k.days, "streak")}</span></div>`)).join("")}</div>` +
+    head(t("Specials tasted"), tasted.length, CONFIG.specials.length) +
+    `<div class="al-row">${CONFIG.specials.map((sp) => (tasted.includes(sp.name) ? `<i class="chip-ico${sp.dark ? " dark" : ""}" style="background:${sp.color}" title="${t(sp.name)}">${icon(sp.art)}</i>` : `<i class="chip-ico al-empty">?</i>`)).join("")}</div>` +
+    head(t("Cat moments"), moments, CAT_SCENES) +
+    `<div class="al-row">${Array.from({ length: CAT_SCENES }, (_, i) => `<i class="al-paw${i < moments ? " on" : ""}">${icon("paw")}</i>`).join("")}</div>` +
+    head(t("Living room upgrades"), owned.length, decorAll) +
+    `<div class="al-decor">${G.DECOR_SLOTS.map((slot) => `<div><span>${t(CONFIG.decor[slot].name)}</span><em>${Object.keys(G.decorOptions(slot)).map((v) => `<i class="${G.ownsDecor(state, slot, v) ? "on" : ""}"></i>`).join("")}</em></div>`).join("")}</div>` +
+    `<div class="al-head"><b>${t("Records")}</b></div>` +
+    `<div class="al-rec"><span>${t("Longest water streak")}</span><b>${plural(record, "day")}</b></div>` +
+    `<div class="al-rec"><span>${t("Most perfect days in a row")}</span><b>${plural(Math.max(state.perfectBest ?? 0, state.perfect ?? 0), "day")}</b></div>` +
+    `<div class="al-rec"><span>${t("Most exact orders in a row")}</span><b>${Math.max(state.exactBest ?? 0, state.exact ?? 0)}</b></div>` +
+    (state.solo || state.birthdays ? `<div class="al-rec"><span>${t("Birthdays celebrated")}</span><b>${state.birthdays ?? 0}</b></div>` : "") +
+    `<div class="al-rec"><span>${t("Best daily game")}</span><b>${scores.daily.points ? bestLine("daily") : "0"}</b></div>` +
+    `<div class="al-rec"><span>${t("Best solo game")}</span><b>${scores.solo.points ? bestLine("solo") : "0"}</b></div>`;
+}
+// The album fades out at the edge where there is more to scroll to, like the order list.
+function albumEdges() {
+  const el = $("#album-body");
+  el.classList.toggle("more-up", el.scrollTop > 4);
+  el.classList.toggle("at-end", el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+}
+$("#album-body").addEventListener("scroll", albumEdges, { passive: true });
+let albumSeen = 0; // the day the album was last opened: a new keepsake puts a dot on its link until then
+$("#open-album").addEventListener("click", () => {
+  sfx.tap();
+  albumSeen = state.day;
+  renderAlbum();
+  open("album");
+  $("#album-body").scrollTop = 0;
+  requestAnimationFrame(albumEdges);
 });
 
 // ---------- the clock of the solo game ----------
@@ -636,7 +944,7 @@ const clockRuns = () =>
   !document.hidden &&
   $("#kitchen").classList.contains("is-active") &&
   !$("#dinner").classList.contains("is-active") &&
-  !["morning", "card", "pause", "howto", "settings", "shop", "family-sheet", "door", "farewell"].some((id) => document.getElementById(id)?.classList.contains("is-active"));
+  !["morning", "card", "pause", "howto", "settings", "shop", "family-sheet", "door", "farewell", "album", "record"].some((id) => document.getElementById(id)?.classList.contains("is-active"));
 function renderSpeed() {
   const el = $("#speed");
   el.classList.toggle("hidden", !state.solo);
@@ -675,13 +983,17 @@ function renderChrome() {
   const evEl = $("#event");
   evEl.style.setProperty("--dot", ev.color);
   evEl.querySelector("span")!.textContent = t(ev.name);
-  const inBox = G.boxCount(state);
+  const inBox = state.items.filter((i) => i.where === "box").length; // a wrapped present too: it is lying there
   $("#box-count").textContent = inBox ? `· ${inBox}` : "";
   // The first day explains itself: one short hint at a time, right where the next step is.
   const first = state.day === 1 && !state.solo && !state.orderConfirmed;
   $("#box-hint").textContent = "";
   $("#primary").classList.toggle("nudge", first && inBox === 0);
   boxEl.classList.toggle("is-empty", inBox === 0);
+  // A dot on Upgrades when it has the answer to something right now: a row for what does not fit, or a feast that can be had.
+  const stuckIn = (grid: GridId) => state.items.some((i) => i.where === "box" && G.placesFor(i).includes(grid) && !fitsSomewhere(i));
+  $("#open-shop").classList.toggle("has-news", G.canFeast(state) === "yes" || GRID_IDS.some((g) => stuckIn(g) && G.canExpand(state, g) === "yes"));
+  $("#open-album").classList.toggle("has-news", !!freshKeep() && albumSeen !== state.day);
   boxEl.dataset.empty = t("The box is empty");
   $("#solo-tag").classList.toggle("hidden", !state.solo);
   $("#primary").textContent = doneToday() ? t("Today's card") : state.orderConfirmed ? t("Finish the day") : t("Order for tomorrow");
@@ -708,9 +1020,20 @@ function renderChrome() {
     theme.innerHTML = icon(isDark() ? "sun" : "moon");
     theme.setAttribute("aria-label", isDark() ? t("Dark mode is on. Switch to light") : t("Light mode is on. Switch to dark"));
   }
+  // The look: pixel art stays locked until a kitchen has got far enough, and the line under it says how far.
+  for (const b of document.querySelectorAll<HTMLElement>("#look-list button")) {
+    b.setAttribute("aria-checked", String(b.dataset.look === (document.documentElement.dataset.look ?? "classic")));
+    b.setAttribute("aria-disabled", String(b.dataset.look === "pixel" && !pixelOpen()));
+  }
+  $("#look-note").textContent = pixelOpen() ? "" : t`Pixel art opens when a kitchen reaches day ${CONFIG.pixel.day}.`;
   ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
   ($("#vol-sfx") as HTMLInputElement).value = String(Math.round(sfxVolume() * 100));
-  for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) b.setAttribute("aria-checked", String(b.dataset.style === musicStyle()));
+  for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) {
+    b.setAttribute("aria-checked", String(b.dataset.style === musicStyle()));
+    b.setAttribute("aria-disabled", String(!styleOpen(b.dataset.style)));
+  }
+  const lockedN = RECORDS.filter((r) => !styleOpen(r)).length;
+  $("#music-note").textContent = lockedN ? t`A neighbour sometimes leaves a record at the door. Records found: ${RECORDS.length - lockedN} of ${RECORDS.length}.` : "";
   for (const id of ["vol-music", "vol-sfx"]) $(`#${id}`).style.setProperty("--v", `${($(`#${id}`) as HTMLInputElement).value}%`);
 }
 
@@ -816,7 +1139,12 @@ function openFamily() {
     const want = low(t(G.cravingName(G.wantToday(state, m))));
     return G.hasCraving(state, m) ? { text: t`Craving ${want} today · at home`, ok: true } : { text: t`Craving ${want} today · none at home`, ok: false };
   };
-  $("#family-title").textContent = dangerLines().length ? t("They need help.") : G.fullyHappy(j) ? t`Everyone is happy: +${short(CONFIG.joy.bonus)} every morning.` : t("Keep them smiling.");
+  // Fully happy: the money it brings goes on a line of its own, in green.
+  $("#family-title").innerHTML = dangerLines().length
+    ? t("They need help.")
+    : G.fullyHappy(j)
+      ? `${t("Everyone is happy.")}<span class="family-bonus">${t`+${short(CONFIG.joy.bonus)} every morning`}</span>`
+      : t("Keep them smiling.");
   const danger = dangerLines();
   $("#family-danger").classList.toggle("hidden", !danger.length);
   $("#family-danger").innerHTML = danger.map((d) => `<b>${d.title}</b><p>${d.text}</p>`).join("");
@@ -962,11 +1290,15 @@ function endDrag(e: PointerEvent) {
   drag = null;
   ghost.remove();
 
+  // A record dragged to the fridge or the shelf: it does not belong there. It is unwrapped and its soundtrack opens.
+  if (moved && !overSell && target && item.record) return openRecord(item, el);
+
   let placed = false;
   let rowsBefore: number[] = [];
   if (!moved) {
     // Opened and still on the shelf: say what to do with it. Otherwise what it is and where it may go.
-    if (G.goingOff(item)) toast(t`${t(item.name)}: move to the fridge today, or it goes off tonight.`, 4200);
+    if (item.gift !== undefined) toast(`${t("A present from next door")} · ${giftNote(item)}`, 4200);
+    else if (G.goingOff(item)) toast(t`${t(item.name)}: move to the fridge today, or it goes off tonight.`, 4200);
     else toast(`${t(item.name)} · ${t`${daysLabel(item)} left`} · ${G.placesFor(item).map((g) => (g === "fridge" ? t("fridge") : t("shelf"))).join(", ")}`);
   } else if (overSell) {
     toast(t("Nobody wants to buy this"));
@@ -997,6 +1329,62 @@ function endDrag(e: PointerEvent) {
     }
   }
 
+  // A present put away: the wrapping comes off and what was inside takes its place.
+  if (placed && item.gift !== undefined) {
+    G.unwrap(item);
+    const open = buildItem(item);
+    open.style.transform = el.style.transform;
+    open.className += " dragging";
+    el.replaceWith(open);
+    return finishDrop(open, item, e, { placed, rowsBefore, next, fromBox, unwrapped: true });
+  }
+  finishDrop(el, item, e, { placed, rowsBefore, next, fromBox, unwrapped: false });
+}
+
+// The record from next door. The parcel flies open, the record leaves the kitchen for the player, and a sheet says
+// what it opened, with one tap to hear it.
+let recordStyle = "";
+function openRecord(item: G.Item, el: HTMLElement) {
+  const id = G.takeRecord(state, item);
+  if (!id) return;
+  openStyle(id);
+  recordStyle = id;
+  el.animate([{ opacity: 1 }, { opacity: 0, transform: `${el.style.transform} scale(1.25) rotate(8deg)` }], { duration: 260, easing: "ease-in", fill: "forwards" }).onfinish = () => el.remove();
+  sfx.row();
+  navigator.vibrate?.(8);
+  save();
+  renderAll();
+  const open_ = [...document.querySelectorAll<HTMLElement>("#music-styles [data-style]")].filter((b) => styleOpen(b.dataset.style)).length;
+  const left = RECORDS.filter((r) => !styleOpen(r)).length;
+  $("#record-title").textContent = t("A record! That does not go in the fridge.");
+  $("#record-text").innerHTML = `${t`New soundtrack: ${`<b>${styleName(id)}</b>`}.`}<br>${left ? t`Soundtracks you can play: ${open_} · records still to find: ${left}` : t`Soundtracks you can play: ${open_}. You have found every record.`}`;
+  window.setTimeout(() => open("record"), 280);
+}
+function useStyle(id: string) {
+  setMusicStyle(id);
+  if (!isMusic()) setMusicVolume(lastMusic || 0.6);
+  try {
+    localStorage.setItem("hem-music-style", musicStyle());
+  } catch {
+    /* ignore */
+  }
+  keepVolumes();
+}
+$("#record-play").addEventListener("click", () => {
+  close("record");
+  useStyle(recordStyle);
+  toast(`${t("Music")} · ${styleName(recordStyle)}`);
+});
+$("#record-browse").addEventListener("click", () => {
+  sfx.tap();
+  close("record");
+  renderChrome();
+  open("settings");
+});
+
+// The item settles where it was dropped (or goes back), with the sounds and rewards of a placement.
+function finishDrop(el: HTMLElement, item: G.Item, _e: PointerEvent, o: { placed: boolean; rowsBefore: number[]; next: Element | null; fromBox: boolean; unwrapped: boolean }) {
+  const { placed, rowsBefore, next, fromBox } = o;
   // Glide from where the finger let go to the final spot.
   const from = el.getBoundingClientRect();
   el.classList.remove("dragging");
@@ -1011,7 +1399,8 @@ function endDrag(e: PointerEvent) {
       { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
       { transform: "none" },
     ],
-    { duration: placed ? 230 : 300, easing: placed ? "cubic-bezier(.3,1.45,.5,1)" : "cubic-bezier(.2,.8,.2,1)" },
+    // Placed: it snaps in on the spring (there by half-time, then it settles). Sent back: a calm slide home.
+    { duration: REDUCED ? 0 : placed ? 380 : 340, easing: placed ? SPRING : EASE_OUT },
   );
   glide.onfinish = () => el.classList.remove("settling");
 
@@ -1020,7 +1409,7 @@ function endDrag(e: PointerEvent) {
     const grid = item.where as GridId;
     const done = fullRows(grid).filter((y) => !rowsBefore.includes(y));
     if (done.length) {
-      window.setTimeout(() => sfx.row(), 140);
+      if (!o.unwrapped) window.setTimeout(() => sfx.row(), 140);
       // Rows filled at the same time and next to each other light up as one block, with one note.
       const paidRows = done.filter((y) => !(state.today.rows ?? []).includes(`${grid}${y}`));
       const paid = G.payRows(state, grid, done);
@@ -1031,17 +1420,33 @@ function endDrag(e: PointerEvent) {
         if (n) rowNote(grid, y + (h - 1) / 2, `+${short(CONFIG.rowBonus * n)}`);
       }
     }
+    // Each item placed soon after the last rings a note higher; after a pause the climb starts over.
+    const placedAt = performance.now();
+    if (placedAt - comboAt > COMBO_PAUSE) combo = 0;
+    comboAt = placedAt;
     sfx.snap(combo++);
     navigator.vibrate?.(8);
     el.querySelector(".body")!.animate(
       [
-        { transform: "scale(1.06) rotate(0deg)" },
-        { transform: "scale(.95) rotate(-1.6deg)", offset: 0.45 },
-        { transform: "scale(1.02) rotate(1deg)", offset: 0.75 },
+        { transform: "scale(1.06) rotate(0deg)", easing: "cubic-bezier(.4,0,.6,1)" },
+        { transform: "scale(.955) rotate(-1.4deg)", offset: 0.38, easing: "ease-in-out" },
+        { transform: "scale(1.018) rotate(.8deg)", offset: 0.68, easing: "ease-in-out" },
+        { transform: "scale(.996) rotate(-.2deg)", offset: 0.86, easing: "ease-in-out" },
         { transform: "scale(1) rotate(0deg)" },
       ],
-      { duration: 380, easing: "ease-out" },
+      { duration: 460 },
     );
+    if (o.unwrapped) {
+      // The paper flies off, a little chord, and the name of what it was.
+      if (!REDUCED) {
+        const paper = document.createElement("i");
+        paper.className = "unwrap";
+        el.appendChild(paper);
+        window.setTimeout(() => paper.remove(), 700);
+      }
+      window.setTimeout(() => sfx.row(), 120);
+      toast(t`From next door: ${t(item.name)}`, 3600);
+    }
   }
   renderChrome();
   save();
@@ -1073,7 +1478,8 @@ function flashRow(grid: GridId, y: number, h = 1) {
   el.style.setProperty("--y", String(y));
   el.style.setProperty("--h", String(h));
   gridEls[grid].appendChild(el);
-  el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: 700, easing: "ease-out" }).onfinish = () => el.remove();
+  // Lights up fast, glows out slowly.
+  el.animate([{ opacity: 0, easing: "ease-out" }, { opacity: 1, offset: 0.16, easing: "cubic-bezier(.4,0,.6,1)" }, { opacity: 0 }], { duration: 800 }).onfinish = () => el.remove();
 }
 
 // "+1k" rising from the middle of a row.
@@ -1083,15 +1489,7 @@ function rowNote(grid: GridId, y: number, text: string) {
   el.textContent = text;
   el.style.setProperty("--y", String(y));
   gridEls[grid].appendChild(el);
-  el.animate(
-    [
-      { opacity: 0, transform: "translate(-50%, 0)" },
-      { opacity: 1, transform: "translate(-50%, -10px)", offset: 0.25 },
-      { opacity: 1, transform: "translate(-50%, -18px)", offset: 0.7 },
-      { opacity: 0, transform: "translate(-50%, -28px)" },
-    ],
-    { duration: REDUCED ? 900 : 1500, easing: "ease-out", fill: "forwards" },
-  ).onfinish = () => el.remove();
+  riseAndFade(el, "-50%", 0, REDUCED ? 0 : -30, REDUCED ? 900 : 1500).onfinish = () => el.remove();
 }
 
 // ---------- order screen ----------
@@ -1195,9 +1593,9 @@ function renderOrder() {
     const optional = G.OPTIONAL.has(id);
     // Two different things, said two different ways: "⌂ 2 days" is how long what you have lasts,
     // "Stays fresh 2 days" is how long a new piece keeps.
-    // Nothing at home is only worth saying for what the family needs; drinks and snacks just show no house.
-    let sub = now <= 0 ? (optional ? "" : t("None at home")) : now === 1 ? t("Runs out tonight") : home(plural(now, "day"));
-    if (G.onTheWay(state, id)) sub = t("On its way, arrives tomorrow"); // held up by yesterday's rain
+    // Nothing at home is said in words for everything, drinks and snacks too.
+    let sub = now <= 0 ? t("None at home") : now === 1 ? t("Runs out tonight") : home(plural(now, "day"));
+    if (G.onTheWay(state, id)) sub = `<span class="sub-way">${t("On its way, arrives tomorrow")}</span>`; // held up by yesterday's rain: news, not an alarm
     if (sp) sub = `${fresh(sp.freshDays)} · ${t`up to ${CONFIG.specialMax}`}`;
     else if (id === "treats") sub = now > 0 ? `${home(plural(now, "day"))} · ${low(t("Cats get happier faster"))}` : t("Cats get happier faster");
     // Ordered: "⌂ 6 → 12 days", short enough for a phone now that − and the count take room.
@@ -1214,7 +1612,7 @@ function renderOrder() {
       canAdd: G.canAdd(state, id),
       sample: id === "water" || id === "gas" ? null : G.sample(state, id),
       fallback: id,
-      cls: [sp ? "special" : "", now <= 1 && !optional ? "low" : ""].filter(Boolean).join(" "),
+      cls: [sp ? "special" : "", now <= 1 && !optional && !G.onTheWay(state, id) ? "low" : ""].filter(Boolean).join(" "),
       change: (d) => (state.order[id] += d),
       count: () => state.order[id],
     });
@@ -1222,7 +1620,8 @@ function renderOrder() {
   const produceRow = (p: G.Produce) =>
     orderRow({
       name: t(p.name),
-      sub: cravers(p.name) + fresh(p.freshDays),
+      // Fruit and veg are counted together, so each kind only says when none of it is left in the kitchen.
+      sub: cravers(p.name) + (state.items.some((i) => i.kind === "veg" && i.name === p.name) ? "" : `${t("None at home")} · `) + fresh(p.freshDays),
       price: G.producePrice(state, p.name),
       cheap: todayId === "sale",
       qty: G.produceCount(state, p.name),
@@ -1260,7 +1659,8 @@ function renderOrder() {
   for (const id of ["kibble", "catfood", "treats"] as const) list.appendChild(supplyRow(id));
 
   grewRow = "";
-  // Tomorrow's event as the same small card the day card shows; tapping it gives the full sentence.
+  // Tomorrow's event as the same small card the day card shows. It says "Tomorrow": the header of the kitchen
+  // names today's event, and without the word the two looked like they disagreed.
   $("#forecast").innerHTML = eventCard(G.eventFor(state.cal + 1), t("Tomorrow"), false);
 }
 
@@ -1282,6 +1682,7 @@ function openOrder() {
 
 const alleyName = (k: G.AlleyKind) => (k === "water" ? t("Water") : k === "rice" ? t("Rice") : t("Gas"));
 
+const ALLEY_INTRO = () => t("The shared store of the whole alley. Keep it stocked: when your barrel runs dry, the alley lends you water and saves your streak.");
 // reveal = the player has just voted for the first time today: the bars grow and the numbers count up.
 function renderAlley(reveal = false) {
   const a = state.alley;
@@ -1298,12 +1699,13 @@ function renderAlley(reveal = false) {
   const most = Math.max(...G.ALLEY_KINDS.map((k) => G.votesFor(state, k)));
 
   $("#alley-body").innerHTML = `
+    ${state.day <= 1 ? `<p class="a-intro">${ALLEY_INTRO()}</p>` : ""}
     <div class="a-gauges">${gauge("rice")}${gauge("water")}${gauge("gas")}</div>
-    <div class="a-info">${t`Neighbours who chipped in today: ${`<b>${a.neighbours}</b>`}`}${realAlley() ? "" : ` <button class="a-why" id="a-why" aria-label="${t("About these neighbours")}">${icon("info")}</button>`}</div>
+    <div class="a-info">${t`Neighbours who chipped in today: ${`<b>${a.neighbours}</b>`}`} <button class="a-why" id="a-why" aria-label="${t("About the alley")}">${icon("info")}</button></div>
     <div class="a-held"><div class="held-dots">${held}</div><span>${t`Stocked ${a.held} of ${A.weekGoal} nights`}</span></div>
     <button class="a-badges${a.badges ? " has" : ""}" id="a-badges">${icon("medal")}<span>${plural(a.badges, "badge")}</span></button>
 
-    <h3 class="a-title">${t("Give one day of yours")}</h3>
+    <h3 class="a-title">${t("Give one day of your supplies")}</h3>
     <div class="a-chips">
       ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${alleyName(k)}</button>`).join("")}
     </div>
@@ -1337,8 +1739,9 @@ function renderAlley(reveal = false) {
 `;
   // Badges are always on show, even none yet, and say how one is earned.
   $("#alley-body").querySelector("#a-badges")?.addEventListener("click", () => toast(t`The alley earns a badge for ${A.weekGoal} nights in a row with nothing empty.`, 3200));
-  // Simulated neighbours (solo, or outside Reddit) are explained behind the small info button, not in a line of its own.
-  $("#alley-body").querySelector("#a-why")?.addEventListener("click", () => toast(state.solo ? t("Solo game: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated."), 3200));
+  // What the alley is for is said in full only on the first day; after that it waits behind the small info button,
+  // together with the note about simulated neighbours (solo, or outside Reddit).
+  $("#alley-body").querySelector("#a-why")?.addEventListener("click", () => toast(`${ALLEY_INTRO()}${realAlley() ? "" : ` ${state.solo ? t("Solo game: these neighbours are simulated.") : t("Outside Reddit the neighbours are simulated.")}`}`, 7000));
 
   $("#alley-body").querySelectorAll<HTMLElement>("[data-give]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -1351,14 +1754,15 @@ function renderAlley(reveal = false) {
         const hint = $("#give-hint");
         hint.textContent = state.today.gave
           ? t("One gift a day. You can give again tomorrow.")
+          : k === "water" && state.rescueDay === state.day
+            ? t("Borrowed this morning. Give something else today.")
           : left <= 0
             ? t`Nothing to give here: ${name}.`
             : t`Only ${plural(left, "day")} left (${name}). Keep it, you need at least two to give.`;
         hint.classList.add("warn");
         sfx.tap();
         if (!REDUCED) {
-          const shake = [{ transform: "translateX(0)" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }];
-          btn.animate(shake, { duration: 220 });
+          shakeNo(btn);
           hint.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 300 });
         }
         return;
@@ -1425,15 +1829,25 @@ function openAlley() {
 
 function renderCard() {
   // Opening the card finishes the day. The daily kitchen then waits for tomorrow.
-  if (!state.solo && !state.done) {
+  const first = !state.solo && !state.done;
+  if (first) {
     state.done = true;
     save();
     renderChrome();
   }
   $("#card").classList.toggle("is-daily", !state.solo);
-  $("#card-note").textContent = state.solo
-    ? t("Solo · doesn't count")
-    : t("Done for today. Your next delivery comes tomorrow.");
+  renderCountdown();
+  // How the rest of the alley did today. On Reddit the real players (my score is counted the first time the card
+  // opens); elsewhere, and in the solo game, simulated neighbours.
+  const others = (d: { average: number; perfect: number } | null) =>
+    ($("#card-alley").innerHTML = d ? t`The alley today: average ${`<b>${d.average}</b>`} · a perfect day for ${`<b>${d.perfect} %</b>`}` : "");
+  if (realAlley()) {
+    others(null);
+    const cal = state.cal;
+    void store.day(first ? G.score(state).total : undefined).then((d) => {
+      if (d && d.players >= 2 && state.cal === cal && !state.solo) others(d);
+    });
+  } else others(G.simulatedDay(state.cal));
   $("#card-bored").classList.toggle("hidden", state.solo);
   $("#card-next").textContent = state.solo ? t("Next day") : solo ? t`Continue solo · Day ${solo.day}` : t("Keep playing solo");
   $("#card-next").classList.toggle("outline", !state.solo);
@@ -1470,19 +1884,23 @@ function renderCard() {
   // What tomorrow brings, so there is a reason to come back.
   const tm = tomorrow();
   const dry = G.daysLeft(state, "water", true) <= (tm.heat ? 2 : 1);
-  $("#card-tomorrow").innerHTML = `${eventCard(G.eventFor(state.cal + 1), t("Tomorrow"), false)}${dry ? `<em>${t("Your barrel will not last. Order water.")}</em>` : ""}`;
+  const bdNext = G.birthdayIn(state);
+  $("#card-tomorrow").innerHTML = `${eventCard(G.eventFor(state.cal + 1), t("Tomorrow"), false)}${dry ? `<em>${t("Your barrel will not last. Order water.")}</em>` : ""}${bdNext?.days === 1 ? `<em class="note">${t`Birthday tomorrow: ${CONFIG.family[bdNext.who]}`}</em>` : ""}`;
 
   const a = state.alley;
+  // 100-point days in a row, today included (the count in the game is up to yesterday).
+  const perfectRun = sc.total >= 100 ? (state.perfect ?? 0) + 1 : 0;
   $("#card-body").innerHTML =
     sc.parts.map((p) => `<div class="c-line${p.ok ? " ok" : ""}${REDUCED ? "" : " wait"}"><i></i><span>${p.label}</span><b>${p.ok ? `+${CONFIG.scorePerPart}` : "0"}</b></div>`).join("") +
     (state.solo && state.today.fast !== undefined ? `<div class="c-speed${state.today.fast ? " ok" : ""}"><i></i><span>${t`Time ${clock(state.today.ms ?? 0)}`}</span><b>${state.today.fast ? `+${short(state.today.fast)}` : "0"}</b></div>` : "") +
-    // Three small figures, each an icon and a number; the full sentence is the label (tooltip, screen reader).
+    // Four small figures, each an icon, a number and one short word; the full sentence is the label (tooltip, screen reader).
     `<div class="c-foot">${[
-      ["water", `${state.streak} ${form(state.streak, "streak")}`, `<b>${state.streak}</b>`],
-      ["paw", t`Cat moments ${state.moments?.length ?? 0} of ${CAT_SCENES}`, `<b>${state.moments?.length ?? 0}</b>/${CAT_SCENES}`],
-      ["handshake", t`Alley stocked ${a.held} of ${CONFIG.alley.weekGoal} nights`, `<b>${a.held}</b>/${CONFIG.alley.weekGoal}`],
+      ["water", `${state.streak} ${form(state.streak, "streak")}`, `<b>${state.streak}</b>`, t("Streak")],
+      ["confetti", t`Perfect days in a row: ${perfectRun}`, `<b>${perfectRun}</b>`, t("Perfect")],
+      ["paw", t`Cat moments ${state.moments?.length ?? 0} of ${CAT_SCENES}`, `<b>${state.moments?.length ?? 0}</b>/${CAT_SCENES}`, t("Cats")],
+      ["handshake", t`Alley stocked ${a.held} of ${CONFIG.alley.weekGoal} nights`, `<b>${a.held}</b>/${CONFIG.alley.weekGoal}`, t("Alley")],
     ]
-      .map(([art, label, fig]) => `<span role="img" title="${label}" aria-label="${label}">${icon(art)}<span>${fig}</span></span>`)
+      .map(([art, label, fig, word]) => `<span role="img" title="${label}" aria-label="${label}">${icon(art)}<span>${fig}</span><small>${word}</small></span>`)
       .join("")}</div>`;
   if (REDUCED) return;
 
@@ -1500,7 +1918,7 @@ function renderCard() {
       sum += CONFIG.scorePerPart;
       $("#card-score").textContent = String(sum);
       sfx.snap(step++);
-      $("#card-score").animate([{ transform: "scale(1.1)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+      $("#card-score").animate([{ transform: "scale(1.12)" }, { transform: "scale(1)" }], { duration: 380, easing: SPRING });
     }, 350 + i * 200);
   });
   window.setTimeout(() => {
@@ -1515,6 +1933,21 @@ function renderCard() {
 
 let cardRun = 0;
 
+// The line under the card of the day: the daily game says how long until the next day starts.
+// The day changes at one moment for the whole world, so the time left is the same for everyone.
+function renderCountdown() {
+  if (state.solo) return void ($("#card-note").textContent = t("Solo · doesn't count"));
+  const min = Math.max(1, Math.ceil((G.nextDayAt(daily.cal) - (Date.now() + clockOffset)) / 60_000));
+  const left = min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`;
+  $("#card-note").innerHTML = t`Done for today. Next delivery in ${`<b>${left}</b>`}.`;
+}
+// While the card is open the time counts down; when the new day comes and today is finished, the night starts by itself.
+window.setInterval(() => {
+  if (state.solo || document.hidden) return;
+  if ($("#card").classList.contains("is-active")) renderCountdown();
+  if (state.done) checkNewDay();
+}, 15_000);
+
 // A perfect day: a few dots in the colours of the game fly out from the score.
 function burst(from: HTMLElement) {
   const r = from.getBoundingClientRect();
@@ -1528,14 +1961,13 @@ function burst(from: HTMLElement) {
     document.body.appendChild(dot);
     const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
     const far = 70 + Math.random() * 60;
-    dot.animate(
-      [
-        { transform: "translate(-50%, -50%) scale(0.4)", opacity: 1 },
-        { transform: `translate(calc(-50% + ${Math.cos(angle) * far}px), calc(-50% + ${Math.sin(angle) * far - 20}px)) scale(1)`, opacity: 1, offset: 0.6 },
-        { transform: `translate(calc(-50% + ${Math.cos(angle) * far * 1.15}px), calc(-50% + ${Math.sin(angle) * far * 1.15 + 14}px)) scale(0.6)`, opacity: 0 },
-      ],
-      { duration: 900, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" },
-    ).onfinish = () => dot.remove();
+    // Thrown like confetti: the push outwards slows down in the air while the fall speeds up, each on its own curve.
+    const ms = 950 + Math.random() * 250;
+    const size = 0.7 + Math.random() * 0.6;
+    dot.animate({ translate: ["-50% -50%", `calc(-50% + ${Math.cos(angle) * far}px) calc(-50% + ${Math.sin(angle) * far - 16}px)`] }, { duration: ms, easing: "cubic-bezier(.12,.75,.3,1)", fill: "forwards" });
+    dot.animate({ transform: ["translateY(0)", `translateY(${50 + Math.random() * 30}px)`] }, { duration: ms, easing: "cubic-bezier(.55,0,1,.6)", fill: "forwards" });
+    dot.animate({ scale: [0.3, size, size * 0.5], offset: [0, 0.25, 1] }, { duration: ms, easing: "ease-out", fill: "forwards" });
+    dot.animate({ opacity: [1, 1, 0], offset: [0, 0.6, 1] }, { duration: ms, fill: "forwards" }).onfinish = () => dot.remove();
   }
 }
 
@@ -1552,11 +1984,12 @@ function line(kind: string, title: string, text: string, dot?: string, art?: str
   return `<div class="m-line ${kind}${art ? " has-ico" : ""}"${dot ? ` style="--dot:${dot}"` : ""}>${art ? icon(art) : "<i></i>"}<div><b>${title}</b><span>${text}</span></div>${amount ? `<em class="m-amount">+${dong(amount)}</em>` : ""}</div>`;
 }
 // A card for news that matters: a picture in the colour of the event, its name, what it touches and one big figure.
-// Green for good news, red for bad, sand for the rest. more = the full sentence, shown when the card is tapped.
+// Green for good news, red for bad, sand for the rest. more = a longer story, shown when the card is tapped.
+// when = "Last night", "Today"...; left out where the screen already says it (the order is for tomorrow).
 function newsCard(o: { tone: string; color: string; art: string; when: string; title: string; sub?: string; big?: string; more?: string }) {
   return `<button class="ev-card ${o.tone}" style="--c:${o.color}"${o.more ? "" : " disabled"}>
-    <span class="ev-pic">${icon(o.art)}</span>
-    <span class="ev-text"><small>${o.when}</small><b>${o.title}</b>${o.sub ? `<span>${o.sub}</span>` : ""}</span>
+    <span class="ev-pic art-${o.art}">${icon(o.art)}</span>
+    <span class="ev-text">${o.when ? `<small>${o.when}</small>` : ""}<b>${o.title}</b>${o.sub ? `<span>${o.sub}</span>` : ""}</span>
     ${o.big ? `<em class="ev-big">${o.big}</em>` : ""}
     ${o.more ? `<span class="ev-more">${o.more}</span>` : ""}
   </button>`;
@@ -1564,9 +1997,10 @@ function newsCard(o: { tone: string; color: string; art: string; when: string; t
 const signedDays = (n: number) => `${n > 0 ? "+" : "−"}${plural(Math.abs(n), "day")}`;
 // The event of a day as a card. when = "Today" or "Tomorrow"; the sentence is reworded for a day that is not today.
 function eventCard(id: G.EventId, when: string, today = true) {
-  const ev = CONFIG.events[id] as { name: string; text: string; color: string; tone: string; short?: string; big?: string; days?: number };
+  // The line under the name says it all; only an event with a story (the tanker in the strait) opens for more.
+  const ev = CONFIG.events[id] as { name: string; text: string; color: string; tone: string; short?: string; big?: string; days?: number; story?: boolean };
   const more = today ? ev.text : ev.text.replace(/today|tonight/g, (m) => (m === "today" ? "that day" : "that night"));
-  return newsCard({ tone: ev.tone, color: ev.color, art: EVENT_ART[id], when, title: t(ev.name), sub: ev.short ? t(ev.short) : undefined, big: ev.big ?? (ev.days ? signedDays(ev.days) : undefined), more: id === "calm" ? undefined : t(more) });
+  return newsCard({ tone: ev.tone, color: ev.color, art: EVENT_ART[id], when, title: t(ev.name), sub: ev.short ? t(ev.short) : undefined, big: ev.big ?? (ev.days ? signedDays(ev.days) : undefined), more: ev.story ? t(more) : undefined });
 }
 document.addEventListener("click", (e) => {
   const card = (e.target as HTMLElement).closest?.(".ev-card");
@@ -1612,8 +2046,19 @@ function showMorning(report: G.Report | null) {
       const good = "money" in k || report.surprise.id === "gift";
       news.push(newsCard({ tone: good ? "good" : "bad", color: k.color, art: SURPRISE_ART[report.surprise.id], when: t("Last night"), title: t(k.name), sub: report.surprise.text, big: "money" in k ? `+${short(k.money)}` : k.days ? signedDays(-k.days) : undefined }));
     }
+    // A long water streak brought a keepsake for the living room.
+    // A tap on it opens the living room with the new thing lit up.
+    if (report.keepsake)
+      body.push(
+        line("surprise new", `${t(report.keepsake)}<em class="new-tag">${t("New")}</em>`, t("A gift for your water streak. Tap to see it in the living room."), "var(--good)", "gift").replace(
+          '<div class="m-line',
+          `<div role="button" tabindex="0" data-see-keep="${report.keepsakeId ?? ""}" class="m-line`,
+        ),
+      );
     // The old man left something under his bowl.
-    if (report.visitorGift) body.push(line("surprise", t("Under his bowl"), t("The old man left what he could. Everyone is glad you asked him in."), "var(--good)", "cash", report.visitorGift));
+    // Money that came in overnight: one line each when it is one thing, a single sum when it is several.
+    const cash: { title: string; html: string; amount: number }[] = [];
+    if (report.visitorGift) cash.push({ title: t("Under his bowl"), amount: report.visitorGift, html: line("surprise", t("Under his bowl"), t("The old man left what he could. Everyone is glad you asked him in."), "var(--good)", "cash", report.visitorGift) });
     // The cats left for the neighbours, or came home.
     if (report.catsLeft) body.push(line("bad", t("The cats went to the neighbours"), t("Three mornings without food. They come home when there is cat food again."), undefined, "paw"));
     if (report.catsBack) body.push(line("surprise", t("The cats came home"), t("Banh Mi and Poki smelled the cat food."), "var(--good)", "paw"));
@@ -1632,12 +2077,23 @@ function showMorning(report: G.Report | null) {
     const faces = `<span class="m-faces" role="img" aria-label="${said}">${[...downM.map((m) => [m, "down"]), ...upM.map((m) => [m, "up"])]
       .map(([m, dir]) => `<span class="m-face ${dir}">${joyFace(m as G.Member, ja[m as G.Member], 20)}<i>${dir === "up" ? "↑" : "↓"}</i></span>`)
       .join("")}</span>`;
-    if (report.joyBonus) body.push(line("surprise", t("A happy family"), t("Everyone is fully happy."), "var(--good)", "heart", report.joyBonus));
-    else if (down.length) body.push(line("warn key", t("Long faces"), faces, undefined, "heart"));
-    else if (up.length) body.push(line("surprise", t("Smiles at home"), faces, "var(--good)", "heart"));
+    if (report.joyBonus) cash.push({ title: t("A happy family"), amount: report.joyBonus, html: line("surprise", t("A happy family"), t("Everyone is fully happy."), "var(--good)", "heart", report.joyBonus) });
+    // Anyone happier or sadder: a quiet line like the others, the faces right after the title.
+    else if (down.length || up.length) body.push(line("mute faces", t("Family happiness"), faces, undefined, "heart"));
     // You voted with the majority: a small reward, green like all good news.
-    if (report.voteBonus) body.push(line("surprise", t("Your vote won"), t("The alley ordered what you voted for."), "var(--good)", "cash", report.voteBonus));
+    if (report.voteBonus) cash.push({ title: t("Your vote won"), amount: report.voteBonus, html: line("surprise", t("Your vote won"), t("The alley ordered what you voted for."), "var(--good)", "cash", report.voteBonus) });
+    if (report.exact) {
+      const title = report.exact > 1 ? t`An exact order · ${report.exact} in a row` : t("An exact order");
+      cash.push({ title: t("An exact order"), amount: report.exactBonus, html: line("surprise", title, t("Everyone got what they craved. Nothing ran out, nothing wasted, nothing extra."), "var(--good)", "confetti", report.exactBonus) });
+    }
+    if (cash.length === 1) body.push(cash[0].html);
+    else if (cash.length) body.push(line("surprise", t("Money this morning"), `${listOf(cash.map((c) => c.title))}.`, "var(--good)", "cash", cash.reduce((sum, c) => sum + c.amount, 0)));
     // What the night took, in words. The same things then leave the kitchen when this sheet closes.
+    if (report.birthday) body.push(line("surprise", t("A birthday to remember"), t`${CONFIG.family[report.birthday]}: the relatives sent an envelope.`, "var(--good)", "gift", report.birthdayGift));
+    // Solo: a birthday is coming. Said a week ahead, then three days and one day before, and on the day itself.
+    const bd = G.birthdayIn(state);
+    if (bd && bd.days === 0) body.push(line("surprise", t`Birthday today: ${CONFIG.family[bd.who]}`, t("Hold the family feast tonight. It is in Upgrades."), "var(--gas)", "gift"));
+    else if (bd && [CONFIG.birthday.notice, 3, 1].includes(bd.days)) body.push(line("", t`Birthday in ${plural(bd.days, "day")}: ${CONFIG.family[bd.who]}`, t`Save up for a family feast: ${dong(CONFIG.feast.price)}.`, undefined, "gift"));
     if (report.feast) body.push(line("surprise", t("Last night's feast"), t("The meal was bought in: nothing from the kitchen was used."), "var(--good)", "confetti"));
     else if (report.dinner.length) {
       // More than five things would be a long sentence: name the first four and count the rest.
@@ -1669,23 +2125,27 @@ function showMorning(report: G.Report | null) {
         ? line("in", t("The alley held for a week"), t("Everyone who chipped in gets a badge."), undefined, "handshake")
         : line("mute", t`The alley ordered ${low(alleyName(report.alleyWinner))}`, "", undefined, "handshake"),
     );
-    ok.textContent = G.boxCount(state) ? t("Unpack") : t("Start the day");
+    ok.textContent = state.items.some((i) => i.where === "box") ? t("Unpack") : t("Start the day");
   }
   // Three levels, so that not everything shouts: alerts in a filled box on top, then the news of the night and of today
   // as small boxes side by side, then what needs a look, the good news, and last the routine lines, small and grey.
   const has = (l: string, k: string) => new RegExp(`class="m-line [^"]*\\b${k}\\b`).test(l);
   const key = report ? body.filter((l) => has(l, "key")) : [];
-  const quiet = report ? body.filter((l) => !has(l, "key") && (has(l, "mute") || has(l, "in"))) : [];
+  const quiet = report ? body.filter((l) => !has(l, "key") && !has(l, "faces") && (has(l, "mute") || has(l, "in"))) : []; // the faces stay in sight: a small reward
   const rest = body.filter((l) => !key.includes(l) && !quiet.includes(l));
   const rank = (l: string) => (has(l, "bad") ? 0 : has(l, "warn") ? 1 : 2);
   if (report) rest.sort((a, b) => rank(a) - rank(b));
   $("#morning-body").innerHTML =
-    key.join("") + (news.length ? `<div class="ev-stack">${news.join("")}</div>` : "") + rest.join("") + (quiet.length ? `<div class="m-quiet">${quiet.join("")}</div>` : "");
+    key.join("") + (news.length ? `<div class="ev-stack">${news.join("")}</div>` : "") + rest.join("") + (quiet.length ? `<details class="m-quiet"><summary>${t("Details")}</summary>${quiet.join("")}</details>` : "");
   open("morning");
 
   ok.onclick = () => {
     close("morning");
     sfx.tap();
+    if (lookNews) {
+      lookNews = false;
+      window.setTimeout(() => toast(t("Pixel art unlocked. Turn it on in Settings."), 5200), 900);
+    }
     settleMorning?.();
     settleMorning = null;
     maybeDoor();
@@ -1717,15 +2177,7 @@ function floatNote(el: HTMLElement, text: string) {
   note.className = "float-note";
   note.textContent = text;
   el.appendChild(note);
-  note.animate(
-    [
-      { opacity: 0, transform: "translateY(4px)" },
-      { opacity: 1, transform: "translateY(-6px)", offset: 0.25 },
-      { opacity: 1, transform: "translateY(-14px)", offset: 0.75 },
-      { opacity: 0, transform: "translateY(-22px)" },
-    ],
-    { duration: 1700, delay: 250, easing: "ease-out", fill: "both" },
-  ).onfinish = () => note.remove();
+  riseAndFade(note, "0", 4, -24, 1700, 250).onfinish = () => note.remove();
 }
 
 // Runs when the morning sheet is closed: the kitchen then shows what the night took.
@@ -1785,7 +2237,8 @@ function evening(then: () => void) {
   const cravings = G.PEOPLE.map((m) => ({ who: m, name: G.cravingName(G.wantToday(state, m)), got: G.hasCraving(state, m) }));
   // The stove is heard while it is seen (1.3 s), then fades under the table. No gas, no cooking sound.
   const quiet = state.gas > 0 && !REDUCED ? cooking(cooksInWok(state.day) ? "fry" : "boil", 2.2) : () => {};
-  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, hungry, perfect, newSpecial, hadAgo, cravings, guest: G.eventOf(state) === "guests", visitor: state.today.visitor === "in", catsAway: !!state.catsAway, decor: state.decor }).then(() => {
+  const bdNow = G.birthdayIn(state);
+  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, hungry, perfect, newSpecial, hadAgo, cravings, guest: G.eventOf(state) === "guests", visitor: state.today.visitor === "in", catsAway: !!state.catsAway, decor: roomLook(), birthday: feast && bdNow?.days === 0 ? { who: bdNow.who, name: CONFIG.family[bdNow.who] } : undefined }).then(() => {
     quiet();
     then();
   });
@@ -1813,7 +2266,7 @@ function startNight() {
       close("night");
       busy = false;
       sfx.spooky();
-      await playFarewell($("#dinner"), { day: state.day, reduced: REDUCED, decor: state.decor });
+      await playFarewell($("#dinner"), { day: state.day, reduced: REDUCED, decor: roomLook() });
       return showFarewell();
     }
     renderItems();
@@ -1838,7 +2291,7 @@ function startNight() {
         if (now) {
           setLevel(el, now); // the level sinks to today's
           if (report.extra[now.id]) floatNote(el, `−${plural(report.extra[now.id], "day")}`);
-          if (hit.includes(now.id)) el.animate([{ transform: "translateX(0)" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "translateX(-2px)" }, { transform: "translateX(0)" }], { duration: 420, delay: 120, easing: "ease-in-out" });
+          if (hit.includes(now.id)) shakeNo(el, 120);
           continue;
         }
         el.style.setProperty("--lvl", "100%");
@@ -1884,6 +2337,11 @@ function renderTitle() {
   const sp = G.specialFor(cal);
   $("#title-today").innerHTML = `<div class="tt-day">${t("Today in the alley")}</div>
     <div class="tt-line"><span style="--d:${ev.color}">${icon(EVENT_ART[G.eventFor(cal)] ?? "calm")}${t(ev.name)}</span><span style="--d:${sp.color}">${icon(sp.art)}${t`${t(sp.name)} at the market`}</span></div>`;
+  // The best game in each kitchen, once there is one.
+  $("#title-best").innerHTML = (["daily", "solo"] as const)
+    .filter((k) => scores[k].points > 0)
+    .map((k) => `<div><span>${k === "daily" ? t("Best daily game") : t("Best solo game")}</span><b>${bestLine(k)}</b></div>`)
+    .join("");
 }
 
 // ---------- the old man at the door ----------
@@ -1946,9 +2404,9 @@ $("#farewell-new").addEventListener("click", () => {
 });
 
 function startNew() {
-  const record = Math.max(daily.best, daily.streak); // the record survives starting over
+  const old = daily;
   daily = G.newGame(todayCal());
-  daily.best = record;
+  G.carryOver(old, daily); // the record, the living room and the album survive starting over
   solo = null;
   state = daily;
   save();
@@ -2042,17 +2500,31 @@ $("#vol-music").addEventListener("input", (e) => {
   setMusicVolume(Number((e.target as HTMLInputElement).value) / 100);
   keepVolumes();
 });
-// Which music: tapping a mood also turns the music on if it was off, so you hear what you picked.
-for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) {
+// The look of the game. A locked pixel art chip only shakes its head: the line under it says what opens it.
+for (const b of document.querySelectorAll<HTMLElement>("#look-list button")) {
   b.addEventListener("click", () => {
-    setMusicStyle(b.dataset.style);
-    if (!isMusic()) setMusicVolume(lastMusic || 0.6);
+    if (b.dataset.look === "pixel" && !pixelOpen()) return sfx.reject();
     try {
-      localStorage.setItem("hem-music-style", musicStyle());
+      localStorage.setItem("hem-look", b.dataset.look ?? "classic");
     } catch {
       /* ignore */
     }
-    keepVolumes();
+    applyLook();
+    sfx.tap();
+    layout(); // the pixel letters are a different size
+    renderAll();
+  });
+}
+// Which music: tapping a mood also turns the music on if it was off, so you hear what you picked.
+// A soundtrack that still waits for its record only shakes its head: the line under the chips says how to get it.
+for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) {
+  b.addEventListener("click", () => {
+    if (!styleOpen(b.dataset.style)) {
+      sfx.reject();
+      if (!REDUCED) shakeNo(b);
+      return;
+    }
+    useStyle(b.dataset.style!);
   });
 }
 $("#vol-sfx").addEventListener("input", (e) => {
@@ -2091,6 +2563,8 @@ function startSolo() {
     solo = JSON.parse(JSON.stringify(daily)) as G.State;
     solo.solo = true;
     solo.done = false;
+    // Its record starts here: today's score belongs to the daily kitchen, the first solo day is the next one.
+    solo.from = { day: solo.day, total: (solo.total ?? 0) + G.score(solo).total };
     state = solo;
     renderAll();
     goNextDay();
@@ -2184,7 +2658,7 @@ document.querySelectorAll(".icon-btn.back").forEach((b) => {
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>';
 });
 
-for (const id of ["pause", "howto", "card", "shop", "settings"]) {
+for (const id of ["pause", "howto", "card", "shop", "settings", "album"]) {
   $(`#${id}`).addEventListener("click", (e) => {
     if (e.target === e.currentTarget) close(id);
   });
@@ -2219,6 +2693,8 @@ try {
 }
 void store.init().then(({ online, clockOffset: offset }) => {
   clockOffset = offset;
+  const kept = load();
+  if (kept) adoptScores(kept);
   renderTitle();
   if (!online) return;
   const saved = load();

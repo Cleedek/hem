@@ -19,14 +19,16 @@ export const CONFIG = {
   // Size of the two storage grids (columns x rows).
   grids: {
     fridge: { cols: 4, rows: 4 },
-    shelf: { cols: 4, rows: 3 }, // 3 rows: the first delivery needs 10 squares of shelf
+    shelf: { cols: 4, rows: 2 }, // 2 rows: the first delivery fills them exactly (rice, fish sauce, coffee, dry cat food)
   },
 
   // The kitchen starts small and grows: the fridge and the shelf can be made taller, one row at a time, for money.
   // prices = what the first, second... extra row costs. max = how many extra rows each can get.
   // daily: true = the daily kitchen can grow too, false = only the solo kitchen.
   // The more rows, the smaller everything is drawn on a small phone.
-  expand: { prices: [150_000, 320_000, 550_000], max: { fridge: 2, shelf: 1 }, daily: true },
+  // wide = the last step, once both are as tall as they get: one more column for the fridge AND the shelf, bought
+  // together so the two stay the same width. Expensive on purpose: something to save for in a long game.
+  expand: { prices: [100_000, 200_000, 500_000], max: { fridge: 2, shelf: 1 }, daily: true, wide: { price: 1_200_000, cols: 1 } },
   // A row of the fridge or the shelf filled from wall to wall pays this, once per row per day (no money from re-stacking).
   rowBonus: 1_000,
   // A family feast: possible after `streak` stocked days in a row, once every `every` days. Something to save money for.
@@ -45,6 +47,18 @@ export const CONFIG = {
   // `fromDay` days, about one day in `every`, the same days for everyone. Invited, he eats one more bowl of rice
   // (or noodles) and leaves one of `gifts` under his bowl, and everyone at home is a little happier.
   visitor: { fromDay: 4, every: 9, gifts: [10_000, 20_000, 30_000] },
+  // Keepsakes: a gift for the living room when the water streak reaches `days` for the first time. They cannot be
+  // bought and change nothing in the game. Once earned they stay, also in a new kitchen. The drawings are in dinner.ts.
+  keepsakes: [
+    { id: "clock", name: "Wall clock", days: 3 },
+    { id: "rug", name: "Woven rug", days: 7 },
+    { id: "lights", name: "String lights", days: 14 },
+    { id: "bird", name: "Songbird", days: 30 },
+    // The long ones, each a clear step up: silk, then bronze, then gold.
+    { id: "lantern", name: "Silk lantern", days: 50 },
+    { id: "drum", name: "Bronze drum", days: 75 },
+    { id: "goldcat", name: "Golden cat", days: 100 },
+  ],
 
   budget: {
     perDay: 150_000, // money you get every morning (50k of it feeds the two cats, see kibble and catfood)
@@ -109,9 +123,10 @@ export const CONFIG = {
   // shrinks a square at a time. A piece spoils after its freshDays nights, eaten or not.
   // Prices are roughly what it costs at a Vietnamese wet market. Per portion they sit between 5k and 10k:
   // what spoils fast is cheap, what keeps long or is small and handy costs a little more.
+  // dark: true = a deep colour, so its icon and label are drawn white (they would be too faint dark).
   // cells = which squares the piece covers, as [column, row], listed so that eating from the end keeps it in one piece.
   veg: {
-    name: "Produce",
+    name: "Fruit and veg",
     perDay: 3,
     home: "fridge",
     shapes: [
@@ -124,9 +139,9 @@ export const CONFIG = {
       { name: "Banana", group: "fruit", art: "banana", color: "#F2CB3D", price: 21_000, freshDays: 4, cells: [[0, 0], [0, 1], [1, 1]] }, // 7k
       { name: "Watermelon", group: "fruit", art: "watermelon", color: "#EE7A8B", price: 32_000, freshDays: 5, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] }, // 8k, big
       // Dragon fruit, a drinking coconut and a bag of Ninh Thuan grapes.
-      { name: "Dragon fruit", group: "fruit", art: "dragonfruit", color: "#E0559A", price: 15_000, freshDays: 4, cells: [[0, 0], [0, 1]] }, // 7.5k
+      { name: "Dragon fruit", group: "fruit", dark: true, art: "dragonfruit", color: "#E0559A", price: 15_000, freshDays: 4, cells: [[0, 0], [0, 1]] }, // 7.5k
       { name: "Coconut", group: "fruit", art: "coconut", color: "#9BBF6A", price: 10_000, freshDays: 6, cells: [[0, 0]] }, // 10k, keeps longest
-      { name: "Grapes", group: "fruit", art: "grapes", color: "#8C6BC8", price: 24_000, freshDays: 3, cells: [[0, 0], [1, 0], [0, 1]] }, // 8k, a treat that spoils soon
+      { name: "Grapes", group: "fruit", dark: true, art: "grapes", color: "#8C6BC8", price: 24_000, freshDays: 3, cells: [[0, 0], [1, 0], [0, 1]] }, // 8k, a treat that spoils soon
     ],
   },
 
@@ -140,7 +155,16 @@ export const CONFIG = {
     { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", any: true, color: "#5B8FCF", dark: true, cells: [[0, 0]] },
     { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", shrinks: true, color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
     { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", any: true, color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
-    { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", shrinks: true, color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+    // rare: true = it sits out every second round of the specials, so it does not come back so often.
+    { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", shrinks: true, rare: true, color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
+    // Imported food from the shop with the foreign shelf: a wedge of cheese, a loaf of sliced bread, a pack of ham.
+    { name: "Cheese", art: "cheese", price: 32_000, freshDays: 4, home: "fridge", shrinks: true, color: "#F2C94C", dark: false, cells: [[0, 0], [1, 0], [0, 1]] },
+    { name: "Toast bread", art: "bread", price: 22_000, freshDays: 3, home: "shelf", any: true, shrinks: true, color: "#D9A066", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
+    { name: "Ham", art: "ham", price: 28_000, freshDays: 3, home: "fridge", shrinks: true, color: "#E58C8A", dark: false, cells: [[0, 0], [1, 0], [1, 1]] },
+    // Sweets from the bakery on the corner: a donut, a pack of cookies, a small cake.
+    { name: "Donut", art: "donut", price: 12_000, freshDays: 2, home: "shelf", any: true, color: "#E58FB4", dark: false, cells: [[0, 0]] },
+    { name: "Cookies", art: "cookie", price: 15_000, freshDays: 4, home: "shelf", any: true, color: "#B98A5A", dark: true, cells: [[0, 0], [0, 1]] },
+    { name: "Little cake", art: "cake", price: 34_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F3C9D4", dark: false, cells: [[0, 0], [1, 0], [2, 0], [1, 1]] },
   ],
 
   // Daily events. weight = how often it comes up (bigger = more often).
@@ -148,26 +172,28 @@ export const CONFIG = {
   // The card of the event shows it in a glance: tone = good news (green), bad news (red) or plain;
   // short = what it touches; big = the figure on the right (days = a number of days instead, written "+1 day").
   events: {
-    calm: { name: "Quiet day", text: "Nothing special today.", weight: 30, color: "#B9B3A8", tone: "plain" },
-    heat: { name: "Heat", text: "Water drains twice as fast tonight.", weight: 18, color: "#EE6A3F", tone: "bad", short: "Water", big: "×2" },
-    rain: { name: "Downpour", text: "Water and gas ordered today arrive a day late.", weight: 14, color: "#3E9BE0", tone: "bad", short: "Water and gas", days: 1 },
-    power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C", tone: "bad", short: "Produce", days: -1 },
-    guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E", tone: "plain", short: "Rice, eggs, coffee", big: "×2" },
-    sale: { name: "Market sale", text: "Produce is half price today.", weight: 12, color: "#4FAE7B", tone: "good", short: "Produce", big: "−50%" },
+    calm: { name: "Quiet day", text: "Nothing special today.", weight: 30, color: "#B9B3A8", tone: "plain", short: "Nothing special" },
+    heat: { name: "Heat", text: "Water drains twice as fast tonight.", weight: 18, color: "#EE6A3F", tone: "bad", short: "Water drains twice as fast", big: "×2" },
+    rain: { name: "Downpour", text: "Water and gas ordered today arrive a day late.", weight: 14, color: "#3E9BE0", tone: "bad", short: "Water and gas arrive a day late", days: 1 },
+    power: { name: "Power cut", text: "Produce loses an extra day of freshness tonight.", weight: 12, color: "#6A4A3C", tone: "bad", short: "Fruit and veg lose a day of freshness", days: -1 },
+    guests: { name: "Guests", text: "Rice, eggs and coffee go twice as fast tonight.", weight: 14, color: "#F3A47E", tone: "plain", short: "Rice, eggs and coffee go twice as fast", big: "×2" },
+    sale: { name: "Market sale", text: "Produce is half price today.", weight: 12, color: "#4FAE7B", tone: "good", short: "Fruit and veg at half price", big: "−50%" },
     // gasPrice = what gas costs today, times the normal price.
-    strait: { name: "Hummus Strait", text: "A tanker is stuck in the Strait of Hummus. Gas costs half as much again today.", weight: 7, color: "#C9A227", gasPrice: 1.5, tone: "bad", short: "Gas", big: "+50%" },
+    strait: { name: "Hummus Strait", text: "A tanker is stuck in the Strait of Hummus. Gas costs half as much again today.", weight: 7, color: "#C9A227", gasPrice: 1.5, tone: "bad", short: "Gas costs 50% more", big: "+50%", story: true },
   },
 
   // Night surprises: things nobody announced, that you only find out about in the morning.
   // They make a long solo game harder: the further you are, the more often one comes.
   // What each one does is written in src/shared/rules.ts (search for "surprise").
   surprises: {
-    daily: false, // true = they also happen in the daily game (then everyone gets the same one on the same day)
+    // The daily game has them too, the same one for everyone on the same day. Good luck (money, a gift) can come any
+    // night, with the chance `good`. Bad luck (ants, a blackout, a leak) at most once in every `badEvery` days of the
+    // calendar, and only with the chance `bad`: some stretches have none at all. on: false = no surprises in the daily game.
+    daily: { on: true, good: 0.2, badEvery: 10, bad: 0.6 },
     firstDay: 3, // no surprise before this day of your kitchen
     chance: 0.2, // how likely one is on firstDay (0.2 = one night in five)
     chancePerDay: 0.015, // added to the chance every further day
     maxChance: 0.4, // never more often than this
-    dailyChance: 0.2, // the fixed chance in the daily game, used only when daily is true
     // weight = how often it comes up compared with the others. days = how much it takes.
     kinds: {
       ants: { name: "Ants on the shelf", weight: 24, days: 2, color: "#6A4A3C" },
@@ -212,7 +238,38 @@ export const CONFIG = {
   // Solo game only: a clock runs through the day, from the morning report to the last button of the alley
   // (it stands still in the menu, in Upgrades and while the app is in the background).
   // steps = [finished in under this many seconds, money for it]. The first one that fits is paid. Slower, or with things left in the box: nothing, no penalty.
+  // The pixel art look can be switched on in Settings once any kitchen (daily or solo) has reached this day.
+  pixel: { day: 50 },
   speed: { steps: [[30, 30_000], [45, 15_000], [60, 10_000], [75, 5_000]] },
+
+  // What the family is called where a name reads better than "Dad" (a birthday).
+  family: { dad: "Filip", mum: "Uyên", kid: "Zôe" },
+  // Solo only: three birthdays in every `cycle` days of the kitchen, on `days` (the kid's, mum's, dad's), so they
+  // are rare and never closer than a month. Each is announced `notice` days ahead, so there is time to save for
+  // the feast. Feasting that night brings `gift`.
+  birthday: { cycle: 100, days: [22, 55, 91], notice: 7, gift: 60_000 },
+
+  // A present from next door (the night surprise "gift"): a wrapped parcel in the box, opened when it is put away.
+  // every = at least this many days between two of them. inside = what it can be (a special by name, or a treat).
+  // notes = the card that comes with it, shown while the parcel is held.
+  gift: {
+    every: 20,
+    inside: ["Mango", "Passion fruit", "Avocado", "Peanuts", "Condensed milk", "Cold beer", "Cheese", "Donut", "Cookies", "Little cake", "wine", "beer", "crackers"],
+    // sweet: true = this card only comes with something sweet (listed in `sweets`); the others fit anything.
+    sweets: ["Mango", "Passion fruit", "Condensed milk", "Donut", "Cookies", "Little cake"],
+    notes: [{ text: "Something sweet for you all.", sweet: true }, { text: "Happy name day!" }, { text: "Thank you for the other day." }, { text: "We had too much. Enjoy!" }],
+    // Now and then the parcel is a vinyl record: it does not go in the fridge, it opens one of the locked soundtracks
+    // (CONFIG.music.records). chance = how often a present is a record while there is still one to find.
+    record: { chance: 0.5, name: "Vinyl record", text: "For your evenings." },
+  },
+  // Music. `records` = the soundtracks that are not there from the start: each comes as a record from next door,
+  // in this order. The other styles are open from the first day. The tunes themselves are in src/client/audio.ts.
+  music: { records: ["house", "twostep", "boombap"] },
+
+  // An exact order: the morning after, everyone finds what they crave, nothing ran out, nothing spoiled, nothing stayed
+  // in the box, nothing was sold, and no staple was bought early (one package at most, arriving when at most `early`
+  // days of the old are left: early 1 = ordered with two days or less to go). Pays `bonus`.
+  exact: { bonus: 10_000, early: 1 },
 
   // Points on the card of the day (five parts).
   scorePerPart: 20,
@@ -222,10 +279,11 @@ export const CONFIG = {
   // Today's special: at most this many in one order.
   specialMax: 2,
 
-  // What is waiting in the box on day 1.
-  firstDelivery: { rice: 1, noodles: 1, sauce: 1, coffee: 1, eggs: 1, meat: 1, tofu: 1, kibble: 1, catfood: 1, special: 1 },
+  // What is waiting in the box on day 1. No noodles: with them the shelf's two rows would not hold it all.
+  // They are ordered on the first day like anything else; nothing counts as missing before the next morning's delivery.
+  firstDelivery: { rice: 1, sauce: 1, coffee: 1, eggs: 1, meat: 1, tofu: 1, kibble: 1, catfood: 1, special: 1 },
   // and the produce in it, by name
-  firstProduce: ["Greens", "Herbs", "Lime", "Chili", "Coconut"], // 6 portions: two evenings
+  firstProduce: ["Greens", "Herbs", "Lime", "Chili"], // 5 portions: not quite two evenings, and one free square in the fridge
 } as const;
 
 export const SUPPLY_ORDER: SupplyId[] = ["water", "gas", "rice", "noodles", "sauce", "coffee", "eggs", "meat", "tofu", "kibble", "catfood", "treats", "beer", "wine", "chips", "crackers", "veg", "special"];

@@ -25,6 +25,7 @@
         <h1>Hẻm</h1>
         <p class="tagline">Keep a small family stocked.</p>
         <div class="title-today" id="title-today"></div>
+        <div class="title-best" id="title-best"></div>
         <div class="menu-actions">
           <button class="btn" id="continue">Continue</button>
           <button class="btn" id="new">Play</button>
@@ -91,6 +92,7 @@
           <div class="links">
             <button class="link" id="secondary">Change order</button>
             <button class="link hidden" id="open-shop">Upgrades</button>
+            <button class="link" id="open-album">Album</button>
           </div>
         </footer>
       </section>
@@ -151,6 +153,7 @@
             <div class="mini" id="card-mini"></div>
           </div>
           <div class="card-total" id="card-total"></div>
+          <p class="card-alley" id="card-alley"></p>
           <div id="card-body"></div>
           <p class="card-tomorrow" id="card-tomorrow"></p>
           <p class="card-note" id="card-note"></p>
@@ -193,17 +196,27 @@
             <div class="set-chips" id="music-styles" role="radiogroup" aria-label="Music style">
               <button data-style="lofi" role="radio">Lo-fi</button>
               <button data-style="beat" role="radio">Beat</button>
+              <button data-style="arcade" role="radio">Arcade</button>
+              <button data-style="piano" role="radio">Piano</button>
+              <!-- These three come as records from next door (CONFIG.music.records) -->
               <button data-style="house" role="radio">House</button>
               <button data-style="twostep" role="radio">Two-step</button>
               <button data-style="boombap" role="radio">Boom bap</button>
-              <button data-style="arcade" role="radio">Arcade</button>
-              <button data-style="piano" role="radio">Piano</button>
               <button data-style="spa" role="radio">Spa</button>
             </div>
+            <p class="set-note" id="music-note"></p>
           </div>
           <div class="set-group">
             <div class="set-label">Sound effects</div>
             <div class="audio-row"><input type="range" id="vol-sfx" min="0" max="100" step="10" aria-label="Sound effects volume" /></div>
+          </div>
+          <div class="set-group">
+            <div class="set-label">Look</div>
+            <div class="set-chips" id="look-list" role="radiogroup" aria-label="Look">
+              <button data-look="classic" role="radio">Classic</button>
+              <button data-look="pixel" role="radio">Pixel art</button>
+            </div>
+            <p class="set-note" id="look-note"></p>
           </div>
           <div class="set-group">
             <div class="set-label">Language</div>
@@ -222,6 +235,15 @@
           <div class="shop-list" id="shop-list"></div>
           <p class="card-note" id="shop-note"></p>
           <button class="btn outline" data-close="shop">Close</button>
+        </div>
+      </div>
+
+      <!-- The album: what the family has collected. It stays when a new kitchen starts. -->
+      <div class="sheet-wrap" id="album">
+        <div class="sheet album-sheet">
+          <div class="unit-label">Album</div>
+          <div class="album" id="album-body"></div>
+          <button class="btn outline" data-close="album">Close</button>
         </div>
       </div>
 
@@ -246,7 +268,7 @@
       <div class="sheet-wrap" id="door">
         <div class="sheet door-sheet">
           <div class="unit-label">A knock at the door</div>
-          <svg class="door-art" viewBox="0 0 120 96" aria-hidden="true">
+          <svg class="door-art" viewBox="0 0 120 96" aria-hidden="true"><g class="d-px">
             <rect x="34" y="6" width="52" height="90" rx="4" fill="#8A6B48"/><rect x="40" y="12" width="40" height="84" rx="2" fill="#2E2A3A"/>
             <path d="M60 50 a9 9 0 0 1 0 0" fill="none"/>
             <rect x="48" y="62" width="24" height="34" rx="8" fill="#A08C6E"/>
@@ -254,12 +276,30 @@
             <path d="M44 48 L60 30 L76 48 Q60 52 44 48 Z" fill="#E6D3A3"/><path d="M44 48 Q60 52 76 48" fill="none" stroke="#B89A62" stroke-width="1.4"/>
             <path d="M56 54 q4 3 8 0" fill="none" stroke="#26262B" stroke-width="1.2" stroke-linecap="round"/>
             <circle cx="57" cy="51" r="1" fill="#26262B"/><circle cx="63" cy="51" r="1" fill="#26262B"/>
+          </g>
           </svg>
           <h2>Can he eat with you tonight?</h2>
           <p class="door-text" id="door-text"></p>
           <div class="sheet-actions">
             <button class="btn" id="door-in">Invite him to dinner</button>
             <button class="link" id="door-no">Not today</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- A record from next door: it does not go in the fridge, it opens a soundtrack -->
+      <div class="sheet-wrap" id="record">
+        <div class="sheet record-sheet">
+          <div class="unit-label">A present from next door</div>
+          <svg class="record-art" viewBox="0 0 96 96" aria-hidden="true">
+            <rect x="6" y="10" width="76" height="76" rx="6" fill="#2F4B6E"/><rect x="6" y="10" width="76" height="76" rx="6" fill="none" stroke="#E3B95B" stroke-width="2"/>
+            <g class="record-disc"><circle cx="56" cy="48" r="34" fill="#26262B"/><circle cx="56" cy="48" r="27" fill="none" stroke="#4A4A52" stroke-width="1"/><circle cx="56" cy="48" r="21" fill="none" stroke="#4A4A52" stroke-width="1"/><circle cx="56" cy="48" r="11" fill="#EE6A3F"/><circle cx="56" cy="48" r="2" fill="#F7F4EE"/><path d="M36 30 a27 27 0 0 1 14 -8" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.35"/></g>
+          </svg>
+          <h2 id="record-title"></h2>
+          <p class="door-text" id="record-text"></p>
+          <div class="sheet-actions">
+            <button class="btn" id="record-play">Turn it on</button>
+            <button class="link" id="record-browse">Browse soundtracks</button>
           </div>
         </div>
       </div>
@@ -291,6 +331,27 @@
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
     <div id="drag-layer"></div>
+    <!-- The pixel art look. #px cuts a drawing into squares of 3 of its own units, each in the colour of one point
+         in its middle (game.ts keeps that point about one screen pixel big, so colours never blend). #px-line gives
+         a figure a dark outline one square thick before it is cut. Both are measured in the units of the drawing,
+         so the squares stay the same part of the picture on a phone and on a big screen. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="px" filterUnits="userSpaceOnUse" x="0" y="0" width="360" height="300" color-interpolation-filters="sRGB">
+        <feFlood id="px-dot" x="1" y="1" width="1" height="1" />
+        <feComposite width="3" height="3" />
+        <feTile result="grid" />
+        <feComposite in="SourceGraphic" in2="grid" operator="in" />
+        <feComponentTransfer><feFuncA type="discrete" tableValues="0 1 1 1" /></feComponentTransfer>
+        <feMorphology id="px-grow" operator="dilate" radius="1" />
+      </filter>
+      <filter id="px-line" filterUnits="userSpaceOnUse" x="0" y="0" width="360" height="300" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="3" />
+        <feComponentTransfer result="fat"><feFuncA type="discrete" tableValues="0 1" /></feComponentTransfer>
+        <feFlood flood-color="#26262B" result="ink" />
+        <feComposite in="ink" in2="fat" operator="in" />
+        <feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge>
+      </filter>
+    </svg>
     <script type="module" src="game.ts"></script>
   </body>
 </html>

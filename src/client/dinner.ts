@@ -22,6 +22,7 @@ export interface DinnerOpts {
   guest?: boolean; // the event of the day is "Guests": someone joins the family at the table (grandma or a neighbour)
   visitor?: boolean; // the old man from the end of the alley was invited tonight: he takes the guest's seat
   catsAway?: boolean; // the cats went to live with the neighbours: no cats in the room
+  birthday?: { who: "dad" | "mum" | "kid"; name: string }; // tonight's feast is this one's birthday: someone at the table says so
   cravings?: { who: "dad" | "mum" | "kid"; name: string; got: boolean }[]; // what each of them felt like today, and if it was there
 }
 
@@ -153,7 +154,46 @@ const SHADING = `<defs>
 </defs>`;
 const shade = (hex: string) => `color-mix(in srgb, ${hex} 78%, #26262B)`;
 
-function face(cx: number, cy: number, r: number, who: Seat, mood: Mood) {
+// The pixel art look (see style.css and the #px filter in game.html) cuts every drawing into squares of PXS units.
+// A face drawn with fine lines would turn to mush, so there it is built from whole squares instead.
+const PXS = 3;
+const pixelLook = () => typeof document !== "undefined" && document.documentElement.dataset.look === "pixel";
+function pixelFace(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks: boolean) {
+  const u = PXS;
+  const sq = (x: number, y: number, w: number, h: number, c: string, cls = "") => `<rect${cls ? ` class="${cls}"` : ""} x="${x}" y="${y}" width="${w * u}" height="${h * u}" fill="${c}"/>`;
+  const e = 2 * u; // the eyes: two squares apart from the middle, one square each
+  const ey = cy - u / 2;
+  const down = mood === "sad" || mood === "meh";
+  const RED = "#8A3B3B";
+  const eye = (x: number) =>
+    mood === "laugh"
+      ? sq(x - u, ey - u, 1, 1, INK) + sq(x, ey - 2 * u, 1, 1, INK) + sq(x + u, ey - u, 1, 1, INK) // shut in a laugh: a small roof
+      : mood === "tired"
+        ? sq(x - u, ey, 2, 1, INK)
+        : mood === "surprised"
+          ? sq(x - u / 2, ey - u, 1, 2, INK, "d-eye")
+          : sq(x - u / 2, ey, 1, 1, INK, "d-eye");
+  const brow = (x: number, side: 1 | -1) => (down ? sq(x - u / 2 - side * u, ey - 2 * u, 1, 1, INK) + sq(x - u / 2, ey - (mood === "sad" ? 3 : 1.999) * u, 1, 1, INK) : "");
+  // Dad's glasses: a pale square lens behind each eye, joined over the nose.
+  const lens = (x: number) => sq(x - 1.5 * u, ey - u, 3, 3, "#E4EDF2");
+  const glasses = who === "dad" ? lens(cx - e) + lens(cx + e) + sq(cx - u / 2, ey, 1, 1, "#7B7B86") : "";
+  const my = cy + r * 0.5; // the mouth
+  const mouth =
+    mood === "laugh"
+      ? sq(cx - 1.5 * u, my, 3, 1, RED) + sq(cx - 0.5 * u, my + u, 1, 1, RED)
+      : mood === "surprised"
+        ? sq(cx - u / 2, my, 1, 2, RED)
+        : mood === "tired"
+          ? sq(cx - u, my + u / 2, 2, 1, INK)
+          : down
+            ? sq(cx - 1.5 * u, my + u, 1, 1, INK) + sq(cx - 0.5 * u, my, 1, 1, INK) + sq(cx + 0.5 * u, my + u, 1, 1, INK) // corners down
+            : `<g${talks ? ' class="d-talk"' : ""}>${sq(cx - 1.5 * u, my, 1, 1, INK) + sq(cx - 0.5 * u, my + u, 1, 1, INK) + sq(cx + 0.5 * u, my, 1, 1, INK)}</g>`; // corners up
+  const cheek = down || mood === "tired" || who === "dad" ? "" : sq(cx - e - 2 * u, ey + u, 1, 1, "#E58F86") + sq(cx + e + u, ey + u, 1, 1, "#E58F86");
+  return `<g class="d-face d-${who}">${cheek}${who === "dad" ? "" : brow(cx - e, -1) + brow(cx + e, 1)}${glasses}${eye(cx - e)}${eye(cx + e)}${mouth}</g>`;
+}
+
+function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = false) {
+  if (pixelLook()) return pixelFace(cx, cy, r, who, mood, talks);
   const e = r * 0.4;
   const meh = mood === "meh";
   const brows = meh
@@ -186,7 +226,7 @@ function face(cx: number, cy: number, r: number, who: Seat, mood: Mood) {
       ? `<path d="M${cx - r * 0.3} ${cy + r * 0.46} q${r * 0.3} ${r * 0.5} ${r * 0.6} 0 z" fill="#8A3B3B"/>`
       : mood === "surprised"
         ? `<ellipse cx="${cx}" cy="${cy + r * 0.6}" rx="${r * 0.12}" ry="${r * 0.16}" fill="#8A3B3B"/>`
-        : `<path class="${meh || mood === "tired" || mood === "sad" ? "" : "d-mouth"}" d="${mouth}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
+        : `<path class="${talks ? "d-talk" : meh || mood === "tired" || mood === "sad" ? "" : "d-mouth"}" d="${mouth}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
   const glasses =
     who === "dad"
       ? `<g fill="none" stroke="${INK}" stroke-width="1.4"><circle cx="${cx - e}" cy="${cy}" r="${r * 0.3}"/><circle cx="${cx + e}" cy="${cy}" r="${r * 0.3}"/><path d="M${cx - e + r * 0.3} ${cy} h${2 * e - r * 0.6} M${cx - e - r * 0.3} ${cy} l-${r * 0.3} -1.5 M${cx + e + r * 0.3} ${cy} l${r * 0.3} -1.5"/></g>`
@@ -240,19 +280,37 @@ function outfits(day: number): Record<Who, Outfit> {
 }
 const LIGHT_TOP = "#F4EEE4";
 
-// One person sitting behind the table (its top is at y = 210). dir = which side the eating hand is on: 1 right, -1 left.
+// One person sitting at the table (its top is at y = 210), seen from the front. The sizes follow a real seated body:
+// the table reaches the chest, the seat is just under the table, the shins hang from the knees to the floor.
+// dir = which side the eating hand is on: 1 right, -1 left. talks = the one who speaks tonight: they do not eat
+// while they talk. MOVE = false draws one still picture (no motion wanted).
+let MOVE = true;
+// How fast each of them eats, and where in the bite they start, so the three never move together.
+const PACE: Record<Seat, [number, number]> = { dad: [2.3, -0.2], mum: [2.7, -1.5], kid: [1.8, -0.9], gran: [3, -2], auntie: [2.5, -1.9], uncle: [2.2, -1.2], visitor: [2.8, -2.2] };
+const SHOULDERS: Record<Seat, number> = { dad: 26, mum: 23.5, kid: 19, gran: 22, auntie: 24, uncle: 26, visitor: 24.5 }; // half the width
 
-function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = "happy") {
+function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = "happy", talks = false) {
   const kind = outfit.kind;
   const color = kind === "pinafore" ? LIGHT_TOP : outfit.color; // the sleeves and the shirt under the dress
   const kid = who === "kid";
   const SKIN = SKINS[who];
   const neck = `color-mix(in srgb, ${SKIN} 86%, #8A5A3C)`;
   const gran = who === "gran"; // a little smaller than the other grown-ups
-  const r = kid ? 14 : gran ? 15.5 : 16.5; // head
-  const sh = kid ? 19 : gran ? 23 : 25; // half the width of the shoulders
-  const top = kid ? 172 : gran ? 154 : 148; // where the shoulders start
+  const r = kid ? 14 : gran ? 15 : 16; // head
+  const sh = SHOULDERS[who];
+  const top = kid ? 181 : gran ? 170 : 166; // where the shoulders start: the table comes up to the chest
   const cy = top - r - (kid ? 5 : 7);
+  const [dur, begin] = PACE[who];
+  const eats = MOVE && !talks;
+  // One bite: the hand waits at the bowl, goes up to the mouth, stays a moment and comes back down.
+  // In the pixel look there are only two frames, as in an old game: hand down, hand up.
+  const px = pixelLook();
+  const cycle = (rest: string | number, up: string | number) =>
+    px
+      ? `values="${rest};${up};${rest}" keyTimes="0;0.55;1" calcMode="discrete" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"`
+      : `values="${rest};${rest};${up};${up};${rest}" keyTimes="0;0.4;0.58;0.8;1" calcMode="spline" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"`;
+  // The head comes down a little to meet the food (one whole square in the pixel look).
+  const lean = eats ? `<animateTransform attributeName="transform" type="translate" ${cycle("0 0", px ? `0 ${PXS}` : `${dir * 1.6} 2.6`)}/>` : "";
   const hairColor = who === "mum" || who === "auntie" || who === "uncle" ? "#2B2326" : gran || who === "visitor" ? "#C9C4BA" : "#3A2A26";
   const back =
     who === "mum"
@@ -285,17 +343,38 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
           `<circle cx="${x - r - 3}" cy="${cy + 5}" r="5.5" fill="${hairColor}"/><circle cx="${x + r + 3}" cy="${cy + 5}" r="5.5" fill="${hairColor}"/>
            <circle cx="${x - r}" cy="${cy + 1}" r="2.4" fill="#E8A2A6"/><circle cx="${x + r}" cy="${cy + 1}" r="2.4" fill="#E8A2A6"/>
            <path d="M${x - r - 0.5} ${cy + 1} a${r + 0.5} ${r + 0.5} 0 0 1 ${2 * r + 1} 0 q-${r} -${r * 0.55} -${2 * r + 1} 0 z" fill="${hairColor}"/>`;
-  // Arms: the upper arm hangs from the shoulder to the elbow on the table, the forearm lies towards the bowl.
+  // Arms. The elbow rests on the edge of the table; the upper arm comes down to it from the shoulder.
+  // A t-shirt or a dress has short sleeves, so the forearm is bare; a shirt or a cardigan covers it.
+  const long = kind === "shirt" || kind === "cardigan";
+  const armW = kid ? 8.4 : 10;
+  const bare = `color-mix(in srgb, ${SKIN} 92%, #8A5A3C)`;
+  const limb = long ? shade(color) : bare;
+  const mouthY = cy + 3 + r * 0.52;
   const arm = (side: 1 | -1, eat: boolean) => {
     const sx = x + side * (sh - 5);
+    const sy = top + 12;
     const ex = x + side * (sh + 6);
-    const hx = x + side * (kid ? 9 : 12);
-    const sticks = eat ? `<path d="M${hx} 201 l${-side * 13} -17 M${hx + side * 3} 200 l${-side * 10} -19" stroke="#8A5A33" stroke-width="1.6" stroke-linecap="round"/>` : "";
-    return `<path d="M${sx} ${top + 12} L${ex} 205" fill="none" stroke="${shade(color)}" stroke-width="${kid ? 9 : 10.5}" stroke-linecap="round"/>
-      <g class="${eat ? "d-eat" : ""}" style="transform-box:view-box;transform-origin:${ex}px 205px;--turn:${side * 44}deg">
-        <path d="M${ex} 205 L${hx} 202" fill="none" stroke="${shade(color)}" stroke-width="${kid ? 9 : 10.5}" stroke-linecap="round"/>
-        ${sticks}
-        <circle cx="${hx}" cy="202" r="${kid ? 5 : 6}" fill="${SKIN}"/>
+    const upper = `<path d="M${sx} ${sy} L${ex} 205" fill="none" stroke="${limb}" stroke-width="${armW}" stroke-linecap="round"/>
+      ${long ? "" : `<path d="M${sx} ${sy} L${sx + (ex - sx) * 0.5} ${sy + (205 - sy) * 0.5}" fill="none" stroke="${shade(color)}" stroke-width="${armW + 1.6}" stroke-linecap="round"/>`}`;
+    const fist = `<circle r="${kid ? 5 : 6}" fill="${SKIN}"/>`;
+    if (!eat) {
+      // The other hand lies on the table.
+      const hx = x + side * (kid ? 10 : 13);
+      return `${upper}<path d="M${ex} 205 L${hx} 202.5" fill="none" stroke="${limb}" stroke-width="${armW}" stroke-linecap="round"/><g transform="translate(${hx} 202.5)">${fist}</g>`;
+    }
+    // The eating hand: over the bowl with the chopsticks in the food, then up to the mouth, the chopsticks turning
+    // to point at it. The elbow stays on the table, as it does when you eat rice from a bowl.
+    const h0 = [x + side * (kid ? 9 : 22), kid ? 188 : 186]; // at the bowl
+    const h1 = [x + side * (kid ? 10.5 : 11), mouthY + (kid ? 10 : 11)]; // at the mouth
+    const tip = kid ? 9 : 11.5; // how far the chopsticks reach past the hand
+    const turn0 = side * -8;
+    const turn1 = side * 136;
+    const go = (attr: string, n: 0 | 1) => (eats ? `<animate attributeName="${attr}" ${cycle(h0[n], h1[n])}/>` : "");
+    return `${upper}<line x1="${ex}" y1="205" x2="${h0[0]}" y2="${h0[1]}" stroke="${limb}" stroke-width="${armW}" stroke-linecap="round">${go("x2", 0)}${go("y2", 1)}</line>
+      <g transform="translate(${h0[0]} ${h0[1]})">${eats ? `<animateTransform attributeName="transform" type="translate" ${cycle(`${h0[0]} ${h0[1]}`, `${h1[0]} ${h1[1]}`)}/>` : ""}
+        <g style="transform-box:view-box;transform-origin:0 0" transform="rotate(${turn0})">${eats ? `<animateTransform attributeName="transform" type="rotate" ${cycle(turn0, turn1)}/>` : ""}
+          <path d="M-1.6 -${tip - 2.5} L-0.5 ${tip} M1.9 -${tip - 2.1} L0.9 ${tip}" stroke="#8A5A33" stroke-width="1.5" stroke-linecap="round"/>
+        </g>${fist}
       </g>`;
   };
   // Shoulders a little wider than the waist, so nobody looks like a box.
@@ -323,68 +402,74 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
                  <path d="M${x - 9} ${top + 15} L${x - sh + 6} ${top + 2} M${x + 9} ${top + 15} L${x + sh - 6} ${top + 2}" stroke="${outfit.color}" stroke-width="3" stroke-linecap="round"/>
                  <circle cx="${x - 8}" cy="${top + 17}" r="1.1" fill="#F7F4EE"/><circle cx="${x + 8}" cy="${top + 17}" r="1.1" fill="#F7F4EE"/>`
               : "";
-  // The chairs are a darker wood than the table and stand further back, so their legs end higher up on the floor
-  // and never read as legs of the table. The girl's chair back is hidden behind her.
+  // The chair. Everyone has the same one, so the girl's is too big for her: its back shows on both sides of her head.
+  // The back posts and the rail are behind the sitter; under the seat the two front legs stand nearer to us (longer,
+  // lighter) and the two back legs further away (shorter, darker, a little inside), which gives the chair its depth.
   const CHAIR = tableSet().chair;
-  const BACK = 259; // where the chair legs meet the floor
-  const post = (px: number, from: number) => `<rect x="${px - 2.5}" y="${from}" width="5" height="${BACK - from}" rx="2.5" fill="${CHAIR}"/>`;
-  const chair = kid
-    ? post(x - 24, 228) + post(x + 24, 228)
-    : `${post(x - sh - 4, top - 12)}${post(x + sh + 4, top - 12)}<rect x="${x - sh - 7}" y="${top - 12}" width="${2 * sh + 14}" height="9" rx="4.5" fill="${CHAIR}"/>`;
-  // The seat of the chair shows under the table, behind the knees: that is what they sit on.
-  const seatW = kid ? 27 : sh + 7;
-  const seat = `<rect x="${x - seatW}" y="232" width="${2 * seatW}" height="5.5" rx="2.75" fill="${CHAIR}"/><rect x="${x - seatW + 3}" y="237" width="${2 * seatW - 6}" height="2.5" fill="${INK}" opacity="0.14"/>`;
-  // Legs under the table, seen from the front: the knees just under the table's edge, the shins a little apart and
-  // narrowing to the ankle, the feet turned slightly out. The grown-ups' feet rest on the floor, each with a soft
-  // shadow; the girl's do not reach it and swing. Long trousers, shorts or a skirt; flip-flops or bare feet.
+  const cw = kid ? 29 : sh + 5; // half the width of the chair
+  const railY = kid ? 153 : top - 12;
+  const SEAT = 231;
+  const bar = (px: number, from: number, to: number, w: number, c: string) => `<rect x="${px - w / 2}" y="${from}" width="${w}" height="${to - from}" rx="${w / 2}" fill="${c}"/>`;
+  const chair = `${bar(x - cw + 6.5, SEAT, 258.5, 4.4, shade(CHAIR))}${bar(x + cw - 6.5, SEAT, 258.5, 4.4, shade(CHAIR))}
+    ${bar(x - cw, railY, 266, 5, CHAIR)}${bar(x + cw, railY, 266, 5, CHAIR)}
+    <rect x="${x - cw - 2.5}" y="${railY}" width="${2 * cw + 5}" height="9" rx="4.5" fill="${CHAIR}"/>
+    <ellipse cx="${x - cw}" cy="266.6" rx="5" ry="1.3" fill="${INK}" opacity="0.12"/><ellipse cx="${x + cw}" cy="266.6" rx="5" ry="1.3" fill="${INK}" opacity="0.12"/>`;
+  // The seat shows under the table, on both sides of the lap: that is what they sit on.
+  const seat = `<rect x="${x - cw - 3}" y="${SEAT}" width="${2 * cw + 6}" height="6" rx="3" fill="${CHAIR}"/><rect x="${x - cw}" y="${SEAT + 6}" width="${2 * cw}" height="2.5" fill="${INK}" opacity="0.14"/>`;
+  // The legs, seen from the front. The thighs lie on the seat and point at us, so all we see of them is the lap:
+  // one wide shape at seat height with a round knee at each end, as wide as the hips. The shins hang from the knees,
+  // narrowing to the ankle, and the feet point at us. The grown-ups' feet rest on the floor; the girl's do not reach
+  // it, so she swings them. Long trousers, shorts or a skirt; flip-flops or bare feet.
   const b = outfit.bottom;
-  const kw = kid ? 8 : 9.6; // width at the knee
-  const aw = kid ? 5.4 : 6.4; // width at the ankle
-  const apart = kid ? 6.5 : 8.5; // half the distance between the knees
-  const KNEE = 227;
-  const footY = kid ? 251 : 264;
+  const kw = kid ? 8.6 : 11.6; // width of the shin at the knee
+  const aw = kid ? 5.8 : 7.6; // width at the ankle
+  const apart = kid ? 7.4 : 11.2; // half the distance between the knees
+  const capW = kw + (kid ? 3.4 : 4.6); // the knee: the end of the thigh, wider than the shin
+  const capH = kid ? 12 : 15;
+  const KNEE = 225;
+  const footY = kid ? 252 : 265.5;
+  const cloth = b.cut === "skirt" ? SKIN : b.color;
   const leg = (side: 1 | -1) => {
     const kx = x + side * apart;
-    const ax = kx + side * (kid ? 0.6 : 2); // the ankle, a touch further out
-    const fx = ax + side * (kid ? 1.4 : 2.4); // the foot points out a little
-    const rx = kid ? 4.6 : 6.2;
-    const ry = kid ? 2.5 : 3.1;
-    const shin = `<path d="M${kx - kw / 2} ${KNEE} L${ax - aw / 2} ${footY - 2.5} a${aw / 2} ${aw / 2} 0 0 0 ${aw} 0 L${kx + kw / 2} ${KNEE} Z" fill="${SKIN}"/>`;
-    const cloth =
+    const ax = kx + side * (kid ? 0.6 : 1.6); // the ankle, a touch further out
+    const fx = ax + side * (kid ? 1.2 : 2.2); // the foot points out a little
+    const rx = kid ? 5 : 7.2;
+    const ry = kid ? 2.8 : 3.6;
+    const shin = `<path d="M${kx - kw / 2} ${KNEE + 6} L${ax - aw / 2} ${footY - 2.5} a${aw / 2} ${aw / 2} 0 0 0 ${aw} 0 L${kx + kw / 2} ${KNEE + 6} Z" fill="${SKIN}"/>
+      <path d="M${kx + side * (kw / 2 - 2.6)} ${KNEE + capH} L${ax + side * (aw / 2 - 2)} ${footY - 3}" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" opacity="0.07"/>`;
+    const trouser =
       b.cut === "long"
-        ? `<path d="M${kx - kw / 2 - 1.2} ${KNEE} L${ax - aw / 2 - 1.8} ${footY - 5} H${ax + aw / 2 + 1.8} L${kx + kw / 2 + 1.2} ${KNEE} Z" fill="${b.color}"/><path d="M${ax - aw / 2 - 1.8} ${footY - 5.6} H${ax + aw / 2 + 1.8}" stroke="${shade(b.color)}" stroke-width="1.2"/>`
-        : b.cut === "shorts"
-          ? `<rect x="${kx - kw / 2 - 1.2}" y="${KNEE - 3}" width="${kw + 2.4}" height="${kid ? 8 : 10}" rx="2.4" fill="${b.color}"/>`
-          : "";
+        ? `<path d="M${kx - kw / 2 - 1.2} ${KNEE + 6} L${ax - aw / 2 - 2} ${footY - 5.5} H${ax + aw / 2 + 2} L${kx + kw / 2 + 1.2} ${KNEE + 6} Z" fill="${shade(b.color)}"/><path d="M${ax - aw / 2 - 2} ${footY - 6.1} H${ax + aw / 2 + 2}" stroke="${INK}" stroke-width="1.2" opacity="0.2"/>`
+        : "";
     // A flip-flop: the sole shows all round the foot, the strap runs from between the toes to both sides.
-    const sole = outfit.feet ? `<ellipse cx="${fx}" cy="${footY + 1.3}" rx="${rx + 1.3}" ry="${ry - 0.3}" fill="${shade(outfit.feet)}"/>` : "";
+    const sole = outfit.feet ? `<ellipse cx="${fx}" cy="${footY + 1.4}" rx="${rx + 1.4}" ry="${ry - 0.2}" fill="${shade(outfit.feet)}"/>` : "";
     const strap = outfit.feet
-      ? `<path d="M${fx - rx * 0.66} ${footY - 0.6} L${fx} ${footY + ry * 0.6} L${fx + rx * 0.66} ${footY - 0.6}" fill="none" stroke="${outfit.feet}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`
-      : "";
-    // The thigh points at us, so all we see of it is the knee: a round cap, wider than the shin that hangs from it,
-    // with a little shadow under it. That is what makes them sit instead of stand.
-    const capW = kw + (kid ? 3 : 4.4);
-    const capH = kid ? 11 : 14;
-    const knee = `<ellipse cx="${kx}" cy="${KNEE + capH - 0.4}" rx="${capW / 2 - 0.6}" ry="1.8" fill="${INK}" opacity="0.2"/>
-      <rect x="${kx - capW / 2}" y="${KNEE - 2}" width="${capW}" height="${capH}" rx="${capW / 2.3}" fill="${b.cut === "skirt" ? SKIN : b.color}"/>
-      <path d="M${kx - capW / 2 + 2} ${KNEE + capH - 4.6} q${capW / 2 - 2} 2.4 ${capW - 4} 0" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round" opacity="0.14"/>`;
-    const drawn = `${shin}${cloth}${knee}${sole}<ellipse cx="${fx}" cy="${footY}" rx="${rx}" ry="${ry}" fill="${SKIN}"/>${strap}`;
+      ? `<path d="M${fx - rx * 0.66} ${footY - 0.8} L${fx} ${footY + ry * 0.6} L${fx + rx * 0.66} ${footY - 0.8}" fill="none" stroke="${outfit.feet}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<path d="M${fx - rx * 0.5} ${footY + ry * 0.5} v-1.4 M${fx} ${footY + ry * 0.7} v-1.5 M${fx + rx * 0.5} ${footY + ry * 0.5} v-1.4" stroke="${INK}" stroke-width="0.6" stroke-linecap="round" opacity="0.25"/>`;
+    const knee = `<ellipse cx="${kx}" cy="${KNEE + capH - 0.2}" rx="${capW / 2 - 0.4}" ry="2" fill="${INK}" opacity="0.22"/>
+      <rect x="${kx - capW / 2}" y="${KNEE}" width="${capW}" height="${capH}" rx="${capW / 2.2}" fill="${cloth}"/>
+      <path d="M${kx - capW / 2 + 2.4} ${KNEE + capH - 4.8} q${capW / 2 - 2.4} 2.6 ${capW - 4.8} 0" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round" opacity="0.16"/>`;
+    const drawn = `${shin}${trouser}${knee}${sole}<ellipse cx="${fx}" cy="${footY}" rx="${rx}" ry="${ry}" fill="${SKIN}"/>${strap}`;
     return kid
-      ? `<g class="d-swing" style="transform-box:view-box;transform-origin:${kx}px ${KNEE}px;animation-delay:${side > 0 ? -1 : 0}s">${drawn}</g>`
-      : `<ellipse cx="${fx}" cy="${footY + 2.8}" rx="${rx + 2.6}" ry="1.5" fill="${INK}" opacity="0.12"/>${drawn}`;
+      ? `<g class="d-swing" style="transform-box:view-box;transform-origin:${kx}px ${KNEE + 4}px;animation-delay:${side > 0 ? -0.9 : 0}s">${drawn}</g>`
+      : `<ellipse cx="${fx}" cy="${footY + 3}" rx="${rx + 2.8}" ry="1.6" fill="${INK}" opacity="0.13"/>${drawn}`;
   };
+  // The hips between the knees: the same cloth, a little in the shade.
+  const lapW = apart + capW / 2 - 1;
+  const lap = b.cut === "skirt" ? "" : `<rect x="${x - lapW}" y="${KNEE - 1}" width="${2 * lapW}" height="${capH - 3}" rx="5" fill="${shade(b.color)}"/>`;
   // A skirt or a dress is one piece of cloth across both knees.
-  const hemW = apart + kw / 2 + (kid ? 4 : 6);
-  const skirt = b.cut === "skirt" ? `<path d="M${x - hemW + 3} ${KNEE - 3} H${x + hemW - 3} L${x + hemW} ${KNEE + (kid ? 9 : 13)} q${-hemW} 4.5 ${-2 * hemW} 0 Z" fill="${b.color}"/>` : "";
-  const legs = leg(-1) + leg(1) + skirt;
-  return `${chair}${seat}${legs}<g class="d-person d-p-${who}">
-    ${back}
+  const hemW = apart + capW / 2 + (kid ? 2.5 : 3.5);
+  const skirt = b.cut === "skirt" ? `<path d="M${x - hemW + 3} ${KNEE - 2} H${x + hemW - 3} L${x + hemW} ${KNEE + (kid ? 10 : 13.5)} q${-hemW} 4.5 ${-2 * hemW} 0 Z" fill="${b.color}"/><path d="M${x} ${KNEE + 3} v${kid ? 7 : 10}" stroke="${INK}" stroke-width="1" stroke-linecap="round" opacity="0.1"/>` : "";
+  const legs = lap + leg(-1) + leg(1) + skirt;
+  return `${chair}${seat}${legs}<g class="d-person d-p-${who}" style="--eat:${dur}s;--eat-d:${begin}s">
+    ${back ? `<g>${lean}${back}</g>` : ""}
     <path d="${torso}" fill="${color}"/>
     ${clothes}
     <path d="${torso}" fill="url(#d-side)"/>
     <rect x="${x - 5.5}" y="${cy + r - 4}" width="11" height="${top - cy - r + 9}" rx="5" fill="${neck}"/>
     <path d="M${x - 9} ${top} q9 9 18 0 z" fill="${neck}"/>
     <path d="M${x - 11} ${top + 0.5} q11 12 22 0" fill="none" stroke="${shade(color)}" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+    <g>${lean}
     <circle cx="${x - r + 0.5}" cy="${cy + 3}" r="${r * 0.24}" fill="${SKIN}"/><circle cx="${x + r - 0.5}" cy="${cy + 3}" r="${r * 0.24}" fill="${SKIN}"/>
     <ellipse cx="${x}" cy="${cy}" rx="${r}" ry="${r * 1.06}" fill="${SKIN}"/>
     <ellipse cx="${x}" cy="${cy}" rx="${r}" ry="${r * 1.06}" fill="url(#d-side)" opacity="0.6"/>
@@ -394,9 +479,10 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
         ? `<ellipse cx="${x - r * 0.42}" cy="${cy - r * 0.7}" rx="${r * 0.3}" ry="${r * 0.14}" fill="#FFFFFF" opacity="0.35" transform="rotate(-24 ${x - r * 0.42} ${cy - r * 0.7})" style="transform-box:view-box"/>`
         : `<path d="M${x - r * 0.62} ${cy - r * 0.62} q${r * 0.36} -${r * 0.34} ${r * 0.86} -${r * 0.3}" fill="none" stroke="#FFFFFF" stroke-width="${kid ? 1.6 : 2}" stroke-linecap="round" opacity="0.2"/>`
     }
-    ${face(x, cy + 3, r, who, mood)}
+    ${face(x, cy + 3, r, who, mood, talks && MOVE)}
     ${who === "uncle" ? `<path d="M${x - 5} ${cy + 3 + r * 0.42} q5 -3 10 0" fill="none" stroke="#2B2326" stroke-width="2.2" stroke-linecap="round"/>` : ""}
     ${who === "auntie" ? `<circle cx="${x - r + 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/><circle cx="${x + r - 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/>` : ""}
+    </g>
     ${arm(-dir as 1 | -1, false)}
     ${arm(dir, true)}
   </g>`;
@@ -440,6 +526,7 @@ function onBoard() {
       ${[[302, 138.5], [299, 136], [305, 136], [299, 141], [305, 141], [302, 134], [302, 143]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.8" fill="#C9A98F"/>`).join("")}
       <rect x="312" y="132" width="13" height="6" rx="2" fill="#FBE9A6"/><path d="M319 132.5 v5" stroke="#D9473F" stroke-width="1"/>
       <circle cx="315" cy="144" r="2" fill="${INK}"/><circle cx="322" cy="144" r="2" fill="${INK}"/>
+      ${[[296, 119, ""], [306, 114, " n2"]].map(([a, b, c]) => `<g class="d-note${c}" fill="${INK}" stroke="${INK}"><ellipse cx="${a}" cy="${b}" rx="1.7" ry="1.3" stroke="none"/><path d="M${+a + 1.5} ${b} v-6.5 l3 1.2" fill="none" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/></g>`).join("")}
     </g>`;
   if (D.board === "tv")
     return `<g transform="translate(7 0)">
@@ -450,6 +537,7 @@ function onBoard() {
       <rect x="292" y="121" width="28" height="22" rx="5" fill="#7FB9EC"/>
       <path d="M292 136 q7 -6 14 0 t14 0 v2 a5 5 0 0 1 -5 5 h-18 a5 5 0 0 1 -5 -5 z" fill="#4FAE7B"/>
       <circle cx="313" cy="127" r="2.6" fill="#FBE9A6"/>
+      <rect class="d-tv" x="292" y="121" width="28" height="22" rx="5" fill="#FFFFFF" opacity="0"/>
       <path d="M295 124 q3 -1.5 6 0" fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.6"/>
       <circle cx="326" cy="125" r="1.9" fill="#E9D8C0"/><circle cx="326" cy="131" r="1.9" fill="#E9D8C0"/>
       <path d="M323.5 137 h5 M323.5 139.5 h5 M323.5 142 h5" stroke="#4A382B" stroke-width="0.9"/>
@@ -493,39 +581,70 @@ function cornerPlant(kind: string | undefined) {
     </g>`;
   }
   if (kind !== "monstera") return "";
-  // Monstera leaves: a heart shape with two or three slits cut towards the edge, each on its own stem.
-  const leaf = (lx: number, ly: number, turn: number, k: number) =>
-    `<path d="M${x} 222 Q${(x + lx) / 2} ${ly + 22} ${lx} ${ly}" fill="none" stroke="#3E7A50" stroke-width="1.6"/>
+  // Monstera leaves: a wide heart with deep cuts from the edge towards the middle rib, each on its own long stem.
+  // The half away from the lamp is a little darker, and the leaves at the back are a darker green than those in front.
+  const HALF = "C3 -0.5 8 -1 11 -4.5 L5.5 -6.5 L13 -9.5 C13.8 -11.5 13.6 -13.5 12.8 -15 L5.5 -12.5 L10.5 -19.5 C8 -22.5 4 -24 0 -24";
+  const LEAF = `M0 0 ${HALF} C-4 -24 -8 -22.5 -10.5 -19.5 L-5.5 -12.5 L-12.8 -15 C-13.6 -13.5 -13.8 -11.5 -13 -9.5 L-5.5 -6.5 L-11 -4.5 C-8 -1 -3 -0.5 0 0 Z`;
+  const leaf = (lx: number, ly: number, turn: number, k: number, c: string) =>
+    `<path d="M${x} 222 Q${(x + lx) / 2 + (lx < x ? 3 : -3)} ${ly + 24} ${lx} ${ly}" fill="none" stroke="#3E7A50" stroke-width="1.7" stroke-linecap="round"/>
      <g transform="translate(${lx} ${ly}) rotate(${turn}) scale(${k})" style="transform-box:view-box">
-       <path d="M0 0 C-10 -1 -14 -12 -7 -19 C-3 -22 3 -22 7 -19 C14 -12 10 -1 0 0 Z" fill="#3F8F5E"/>
-       <path d="M0 -1 Q0.6 -10 0 -20" stroke="#6CB386" stroke-width="0.9" fill="none"/>
-       <path d="M-1 -6 L-9 -8 M-0.6 -12 L-9 -15 M1 -8 L9 -10 M0.8 -14 L8 -17" stroke="${D.wall === "sage" ? "#CBD6BE" : "#E9D8C0"}" stroke-width="1.3" stroke-linecap="round"/>
+       <path d="${LEAF}" fill="${c}"/>
+       <path d="M0 0 ${HALF} Z" fill="${INK}" opacity="0.1"/>
+       <path d="M0 -1 V-22" stroke="#8CC79D" stroke-width="0.9" stroke-linecap="round" fill="none"/>
      </g>`;
   return `<g class="d-plant">
-    ${leaf(13, 202, -44, 0.95)}${leaf(37, 198, 46, 0.95)}${leaf(18, 178, -16, 1.05)}${leaf(32, 182, 22, 0.9)}${leaf(25, 164, 4, 0.85)}
+    ${leaf(15, 176, -24, 0.9, "#2F7A4F")}${leaf(34, 180, 28, 0.82, "#2F7A4F")}
+    ${leaf(13, 202, -46, 0.9, "#3F8F5E")}${leaf(39, 199, 54, 0.9, "#3F8F5E")}${leaf(25, 163, 3, 1, "#48A06A")}
     ${pot("#C2794F", "#A9643F")}
   </g>`;
 }
 
-// Framed pictures on the wall between the lamp and mum. The first frame: Saigon at dusk, Prague at dusk, or a printed
-// cat meme. A second, smaller frame hangs below it to the left: Ninh Binh, a dog meme, or an abstract Reddit poster.
+// Framed pictures on the wall between the lamp and mum. The first frame: Saigon by night (Landmark 81), Prague by day
+// (the astronomical clock), or a printed cat meme. A second, smaller frame hangs below it to the left: Ninh Binh, a dog meme, or an abstract Reddit poster.
 // Every picture is drawn for a 36 x 28 window whose corner is at 0, 0, and moved and scaled into its frame.
 const PICTURES: Record<string, string> = {
-  saigon: `<rect width="36" height="28" fill="#4A4A80"/><rect y="10" width="36" height="9" fill="#E8A2A6"/><rect y="14" width="36" height="6" fill="#F3A47E"/>
-    <circle cx="5" cy="4" r="0.6" fill="#F7F4EE"/><circle cx="30" cy="3" r="0.6" fill="#F7F4EE"/><circle cx="24" cy="6" r="0.5" fill="#F7F4EE"/>
-    <path d="M0 20 v-5 h3 v-3 h3 v4 h2 v-7 h3 v7 h2 V5.5 q1.6 -3.5 3.2 0 V20 z" fill="#262F4D"/>
-    <path d="M14.4 9.6 h5.4 v1.3 h-5.4 z" fill="#262F4D"/>
-    <path d="M20 20 v-8 h3 v8 z M23.6 20 V8 l1 -1 V3.4 l0.9 -2.2 l0.9 2.2 V7 l1 1 V20 z M29 20 v-6 h3 v-2 h2 v2 h2 v6 z" fill="#262F4D"/>
-    ${[[1.2, 17], [4, 14.5], [9, 11.5], [9, 14.5], [14.4, 12.5], [14.4, 15.5], [16.4, 9], [21.2, 14.5], [25.2, 10], [25.2, 13.5], [25.2, 17], [30.4, 16.5], [33.4, 14.5]].map(([a, b]) => `<rect x="${a}" y="${b}" width="0.9" height="1.1" fill="#FBE9A6"/>`).join("")}
-    <rect y="20" width="36" height="8" fill="#3A446E"/>
-    <path d="M3 23 h7 M15 22 h5 M24 24 h8 M9 26 h6" stroke="#F3A47E" stroke-width="0.7" opacity="0.7"/>
-    <path d="M17 24.6 h7 l-1.2 1.8 h-4.6 z" fill="#262F4D"/><rect x="19" y="23" width="3" height="1.6" fill="#262F4D"/>`,
-  prague: `<rect width="36" height="28" fill="#57548A"/><rect y="10" width="36" height="9" fill="#E8A2A6"/><rect y="14" width="36" height="6" fill="#F3A47E"/>
-    <circle cx="6" cy="4" r="0.7" fill="#F7F4EE"/><circle cx="31" cy="3" r="0.7" fill="#F7F4EE"/><circle cx="23" cy="6" r="0.6" fill="#F7F4EE"/>
-    <path d="M0 19 v-4 h6 v-2 h4 v2 h3 v-5 l1.3 -6 l1.3 6 v2 h1.4 v-6 l1.5 -7 l1.5 7 v6 h1.4 v-2 l1.3 -5 l1.3 5 v5 h4 v-2 h5 v6 z" fill="#262F4D"/>
-    <rect y="19" width="36" height="9" fill="#3A446E"/>
-    <path d="M0 20 h36 v3 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a4 4 0 0 0 -8 0 h-2 a3 3 0 0 0 -4 -2 z" fill="#262F4D"/>
-    <path d="M5 26 h6 M21 26.5 h7" stroke="#F3A47E" stroke-width="0.7" opacity="0.7"/>`,
+  // Saigon at night: Landmark 81, the stepped tower with its spire, lit from inside, the lower towers around it,
+  // trees on the bank and the river with the lights in it. A crescent moon and a few stars.
+  saigon: `<rect width="36" height="28" fill="#171C3D"/><rect y="11" width="36" height="10" fill="#232A56"/><rect y="16" width="36" height="5" fill="#313769"/>
+    <circle cx="30" cy="4.6" r="2.3" fill="#F7F4EE"/><circle cx="31" cy="3.9" r="2" fill="#171C3D"/>
+    ${[[4, 3], [9, 6.5], [23, 2.5], [26.5, 8], [33.5, 9], [6.5, 9.5]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.45" fill="#F7F4EE"/>`).join("")}
+    <path d="M1 20.5 v-7 h3.4 v7 z M5.2 20.5 v-9.5 h1.6 v-1.2 h1.4 v1.2 h1 v9.5 z M21.6 20.5 v-8.6 h3 v8.6 z M25.4 20.5 v-6 h3.6 v6 z M29.8 20.5 v-10.4 l2.2 -1.4 l2.2 1.4 v10.4 z" fill="#0F1430"/>
+    ${[[1.8, 14.6], [3, 16.4], [1.8, 18.2], [6, 12.4], [7.6, 14.2], [6, 16], [7.6, 17.8], [22.4, 13.2], [23.6, 15], [22.4, 16.8], [23.6, 18.6], [26.4, 15.4], [27.8, 17.2], [30.8, 11.4], [32.6, 13.2], [30.8, 15], [32.6, 16.8], [30.8, 18.6]].map(([a, b]) => `<rect x="${a}" y="${b}" width="0.9" height="0.9" fill="#FBE9A6" opacity="0.85"/>`).join("")}
+    <path d="M15 0.8 V3.4" stroke="#C9D4F2" stroke-width="0.5" stroke-linecap="round"/><circle cx="15" cy="0.9" r="0.55" fill="#EE6A3F"/>
+    <path d="M11.4 20.5 V12.6 h0.9 V8.6 h0.9 V5.4 h0.8 V3.4 h2 V5.4 h0.8 V8.6 h0.9 V12.6 h0.9 V20.5 z" fill="#4A5B94"/>
+    <path d="M15 3.4 h1 V5.4 h0.8 V8.6 h0.9 V12.6 h0.9 V20.5 H15 z" fill="#35437A"/>
+    <path d="M13.3 5.6 V20.5 M15 3.6 V20.5 M16.7 5.6 V20.5" stroke="#262F5C" stroke-width="0.35"/>
+    ${[4.6, 6.4, 7.6, 9.6, 10.8, 12, 13.8, 15, 16.2, 17.4, 18.6].map((y, i) => `<path d="M${y < 5.4 ? 14.4 : y < 8.6 ? 13.6 : y < 12.6 ? 12.7 : 11.9} ${y} h${y < 5.4 ? 1.2 : y < 8.6 ? 2.8 : y < 12.6 ? 4.6 : 6.2}" stroke="#FBE9A6" stroke-width="0.45" stroke-dasharray="${i % 2 ? "1.1 0.5" : "0.7 0.4"}" opacity="0.9"/>`).join("")}
+    <path d="M0 21 q1.5 -2.4 3.2 -0.8 q1.6 -2 3.4 -0.2 q2 -1.6 3.6 0.4 q1 -1 2 0.6 z M18 21 q1.4 -1.8 3 -0.4 q1.8 -2 3.6 -0.2 q1.8 -1.8 3.6 0 q2 -1.8 3.8 0 q1.8 -1.4 4 0.6 z" fill="#17402F"/>
+    <rect y="20.8" width="36" height="7.2" fill="#0F1533"/>
+    <path d="M13.2 21.8 v4.6 M15 21.6 v5.4 M16.8 21.8 v4.6 M6.6 21.8 v2.6 M31.8 21.8 v3 M23 21.8 v2.2" stroke="#FBE9A6" stroke-width="0.8" stroke-dasharray="0.8 0.7" opacity="0.5"/>
+    <path d="M2 23.4 h5 M21 24.6 h6 M9 26.4 h7 M27 26.8 h6" stroke="#4A5B94" stroke-width="0.5" stroke-linecap="round" opacity="0.8"/>
+    <path d="M22.6 25.2 h6.2 l-1 1.5 h-4.2 z" fill="#070A1C"/><rect x="24.2" y="23.9" width="2.8" height="1.3" fill="#070A1C"/><rect x="24.8" y="24.3" width="0.7" height="0.6" fill="#FBE9A6"/>`,
+  // Prague by day: the Old Town Hall tower with the astronomical clock (the blue and gold dial, the calendar dial
+  // under it), the spires of the Týn church behind, pastel houses with red roofs and the cobbles of the square.
+  prague: `<rect width="36" height="28" fill="#A8D3EE"/><rect y="14" width="36" height="8" fill="#C6E3F3"/>
+    <ellipse cx="6" cy="4.6" rx="4" ry="1.5" fill="#FFFFFF" opacity="0.9"/><ellipse cx="8.4" cy="3.6" rx="2.4" ry="1.4" fill="#FFFFFF" opacity="0.9"/><ellipse cx="30.5" cy="3" rx="3" ry="1.1" fill="#FFFFFF" opacity="0.8"/>
+    <path d="M25 22 V11.5 l0.5 -1 V8.4 l1.5 -5.4 l1.5 5.4 v2.1 l0.4 1 h1.2 l0.4 -1 V8.4 l1.5 -5.4 l1.5 5.4 v2.1 l0.5 1 V22 z" fill="#6F6C82"/>
+    <path d="M25.8 8.6 l0.5 -2 l0.5 2 z M27.7 8.6 l0.5 -2 l0.5 2 z M30.3 8.6 l0.5 -2 l0.5 2 z M32.2 8.6 l0.5 -2 l0.5 2 z" fill="#57546A"/>
+    <rect x="26.5" y="12.4" width="1" height="2.2" rx="0.5" fill="#3F3D52"/><rect x="31" y="12.4" width="1" height="2.2" rx="0.5" fill="#3F3D52"/>
+    <path d="M-1 14.2 L3.5 9.6 L8 14.2 z" fill="#C8553D"/><rect x="0" y="14" width="7.4" height="8" fill="#F3DCA6"/>
+    <path d="M7 15 L10 11.8 L13 15 z" fill="#B8483A"/><rect x="7.4" y="14.8" width="5.4" height="7.2" fill="#E9A9A0"/>
+    <path d="M22.6 16.6 L25.6 13.4 L28.6 16.6 z" fill="#B8483A"/><rect x="23" y="16.4" width="5.4" height="5.6" fill="#F6EDDD"/>
+    <path d="M28 16 L32.2 12 L36.4 16 z" fill="#C8553D"/><rect x="28.4" y="15.8" width="7.6" height="6.2" fill="#BFD9B0"/>
+    ${[[1.4, 15.6], [4.4, 15.6], [1.4, 18.6], [4.4, 18.6], [8.6, 16.4], [10.8, 16.4], [8.6, 19], [10.8, 19], [24.2, 17.8], [26.2, 17.8], [29.8, 17.4], [32.2, 17.4], [34.4, 17.4]].map(([a, b]) => `<rect x="${a}" y="${b}" width="1.1" height="1.5" rx="0.3" fill="#6A5A4A" opacity="0.75"/>`).join("")}
+    <path d="M12.6 6.6 L18 0.4 L23.4 6.6 z" fill="#46566B"/><path d="M18 0.4 L23.4 6.6 H18 z" fill="#38465A"/>
+    <path d="M12.3 7 l0.9 -2.8 l0.9 2.8 z M21.9 7 l0.9 -2.8 l0.9 2.8 z" fill="#38465A"/>
+    <rect x="13" y="6.4" width="10" height="15.6" fill="#DDBE86"/><rect x="18" y="6.4" width="5" height="15.6" fill="#C9A86E"/>
+    <rect x="12.4" y="6.2" width="11.2" height="1.3" rx="0.4" fill="#B8956A"/>
+    <rect x="15.3" y="8.3" width="1.5" height="1.7" rx="0.4" fill="#3F5F8F"/><rect x="19.2" y="8.3" width="1.5" height="1.7" rx="0.4" fill="#3F5F8F"/>
+    <circle cx="18" cy="13.6" r="3.5" fill="#E8B04B"/><circle cx="18" cy="13.6" r="2.9" fill="#2F5FA8"/>
+    <path d="M15.2 14.2 a2.9 2.9 0 0 0 5.6 0 z" fill="#E0703A"/><circle cx="18" cy="13.6" r="2.9" fill="none" stroke="#1F3F78" stroke-width="0.3"/>
+    <circle cx="18.7" cy="13" r="1.5" fill="none" stroke="#F6D98A" stroke-width="0.45"/>
+    <path d="M18 13.6 L20.3 11.9 M18 13.6 L16.6 15.4" stroke="${INK}" stroke-width="0.4" stroke-linecap="round"/><circle cx="18" cy="13.6" r="0.5" fill="#F6D98A"/>
+    <circle cx="18" cy="19.4" r="2.1" fill="#E8B04B"/><circle cx="18" cy="19.4" r="1.4" fill="#F6EDDD"/><circle cx="18" cy="19.4" r="0.5" fill="#B8862E"/>
+    <rect y="22" width="36" height="6" fill="#D6C7AE"/>
+    <path d="M0 23.6 h36 M0 25.6 h36" stroke="#C2B196" stroke-width="0.35"/><path d="M3 22 v1.6 M9 22 v1.6 M15 22 v1.6 M21 22 v1.6 M27 22 v1.6 M33 22 v1.6 M6 23.6 v2 M12 23.6 v2 M18 23.6 v2 M24 23.6 v2 M30 23.6 v2" stroke="#C2B196" stroke-width="0.35"/>
+    ${[[6, "#D9473F"], [10.4, "#3E6FB0"], [26.6, "#4FAE7B"]].map(([a, c]) => `<circle cx="${a}" cy="23" r="0.6" fill="#E3AE86"/><rect x="${+a - 0.6}" y="23.5" width="1.2" height="2" rx="0.5" fill="${c}"/>`).join("")}`,
   meme: `<rect width="36" height="28" fill="#DCEBF6"/>
     <path d="M9 28 q-1 -12 9 -12 q10 0 9 12 z" fill="#F3A47E"/>
     <path d="M10.5 10 l1 -6.5 l5 4 z M25.5 10 l-1 -6.5 l-5 4 z" fill="#F3A47E"/>
@@ -584,7 +703,12 @@ const LAMP_DROP = 11; // how far the lamp hangs below where it used to: about 15
 function lampShape(color: string) {
   const wire = (to: number) => `<line x1="180" y1="0" x2="180" y2="${to}" stroke="${INK}" stroke-width="1.6"/>`;
   if (D.lamp === "enamel")
-    return `${wire(46)}<circle cx="180" cy="73" r="5.5" fill="#FBE9A6"/><path d="M152 70 a28 28 0 0 1 56 0 z" fill="${color}"/>`; // the bulb first: the shade hides its top
+    return `${wire(40)}<circle cx="180" cy="73" r="5.5" fill="#FBE9A6"/><circle cx="180" cy="73" r="9" fill="#FBE9A6" opacity="0.3"/>
+      <rect x="174.5" y="38" width="11" height="7" rx="2.5" fill="${shade(color)}"/>
+      <path d="M152 70 a28 28 0 0 1 56 0 z" fill="${color}"/>
+      <path d="M180 42 a28 28 0 0 1 28 28 h-28 z" fill="${INK}" opacity="0.08"/>
+      <path d="M159.5 61 a21.5 21.5 0 0 1 11 -13" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.4"/>
+      <rect x="150" y="67.5" width="60" height="4.5" rx="2.25" fill="${shade(color)}"/>`; // the bulb first: the shade hides its top
   if (D.lamp === "paper")
     return `${wire(40)}<rect x="175" y="39" width="10" height="4" rx="1.5" fill="#8A6B48"/>
       <ellipse cx="180" cy="62" rx="23" ry="20" fill="#FBF3DF"/><ellipse cx="180" cy="64" rx="12" ry="11" fill="#FBE9A6" opacity="0.75"/>
@@ -598,6 +722,92 @@ function lampShape(color: string) {
   return `${wire(63)}<rect x="176.5" y="61" width="7" height="8" rx="1.5" fill="${INK}"/><circle cx="180" cy="74" r="6" fill="#FBE9A6"/><circle cx="180" cy="74" r="10" fill="#FBE9A6" opacity="0.35"/>`;
 }
 
+// Keepsakes: gifts for long water streaks (CONFIG.keepsakes). They come into the picture as D.clock, D.rug,
+// D.lights, D.bird, D.lantern, D.drum and D.goldcat. A round rug under the table; on the wall a clock over the sideboard and a string of
+// coloured lights; a songbird in a brass cage hanging from the ceiling (not at a feast: a lantern hangs there).
+// Where each keepsake is in the room: the middle and the size of the ring that lights up a new one.
+const NEW_SPOT: Record<string, [number, number, number, number]> = { clock: [316, 70, 20, 20], rug: [180, 267, 158, 14], lights: [250, 38, 116, 14], bird: [272, 49, 20, 20], lantern: [345, 62, 16, 26], drum: [277, 105, 23, 23], goldcat: [140, 93, 23, 25] };
+function rug() {
+  if (!D.rug) return "";
+  return `<ellipse cx="180" cy="267" rx="150" ry="8.5" fill="#B5553F"/><ellipse cx="180" cy="267" rx="128" ry="5.4" fill="#C96F53"/>
+    <ellipse cx="180" cy="267" rx="140" ry="7" fill="none" stroke="#F1D9A8" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+}
+function keepsakes(feast: boolean) {
+  let out = "";
+  if (D.lights) {
+    const BULBS = ["#EE6A3F", "#F2CB3D", "#4FAE7B", "#3E9BE0", "#E8A2A6"];
+    const swag = (x0: number, x1: number, n: number) =>
+      [0.14, 0.38, 0.62, 0.86].map((u, j) => {
+        const x = x0 + (x1 - x0) * u;
+        const y = 31 + 30 * u * (1 - u) + 2.6; // the wire sags 7.5 in the middle; the bulb hangs just under it
+        const c = BULBS[(n + j) % BULBS.length];
+        return `<circle cx="${x}" cy="${y}" r="5" fill="${c}" opacity="0.22"/><circle cx="${x}" cy="${y}" r="2.5" fill="${c}"/>`;
+      }).join("");
+    out += `<path d="M138 31 Q200 46 262 31 Q311 46 360 31" fill="none" stroke="${INK}" stroke-width="0.9" opacity="0.55"/>${swag(138, 262, 0)}${swag(262, 360, 4)}`;
+  }
+  if (D.clock)
+    out += `<circle cx="317.5" cy="71.5" r="13" fill="${INK}" opacity="0.1"/><circle cx="316" cy="70" r="13" fill="#8A6B48"/><circle cx="316" cy="70" r="10.4" fill="#FBF9F5"/>
+      <path d="M316 61.4 v2 M316 76.6 v2 M307.4 70 h2 M322.6 70 h2" stroke="#8A6B48" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M316 70 V63.4 M316 70 l4.6 2.6" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><circle cx="316" cy="70" r="1.3" fill="#D9473F"/>`;
+  if (D.bird && !feast)
+    out += `<path d="M272 0 V34" stroke="${INK}" stroke-width="0.8" opacity="0.5"/><circle cx="272" cy="34.5" r="1.8" fill="none" stroke="#B8862E" stroke-width="1"/>
+      <path d="M264 57 h16" stroke="#8A6B48" stroke-width="1.2" stroke-linecap="round"/>
+      <ellipse cx="271" cy="53.4" rx="4.2" ry="3.2" fill="#F2CB3D"/><circle cx="274.6" cy="50.6" r="2.3" fill="#F2CB3D"/><path d="M276.6 50.4 l2.4 0.7 l-2.4 0.8 z" fill="#EE6A3F"/>
+      <circle cx="275.1" cy="50.2" r="0.5" fill="${INK}"/><path d="M267.4 53 l-3.4 1.8 l3.2 0.6 z" fill="#E0B02E"/>
+      <path d="M261 47 a11 11 0 0 1 22 0 V60 H261 Z M265 39.6 V60 M268.5 36.8 V60 M272 36 V60 M275.5 36.8 V60 M279 39.6 V60" fill="none" stroke="#B8862E" stroke-width="1"/>
+      <rect x="259" y="59.5" width="26" height="3.2" rx="1.6" fill="#B8862E"/>`;
+  // 50 days: a red silk lantern from Hoi An, hanging in the corner right of the clock.
+  if (D.lantern)
+    out += `<path d="M345 0 V46" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
+      <circle cx="345" cy="61" r="17" fill="#F6B84B" opacity="0.16"/>
+      <rect x="341" y="45" width="8" height="3.4" rx="1.2" fill="#B8862E"/>
+      <ellipse cx="345" cy="61" rx="10.5" ry="13" fill="#D9473F"/>
+      <path d="M345 48 v26 M340.4 49.4 q-4.6 11.6 0 23.2 M349.6 49.4 q4.6 11.6 0 23.2" fill="none" stroke="#B5342E" stroke-width="0.9"/>
+      <path d="M338.2 54 a10 12 0 0 1 3.4 -4.6" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
+      <rect x="341" y="73.6" width="8" height="3.4" rx="1.2" fill="#B8862E"/>
+      <path d="M345 77 v5 M343.4 82 v7 M345 82 v8.4 M346.6 82 v7" stroke="#F2CB3D" stroke-width="1" stroke-linecap="round"/>`;
+  // 75 days: a bronze drum (the Dong Son kind, with the star in the middle) on the wall above the sideboard's left end.
+  if (D.drum) {
+    const star = Array.from({ length: 24 }, (_, k) => {
+      const a = (k * Math.PI) / 12 - Math.PI / 2;
+      const r = k % 2 ? 2.6 : 6.4;
+      return `${(277 + r * Math.cos(a)).toFixed(1)} ${(105 + r * Math.sin(a)).toFixed(1)}`;
+    }).join(" ");
+    const studs = Array.from({ length: 16 }, (_, k) => {
+      const a = (k * Math.PI) / 8;
+      return `<circle cx="${(277 + 13.6 * Math.cos(a)).toFixed(1)}" cy="${(105 + 13.6 * Math.sin(a)).toFixed(1)}" r="0.8" fill="#E4BE86"/>`;
+    }).join("");
+    out += `<path d="M277 84 v5" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
+      <circle cx="278.5" cy="106.5" r="17" fill="${INK}" opacity="0.12"/>
+      <circle cx="277" cy="105" r="17" fill="#7E5630"/><circle cx="277" cy="105" r="15.6" fill="#A8743F"/>
+      <circle cx="277" cy="105" r="11.4" fill="none" stroke="#7E5630" stroke-width="1"/><circle cx="277" cy="105" r="8.6" fill="#B98A52"/>
+      ${studs}<polygon points="${star}" fill="#EBCB96"/><circle cx="277" cy="105" r="1.5" fill="#7E5630"/>
+      <path d="M264.6 97.4 a14.6 14.6 0 0 1 7.4 -6.2" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.35"/>`;
+  }
+  // 100 days: a golden lucky cat on its own little shelf between the window and the lamp. Its paw waves and it glints.
+  if (D.goldcat) {
+    const wave = MOVE ? ` class="d-paw"` : "";
+    const glint = (x: number, y: number, k: number, cls: string) =>
+      `<path${MOVE ? ` class="d-glint ${cls}"` : ""} d="M${x} ${y - 3 * k} q0.5 ${2.5 * k} ${3 * k} ${3 * k} q-${2.5 * k} 0.5 -${3 * k} ${3 * k} q-0.5 -${2.5 * k} -${3 * k} -${3 * k} q${2.5 * k} -0.5 ${3 * k} -${3 * k} z" fill="#FFF3B8"/>`;
+    out += `<circle cx="140" cy="92" r="20" fill="#F6D24B" opacity="0.2"/>
+      <rect x="126" y="108" width="28" height="3.4" rx="1.7" fill="#8A6B48"/><path d="M131 111.4 l3 5 M149 111.4 l-3 5" stroke="#6E5540" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M131.6 108 q-2.4 -14 8.4 -14 q10.8 0 8.4 14 z" fill="#EDBA24"/>
+      <path${wave} d="M146.4 97 q5 -1.4 4.4 -7.6 q-0.3 -3 -2.8 -2.8 q-2.4 0.2 -2.3 3 q0.1 2.6 -1.5 4 z" fill="#F6D24B" stroke="#C99212" stroke-width="0.6"/>
+      <ellipse cx="140" cy="103" rx="4.4" ry="4" fill="#FBE58A"/><circle cx="140" cy="103" r="2.2" fill="none" stroke="#C99212" stroke-width="0.7"/>
+      <path d="M133.4 81.6 l-0.6 -5.4 l4.6 2.6 z M146.6 81.6 l0.6 -5.4 l-4.6 2.6 z" fill="#EDBA24"/><path d="M134.4 80.4 l-0.2 -2.6 l2.2 1.3 z M145.6 80.4 l0.2 -2.6 l-2.2 1.3 z" fill="#D9473F"/>
+      <ellipse cx="140" cy="86.4" rx="8.2" ry="7.2" fill="#F6D24B"/>
+      <path d="M135.2 85.6 q1.6 -1.8 3.2 0 M141.6 85.6 q1.6 -1.8 3.2 0" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>
+      <path d="M139.2 88 h1.6 l-0.8 1 z" fill="#D9473F"/><path d="M140 89 q-1.4 1.6 -2.6 0.6 M140 89 q1.4 1.6 2.6 0.6" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round"/>
+      <path d="M133.4 93.6 q6.6 3 13.2 0" fill="none" stroke="#D9473F" stroke-width="1.8" stroke-linecap="round"/><circle cx="140" cy="95.8" r="1.5" fill="#FFF3B8" stroke="#C99212" stroke-width="0.5"/>
+      <path d="M134 82.6 a7 6 0 0 1 3.6 -2.6" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+      ${glint(128.5, 84, 0.9, "")}${glint(152, 100.5, 0.65, "g2")}`;
+  }
+  // A keepsake that came this morning is lit up (D.fresh names it): a soft golden ring that breathes around it.
+  const spot = D.fresh ? NEW_SPOT[D.fresh] : undefined;
+  if (spot) out += `<ellipse class="d-new" cx="${spot[0]}" cy="${spot[1]}" rx="${spot[2]}" ry="${spot[3]}" fill="#F6D24B" fill-opacity="0.14" stroke="#F6D24B" stroke-width="2"/>`;
+  return out;
+}
+
 function room(i: number, boardFree = false, feast = false) {
   const r = ROOMS[i % ROOMS.length];
   // The sun sets in a different spot each evening, and the moon rises in a different spot each night.
@@ -609,7 +819,7 @@ function room(i: number, boardFree = false, feast = false) {
   const wall = D.wall === "sage" ? ["#CBD6BE", "#DCE6CF"] : D.wall === "blossom" ? ["#F0DDD2", "#FAEEE2"] : ["#E9D8C0", "#F6E9CE"];
   const paper =
     D.wall === "stripes"
-      ? `<pattern id="d-wp-s" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="13" height="26" fill="#B8855A" opacity="0.16"/><rect x="12.4" width="0.8" height="26" fill="#B8855A" opacity="0.25"/></pattern><rect width="360" height="231" fill="url(#d-wp-s)"/>`
+      ? `<pattern id="d-wp-s" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="13" height="26" fill="#B8855A" opacity="0.11"/><rect x="12.4" width="0.8" height="26" fill="#B8855A" opacity="0.2"/></pattern><rect width="360" height="231" fill="url(#d-wp-s)"/>`
       : D.wall === "blossom"
         ? `<pattern id="d-wp-b" width="38" height="36" patternUnits="userSpaceOnUse">${[[9, 9], [28, 27]].map(([a, b]) => `<g opacity="0.38">${[[0, -2.4], [2.3, -0.7], [1.4, 2], [-1.4, 2], [-2.3, -0.7]].map(([u, v]) => `<circle cx="${a + u}" cy="${b + v}" r="1.7" fill="#E58FB4"/>`).join("")}<circle cx="${a}" cy="${b}" r="1.1" fill="#F2CB3D"/></g>`).join("")}<path d="M27 11 q3 -3 6 0 q-3 2 -6 0 z M8 29 q3 -3 6 0 q-3 2 -6 0 z" fill="#86C68F" opacity="0.4"/></pattern><rect width="360" height="231" fill="url(#d-wp-b)"/>`
         : D.wall === "sage"
@@ -617,9 +827,16 @@ function room(i: number, boardFree = false, feast = false) {
           : "";
   // Curtains: none to begin with (a bare window), then peach, indigo or red and cream stripes on a wooden rod.
   const cloth = D.curtains === "indigo" ? "#4A5687" : D.curtains === "stripes" ? "#F6EDDD" : "#D9A58C";
+  // Each drape hangs from rings on the rod, gathered in soft folds, and ends in a wavy hem just above the sill.
   const drape = (x: number) =>
-    `<rect x="${x}" y="36" width="14" height="88" rx="7" fill="${cloth}"/>${D.curtains === "stripes" ? `<path d="M${x + 3.5} 39 v82 M${x + 7} 37 v86 M${x + 10.5} 39 v82" stroke="#D9473F" stroke-width="1.5"/>` : `<path d="M${x + 5} 40 v80 M${x + 9.5} 40 v80" stroke="${INK}" stroke-width="0.8" opacity="0.12"/>`}`;
-  const curtains = D.curtains ? `${drape(22)}${drape(116)}<rect x="18" y="33" width="116" height="5" rx="2.5" fill="#8A6B48"/>` : "";
+    `<clipPath id="d-drape-${x}"><path d="M${x} 37 H${x + 15} V116 q-1.25 3 -2.5 0 t-2.5 0 t-2.5 0 t-2.5 0 t-2.5 0 t-2.5 0 Z"/></clipPath>
+     <g clip-path="url(#d-drape-${x})"><rect x="${x}" y="36" width="15" height="84" fill="${cloth}"/>
+       ${D.curtains === "stripes" ? `<path d="M${x + 2.5} 36 v84 M${x + 7.5} 36 v84 M${x + 12.5} 36 v84" stroke="#D9473F" stroke-width="1.7"/>` : ""}
+       <path d="M${x + 5} 38 v80 M${x + 10} 38 v80" stroke="${INK}" stroke-width="2.2" opacity="${D.curtains === "stripes" ? 0.05 : 0.1}"/>
+       <path d="M${x + 2.5} 38 v80 M${x + 12.5} 38 v80" stroke="#FFFFFF" stroke-width="1.4" opacity="0.14"/>
+     </g>`;
+  const rings = [24, 29.5, 35, 118, 123.5, 129].map((a) => `<circle cx="${a}" cy="35.5" r="2" fill="none" stroke="#6E5540" stroke-width="1"/>`).join("");
+  const curtains = D.curtains ? `${drape(22)}${drape(115)}<rect x="17" y="33" width="118" height="4.5" rx="2.25" fill="#8A6B48"/><circle cx="17" cy="35.2" r="3" fill="#6E5540"/><circle cx="135" cy="35.2" r="3" fill="#6E5540"/>${rings}` : "";
   return `
     <rect width="360" height="300" fill="${wall[0]}"/>
     <circle class="d-glow" cx="180" cy="126" r="128" fill="${wall[1]}"/>
@@ -627,6 +844,7 @@ function room(i: number, boardFree = false, feast = false) {
     <rect y="236" width="360" height="64" fill="#D2BB97"/>
     <rect y="231" width="360" height="5" fill="#DDC9A8"/>
     <ellipse cx="180" cy="274" rx="128" ry="7" fill="#C2AA85"/>
+    ${rug()}
     <rect x="30" y="42" width="92" height="80" rx="12" fill="${r.sky}"/>
     <rect x="30" y="92" width="92" height="30" fill="${r.low}"/>
     <rect x="30" y="110" width="92" height="12" rx="6" fill="${r.low}"/>
@@ -636,11 +854,18 @@ function room(i: number, boardFree = false, feast = false) {
     <rect x="30" y="80" width="92" height="4" fill="#F6EDDD"/>
     ${curtains}
     <rect x="24" y="120" width="104" height="7" rx="3.5" fill="#CDAF7E"/>
-    <rect x="278" y="150" width="64" height="86" rx="8" fill="#CDAF7E"/>
-    <rect x="286" y="164" width="48" height="4" rx="2" fill="#B8956A"/><rect x="286" y="196" width="48" height="4" rx="2" fill="#B8956A"/>
+    <ellipse cx="310" cy="241" rx="36" ry="2.4" fill="${INK}" opacity="0.1"/>
+    <rect x="283" y="232" width="6" height="9" rx="2" fill="#A5825A"/><rect x="331" y="232" width="6" height="9" rx="2" fill="#A5825A"/>
+    <rect x="278" y="152" width="64" height="84" rx="6" fill="#CDAF7E"/>
+    <rect x="310" y="152" width="32" height="84" rx="6" fill="url(#d-side)"/>
+    <rect x="284" y="161" width="52" height="31" rx="4" fill="#D9BE90"/><rect x="284" y="198" width="52" height="31" rx="4" fill="#D9BE90"/>
+    <rect x="284" y="188" width="52" height="4" rx="2" fill="${INK}" opacity="0.07"/><rect x="284" y="225" width="52" height="4" rx="2" fill="${INK}" opacity="0.07"/>
+    <circle cx="310" cy="176" r="2.6" fill="#8A6B48"/><circle cx="310" cy="213" r="2.6" fill="#8A6B48"/>
+    <rect x="275" y="149.5" width="70" height="5.5" rx="2.75" fill="#B8956A"/>
     ${boardFree ? "" : onBoard()}
     ${cornerPlant(feast ? "kumquat" : D.plant)}
     ${wallPicture()}
+    ${keepsakes(feast)}
     ${ceilingLamp(r.lamp)}`;
 }
 
@@ -650,16 +875,19 @@ function tableShape(T0: number, T1: number) {
   return `<rect x="${T0}" y="210" width="${T1 - T0}" height="15" rx="7.5" fill="${c.top}"/>
     <rect x="${T0 + 8}" y="223" width="${T1 - T0 - 16}" height="6" rx="3" fill="${c.apron}"/>
     <rect x="${T0 + 12}" y="229" width="${T1 - T0 - 24}" height="14" fill="url(#d-under)"/>
-    <path d="M${T0 + 6} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/><path d="M${T1 - 18} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/>`;
+    <path d="M${T0 + 6} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/><path d="M${T1 - 18} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/>
+    <rect x="${T0 + 9}" y="211.6" width="${T1 - T0 - 18}" height="2" rx="1" fill="#FFFFFF" opacity="0.22"/>
+    ${D.table === "bamboo" ? [T0 + 6, T1 - 18].map((lx) => `<path d="M${lx + 0.6} 241 h10.8 M${lx + 1.1} 255 h9.8" stroke="${shade(c.leg)}" stroke-width="1.3" stroke-linecap="round"/>`).join("") + `<path d="M${T0 + 14} 226 H${T1 - 14}" stroke="${shade(c.apron)}" stroke-width="1" opacity="0.6"/>` : ""}`;
 }
 
 // The living room as it would look with these things in it, the family at the table: the picture in Upgrades.
-export function roomPreview(day: number, decor: Decor) {
+export function roomPreview(day: number, decor: Decor, still = false) {
   D = decor;
+  MOVE = !still;
   const wear = outfits(day);
-  return `<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}${room(day)}
+  return `<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}<g class="d-px">${room(day)}
     ${person("dad", 88, wear.dad, 1)}${person("mum", 272, wear.mum, -1)}${person("kid", 180, wear.kid, 1)}
-    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</svg>`;
+    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</g></svg>`;
 }
 
 // A rice bowl seen from the side, with a mound of rice in it.
@@ -717,6 +945,18 @@ function dish(x: number, name: string | null) {
         return [[-4, 196], [0, 196], [4, 196], [-2, 199.5], [2, 199.5], [-6, 199.5], [6, 199.5], [0, 203], [-4, 203], [4, 203]].map(([d, y]) => `<circle cx="${x + d}" cy="${y}" r="2.4" fill="#8C6BC8"/>`).join("");
       case "Cold beer":
         return [-6, 6].map((d) => `<rect x="${x + d - 4}" y="191" width="8" height="13" rx="2" fill="#E9B949"/><rect x="${x + d - 4}" y="189" width="8" height="4" rx="2" fill="#FFFFFF"/>`).join("");
+      case "Cheese":
+        return `<path d="M${x - 12} 204 L${x + 10} 204 L${x + 10} 194 Z" fill="#F2C94C"/><path d="M${x - 12} 204 L${x + 10} 194 L${x + 12} 196 L${x + 12} 204 Z" fill="#E0B23A"/><circle cx="${x + 3}" cy="201" r="1.6" fill="#D9A52E"/><circle cx="${x - 3}" cy="202.4" r="1" fill="#D9A52E"/>`;
+      case "Toast bread":
+        return [-7, 0, 7].map((d) => `<rect x="${x + d - 5}" y="193" width="10" height="11" rx="2.5" fill="#C98A4B"/><rect x="${x + d - 3.6}" y="194.6" width="7.2" height="8" rx="1.6" fill="#F3DDB0"/>`).join("");
+      case "Ham":
+        return [-6, 5].map((d, i) => `<ellipse cx="${x + d}" cy="${201 - i}" rx="8" ry="3.6" fill="#E58C8A"/><ellipse cx="${x + d}" cy="${201 - i}" rx="5.6" ry="2.2" fill="#F2B3AE"/>`).join("");
+      case "Donut":
+        return [-6.5, 6.5].map((d) => `<ellipse cx="${x + d}" cy="200.6" rx="6" ry="3.6" fill="#C98A4B"/><ellipse cx="${x + d}" cy="199.8" rx="5.4" ry="2.8" fill="#E58FB4"/><ellipse cx="${x + d}" cy="199.8" rx="1.8" ry="0.9" fill="#FBF9F5"/>`).join("");
+      case "Cookies":
+        return [[-7, 202], [0, 200.6], [7, 202]].map(([d, y]) => `<ellipse cx="${x + d}" cy="${y}" rx="5" ry="2.6" fill="#B98A5A"/><circle cx="${x + d - 1.6}" cy="${y - 0.4}" r="0.8" fill="#5A3A2A"/><circle cx="${x + d + 1.8}" cy="${y + 0.4}" r="0.8" fill="#5A3A2A"/>`).join("");
+      case "Little cake":
+        return `<rect x="${x - 10}" y="194" width="20" height="10" rx="2" fill="#F3C9D4"/><rect x="${x - 10}" y="198.4" width="20" height="1.6" fill="#D9473F" opacity="0.6"/><path d="M${x - 10} 195.6 q2.5 -3 5 0 q2.5 -3 5 0 q2.5 -3 5 0 q2.5 -3 5 0 V194 H${x - 10} Z" fill="#FBF9F5"/><circle cx="${x}" cy="191.4" r="1.8" fill="#D9473F"/>`;
       default:
         return mound("#E8A2A6");
     }
@@ -1013,6 +1253,7 @@ function banhCat(): Cat {
 
 function dinnerShot(o: DinnerOpts) {
   D = o.decor ?? {};
+  MOVE = !o.reduced;
   // A tumbler: narrower at the bottom than at the rim, with a little shine. Water fills it from two thirds down.
   const glass = (x: number) =>
     `<path d="M${x - 1} 190 H${x + 10} L${x + 8.4} 209 Q${x + 8.2} 210.5 ${x + 6.8} 210.5 H${x + 2.2} Q${x + 0.8} 210.5 ${x + 0.6} 209 Z" fill="#DCEBF6"/>${o.water ? `<path class="d-drink" d="M${x - 0.4} 196.5 H${x + 9.4} L${x + 8.4} 209 Q${x + 8.2} 210.5 ${x + 6.8} 210.5 H${x + 2.2} Q${x + 0.8} 210.5 ${x + 0.6} 209 Z" fill="#3E9BE0"/><ellipse cx="${x + 4.5}" cy="196.6" rx="4.9" ry="0.9" fill="#7FB9EC"/>` : ""}<path d="M${x + 1.2} 192.5 L${x + 2.4} 207" stroke="#FFFFFF" stroke-width="1" stroke-linecap="round" opacity="0.6"/>`;
@@ -1039,7 +1280,8 @@ function dinnerShot(o: DinnerOpts) {
   const glad = crav.filter((c) => c.got);
   const wished = sorry.length ? sorry[o.day % sorry.length] : glad.length && (!o.newSpecial || o.day % 2 === 0) ? glad[o.day % glad.length] : null;
   let line: Line;
-  if (o.feast && o.cooked) line = pick(FEAST);
+  if (o.feast && o.cooked && o.birthday) line = { who: o.birthday.who === "kid" ? "mum" : "kid", text: t("Happy birthday, {0}!").replace("{0}", o.birthday.name), mood: "laugh" };
+  else if (o.feast && o.cooked) line = pick(FEAST);
   else if (bare) line = { who: "mum", text: "There is nothing to eat tonight.", mood: "sad" };
   else if (!o.cooked) line = { who: "dad", text: "Cold dinner tonight.", mood: "tired" };
   else if (!o.water) line = { who: "mum", text: "Not even a glass of water.", mood: "sad" };
@@ -1076,6 +1318,9 @@ function dinnerShot(o: DinnerOpts) {
   const mood = (w: Seat): Mood => {
     if (w === who) return line.mood ?? (o.feast ? "laugh" : "happy"); // the speaker looks like what they say
     if (o.feast) return "laugh";
+    // With the old man at the table the family's faces say how the kitchen is doing, nothing else:
+    // glad when there is enough, sad when there is not. Nobody stares at him in surprise.
+    if (guest === "visitor") return bare || bad ? "sad" : good ? from(w, ["happy", "laugh", "happy"]) : "meh";
     if (bare) return from(w, ["sad", "sad", "meh"]);
     if (!o.cooked) return w === "kid" ? "meh" : "tired";
     if (o.perfect && good) return from(w, ["laugh", "happy", "laugh"]);
@@ -1150,14 +1395,15 @@ function dinnerShot(o: DinnerOpts) {
        <rect x="262" y="205" width="28" height="4" rx="2" fill="#FBF9F5"/>
        ${[[266, 199.5], [276, 199.5], [286, 199.5], [271, 194.5], [281, 194.5], [276, 189.5]].map(([x, y]) => `<rect x="${x - 4.8}" y="${y - 2.6}" width="9.6" height="5.2" rx="2.6" fill="#E2A55A"/><path d="M${x - 2} ${y - 2.4} v4.8 M${x + 1.6} ${y - 2.4} v4.8" stroke="#C98542" stroke-width="0.6"/>`).join("")}`
     : "";
-  return `<g class="d-shot d-table">
+  // d-px = everything but the speech bubble: the pixel art look cuts the drawing into squares, never the words.
+  return `<g class="d-shot d-table"><g class="d-px">
     ${room(o.day, pets.board, o.feast)}
     ${decor}
     ${pets.back}
-    ${person("dad", L.dad, wear.dad, 1, mood("dad"))}
-    ${person("mum", L.mum, wear.mum, -1, mood("mum"))}
-    ${guest ? person(guest, L.guest, GUEST_WEAR[guest], 1, mood(guest)) : ""}
-    ${person("kid", L.kid, wear.kid, 1, mood("kid"))}
+    ${person("dad", L.dad, wear.dad, 1, mood("dad"), who === "dad")}
+    ${person("mum", L.mum, wear.mum, -1, mood("mum"), who === "mum")}
+    ${guest ? person(guest, L.guest, GUEST_WEAR[guest], 1, mood(guest), who === guest) : ""}
+    ${person("kid", L.kid, wear.kid, 1, mood("kid"), who === "kid")}
     ${tableShape(T0, T1)}
     ${cloth}
     ${piled}
@@ -1166,6 +1412,7 @@ function dinnerShot(o: DinnerOpts) {
     ${bare ? "" : steam(L.bowls[0]) + steam(L.bowls[L.bowls.length - 1])}
     ${glass(L.glasses[0])}${glass(L.glasses[1])}
     ${pets.front}
+    </g>
     <g class="d-say" data-who="${who}" data-at="${at}"${pets.zone ? ` data-c0="${pets.zone[0]}" data-c1="${pets.zone[1]}"` : ""}>
       <rect x="${bx}" y="250" width="${w}" height="30" rx="15" fill="#FBF9F5"/>
       <path d="M${at - 6} 252 l6 -9 l6 9 z" fill="#FBF9F5"/>
@@ -1350,7 +1597,7 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
   };
   const ghosts = ghost(88, 150, 1.4, 0.3) + ghost(272, 152, 1.28, 0.9) + ghost(180, 166, 0.98, 1.5); // dad, mum and the girl
   const runner = (c: Cat, x: number, delay: number) => `<g class="d-run" style="--rd:${delay}s">${sittingCat(c, x, BED_Y - 6, 0, "calm")}</g>`;
-  host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table">
+  host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table d-px">
     ${room(o.day, false, false)}
     ${tableShape(44, 316)}
     ${[112, 180, 248].map((x, i) => bowl(x, i % 2 ? "#F3A47E" : "#7FAECB", null)).join("")}

@@ -11,6 +11,7 @@ import type { AlleyKind } from "./api";
 export type { AlleyKind };
 export const ALLEY_KINDS: AlleyKind[] = ["water", "rice", "gas"];
 export const SUPPLIES = SUPPLY_ORDER; // every supply, in the order the game lists them
+const GRID_LIST: GridId[] = ["fridge", "shelf"];
 
 export interface Item {
   id: number;
@@ -30,6 +31,8 @@ export interface Item {
   x: number;
   y: number;
   got?: number; // the day it arrived. Only what arrived today can go back into the box.
+  gift?: number; // a present from next door, still wrapped: which note came with it (CONFIG.gift.notes). Gone once it is put away.
+  record?: string; // the present is a vinyl record: which soundtrack it opens (CONFIG.music.records). It never goes into a grid.
 }
 
 export type Order = Record<SupplyId, number>;
@@ -52,7 +55,11 @@ export interface State {
   rescueDay: number; // last day the alley saved you
   base?: number; // which starting size of the grids this kitchen was made with (see restore)
   more?: Record<GridId, number>; // extra rows bought for the fridge and the shelf (solo kitchen only)
+  wide?: boolean; // the last upgrade: one more column for the fridge and the shelf (CONFIG.expand.wide)
+  records?: string[]; // soundtracks opened by records from next door (CONFIG.music.records), by id. They stay for good.
+  fresh?: { id: string; day: number }; // the keepsake earned most recently and the day it came: shown as new that day
   total?: number; // every finished day's score added up
+  from?: { day: number; total: number }; // solo: the day and the total it started from, so its record counts only what was played in solo
   top?: number; // the best single day
   feastDay?: number; // the day of the last family feast
   moments?: number[]; // which of the cat scenes the family has seen at dinner
@@ -69,6 +76,14 @@ export interface State {
   hunger?: number; // nights in a row with nothing to eat
   catsHungry?: number; // mornings in a row the cats had no food
   catsAway?: boolean; // the cats went to live with the neighbours until there is cat food again
+  keeps?: string[]; // keepsakes earned for long water streaks (CONFIG.keepsakes), by id. They stay for good.
+  tasted?: string[]; // every special the family ever had at home, by name (the album)
+  perfect?: number; // 100-point days in a row, up to yesterday
+  perfectBest?: number; // the longest such run
+  birthdays?: number; // solo: birthdays kept with a feast
+  giftCal?: number; // the calendar day of the last present from next door (they are rare, see CONFIG.gift)
+  exact?: number; // exact orders in a row, up to this morning (see CONFIG.exact)
+  exactBest?: number; // the longest such run
   gone?: "water" | "food"; // the family could not go on: this kitchen is over (the farewell shows until a new one starts)
   // What happened this morning and what you did today (feeds the score).
   today: {
@@ -81,6 +96,7 @@ export interface State {
     fast?: number; // solo: the day was finished and this much was paid for its speed (0 = too slow for a bonus)
     rows?: string[]; // full rows already paid today, as "fridge0", "shelf1"
     visitor?: "in" | "no"; // the old man knocked today: invited to dinner, or not today
+    sold?: boolean; // something was sold today (an exact order never needs that)
   };
   alley: {
     stock: Record<AlleyKind, number>;
@@ -126,6 +142,12 @@ export interface Report {
   gone: "water" | "food" | null; // the family could not go on: the game is over
   catsLeft: boolean; // the cats went to the neighbours this morning
   catsBack: boolean; // the cats came home this morning
+  keepsake: string | null; // the water streak reached a milestone this morning: the name of the gift for the living room
+  keepsakeId?: string; // and its id (CONFIG.keepsakes), so the morning report can show it in the room
+  birthday: Person | null; // solo: yesterday was this one's birthday and the family feasted
+  birthdayGift: number; // the envelope that came with it
+  exact: number; // yesterday's order was exact: how many in a row that makes (0 = it was not)
+  exactBonus: number; // money paid for it
 }
 
 // ---------- the family's happiness ----------
@@ -159,7 +181,8 @@ export function cravingFor(cal: number, m: Person): string {
   return want;
 }
 // On the very first day they want something the first delivery brings, so nobody can be let down before the first order.
-const FIRST_WANT: Record<Person, string> = { dad: "coffee", mum: "Greens", kid: "noodles" };
+// (Eggs, not noodles: the first delivery has no noodles, see firstDelivery in config.)
+const FIRST_WANT: Record<Person, string> = { dad: "coffee", mum: "Greens", kid: "eggs" };
 export const wantToday = (s: State, m: Person) => (s.day <= 1 ? FIRST_WANT[m] : cravingFor(s.cal, m));
 // Is it in the kitchen right now? (In the box does not count: it is not unpacked.) Cold beer, the special, counts as beer.
 export function hasCraving(s: State, m: Person): boolean {
@@ -171,7 +194,7 @@ export function hasCraving(s: State, m: Person): boolean {
 export const cravingName = (want: string) => (produceDef(want) ? want : nameOf(want as SupplyId));
 // What counts as a meal: anything the family can eat for dinner (not coffee, sauce, drinks or snacks).
 const FOOD = new Set<string>(["rice", "noodles", "eggs", "meat", "tofu"]);
-export const foodAtHome = (s: State) => s.items.some((i) => FOOD.has(i.kind) || i.kind === "veg" || i.kind === "special");
+export const foodAtHome = (s: State) => s.items.some((i) => FOOD.has(i.kind) || i.kind === "veg" || (i.kind === "special" && !i.record));
 
 // How close the family is to the end: 0 = fine, 1 = a warning, 2 = the last warning.
 export function danger(s: State): { water: 0 | 1 | 2; food: 0 | 1 | 2 } {
@@ -236,6 +259,18 @@ function seeded(seed: number) {
 
 // ---------- events ----------
 
+// When the next calendar day starts, in milliseconds: one moment for the whole world.
+export function nextDayAt(cal: number): number {
+  return Date.parse(`${CONFIG.calendar.epoch}T00:00:00Z`) + CONFIG.calendar.newDayUtcHour * 3_600_000 + cal * 86_400_000;
+}
+
+// How the rest of the alley did today, when the neighbours are simulated (outside Reddit, or the solo game):
+// their average score and how many of a hundred had a perfect day. The same numbers all day.
+export function simulatedDay(cal: number): { average: number; perfect: number } {
+  const r = seeded(cal * 2749 + 7);
+  return { average: 62 + Math.floor(r() * 22), perfect: 12 + Math.floor(r() * 26) };
+}
+
 // Which day of the shared calendar a moment in time belongs to (1 = the epoch date in config).
 export function calOf(ms: number): number {
   const start = Date.parse(`${CONFIG.calendar.epoch}T00:00:00Z`) + CONFIG.calendar.newDayUtcHour * 3_600_000;
@@ -264,10 +299,14 @@ export function eventFor(day: number): EventId {
 export type Special = (typeof CONFIG.specials)[number];
 
 // The special of the day depends only on the day number. All of them come round within a week.
+// One marked `rare` sits out every second round: the next one in the list takes its day (never yesterday's or tomorrow's).
 export function specialFor(day: number): Special {
   const n = CONFIG.specials.length;
   const d = Math.max(0, day);
-  return CONFIG.specials[(d * 3 + Math.floor(d / n)) % n];
+  const round = Math.floor(d / n);
+  let i = (d * 3 + round) % n;
+  if ((CONFIG.specials[i] as { rare?: boolean }).rare && round % 2) i = (i + 1) % n;
+  return CONFIG.specials[i];
 }
 
 function size(cells: number[][]) {
@@ -298,7 +337,7 @@ function makeItem(kind: ItemKind, day: number, index: number, name?: string): It
   const base = { id: nextId++, kind, where: "box" as const, x: 0, y: 0 };
   if (kind === "veg" || kind === "special") {
     const veg = kind === "veg" ? (produceDef(name ?? "") ?? PRODUCE[Math.floor(seeded(day * 7919 + index * 104729)() * PRODUCE.length)]) : null;
-    const sp = kind === "special" ? specialFor(day) : null;
+    const sp = kind === "special" ? ((CONFIG.specials as readonly Special[]).find((x) => x.name === name) ?? specialFor(day)) : null; // name = this very special (a present), else the one on offer that day
     const shape = sp ?? veg!;
     const cells = shape.cells.map((c) => [c[0], c[1]]);
     const fresh = sp ? sp.freshDays : veg!.freshDays;
@@ -306,7 +345,7 @@ function makeItem(kind: ItemKind, day: number, index: number, name?: string): It
       ...base,
       name: shape.name,
       color: shape.color,
-      dark: sp ? sp.dark : false,
+      dark: sp ? sp.dark : !!(veg as { dark?: boolean }).dark,
       art: shape.art,
       home: sp ? sp.home : CONFIG.veg.home,
       ...(sp && (sp as { any?: boolean }).any ? { any: true } : {}),
@@ -330,15 +369,37 @@ export function sample(s: State, id: ItemKind, name?: string): Item {
   return item;
 }
 
+// A vinyl record from next door, wrapped like any present. It is not food and fits nowhere: trying to put it away
+// opens it (see takeRecord).
+function makeRecord(style: string): Item {
+  return { id: nextId++, kind: "special", name: CONFIG.gift.record.name, color: "#2B2B31", dark: true, art: "vinyl", home: "shelf", cells: [[0, 0], [1, 0], [0, 1], [1, 1]], w: 2, h: 2, left: 1, max: 1, where: "box", x: 0, y: 0, gift: 0, record: style };
+}
+// The record leaves the kitchen and its soundtrack is open from now on. Gives the id of the soundtrack.
+export function takeRecord(s: State, item: Item): string | null {
+  if (!item.record || !s.items.includes(item)) return null;
+  s.items = s.items.filter((i) => i !== item);
+  if (!s.records?.includes(item.record)) s.records = [...(s.records ?? []), item.record];
+  return item.record;
+}
+// The soundtracks that are still locked in this kitchen.
+export const recordsLeft = (s: State) => CONFIG.music.records.filter((id) => !s.records?.includes(id));
+// Which card comes with a present: a card about sweets only with something sweet.
+function giftNoteFor(inside: string, roll: number): number {
+  const sweet = (CONFIG.gift.sweets as readonly string[]).includes(inside);
+  const fits = CONFIG.gift.notes.map((n, i) => (sweet || !(n as { sweet?: boolean }).sweet ? i : -1)).filter((i) => i >= 0);
+  return fits[Math.floor(roll * fits.length)] ?? 0;
+}
+
 function emptyOrder(): Order {
   return { water: 0, gas: 0, rice: 0, noodles: 0, sauce: 0, coffee: 0, eggs: 0, meat: 0, tofu: 0, kibble: 0, catfood: 0, treats: 0, beer: 0, wine: 0, chips: 0, crackers: 0, veg: 0, special: 0 };
 }
 
 export function newGame(cal: number): State {
   const items: Item[] = [];
-  // The first delivery's special is yesterday's, unless that one is too big for the first fridge (cold beer):
-  // then the one from the day before. Two days in a row never have the same special.
-  const spDay = specialFor(cal - 1).cells.length > 3 ? cal - 2 : cal - 1;
+  // The first delivery's special is yesterday's, unless that one is too big for the first fridge (more than two
+  // squares): then the last small one before it.
+  let spDay = cal - 1;
+  while (spDay > cal - 8 && specialFor(spDay).cells.length > 2) spDay--; // small enough for the first fridge
   for (const [kind, count] of Object.entries(CONFIG.firstDelivery)) {
     for (let i = 0; i < count; i++) items.push(makeItem(kind as ItemKind, kind === "special" ? spDay : cal, i));
   }
@@ -347,7 +408,7 @@ export function newGame(cal: number): State {
   const s: State = {
     v: VERSION,
     solo: false,
-    base: 3,
+    base: 4,
     done: false,
     day: 1,
     cal,
@@ -369,6 +430,21 @@ export function newGame(cal: number): State {
   return s;
 }
 
+// A new kitchen keeps what the family collected in the old one: the record, the living room, the keepsakes,
+// the cat moments and the specials they tasted. Money, supplies and upgrades of the kitchen start again.
+export function carryOver(from: State, to: State) {
+  to.best = Math.max(from.best, from.streak);
+  to.perfectBest = from.perfectBest;
+  to.exactBest = from.exactBest;
+  to.birthdays = from.birthdays;
+  if (from.decor) to.decor = { ...from.decor };
+  if (from.decorOwned) to.decorOwned = [...from.decorOwned];
+  if (from.keeps) to.keeps = [...from.keeps];
+  if (from.moments) to.moments = [...from.moments];
+  if (from.tasted) to.tasted = [...from.tasted];
+  if (from.records) to.records = [...from.records];
+}
+
 // Call after loading a saved game so new items do not reuse old ids.
 export function restore(s: State) {
   nextId = Math.max(nextId, ...s.items.map((i) => i.id + 1));
@@ -377,6 +453,11 @@ export function restore(s: State) {
   if (s.order.veg) {
     addProduce(s, "Greens", s.order.veg);
     s.order.veg = 0;
+  }
+  // A present saved with the card about sweets on something that is not sweet (an avocado) gets a card that fits.
+  for (const i of s.items) {
+    if (i.gift === undefined || i.record) continue;
+    if ((CONFIG.gift.notes[i.gift] as { sweet?: boolean } | undefined)?.sweet && !(CONFIG.gift.sweets as readonly string[]).includes(i.name)) i.gift = giftNoteFor(i.name, 0.5);
   }
   // A kitchen saved before the cats needed feeding finds a first bag and pack in the box.
   if (!s.catFood) {
@@ -394,12 +475,32 @@ export function restore(s: State) {
     s.more = { fridge: s.more?.fridge ?? 0, shelf: Math.max(0, (s.more?.shelf ?? 0) - 1) };
     s.base = 3;
   }
+  // Since base 4 the shelf starts with two rows again. A kitchen saved with the taller start keeps its size:
+  // that row counts as one already bought.
+  if (s.base === 3) {
+    s.more = { fridge: s.more?.fridge ?? 0, shelf: (s.more?.shelf ?? 0) + 1 };
+    s.base = 4;
+  }
 }
 
 // How big a grid is in this kitchen: the usual size plus the rows that were bought.
 export function gridSize(s: State, grid: GridId): { cols: number; rows: number } {
   const g = CONFIG.grids[grid];
-  return { cols: g.cols, rows: g.rows + (s.more?.[grid] ?? 0) };
+  return { cols: g.cols + (s.wide ? CONFIG.expand.wide.cols : 0), rows: g.rows + (s.more?.[grid] ?? 0) };
+}
+
+// The last upgrade: one more column for the fridge and the shelf together, once both are as tall as they get.
+export function canWide(s: State): "yes" | "no-money" | "locked" | "done" | "never" {
+  if (!s.solo && !CONFIG.expand.daily) return "never";
+  if (s.wide) return "done";
+  if (GRID_LIST.some((g) => (s.more?.[g] ?? 0) < CONFIG.expand.max[g])) return "locked";
+  return s.money - orderTotal(s) >= CONFIG.expand.wide.price ? "yes" : "no-money";
+}
+export function buyWide(s: State): boolean {
+  if (canWide(s) !== "yes") return false;
+  s.money -= CONFIG.expand.wide.price;
+  s.wide = true;
+  return true;
 }
 
 // What the next extra row costs. Each one is dearer than the last.
@@ -462,6 +563,12 @@ export function setDecor(s: State, slot: DecorSlot, v: string): "set" | "bought"
   return "set";
 }
 
+// Take a thing out of the room again. It stays bought: putting it back is free.
+export function clearDecor(s: State, slot: DecorSlot) {
+  const { [slot]: _gone, ...rest } = s.decor ?? {};
+  s.decor = rest;
+}
+
 // ---------- shrinking as it is used ----------
 // Only things that really come in pieces get smaller as they are used: eggs, pork, tofu, packs of noodles,
 // and the specials marked "shrinks" (mangoes, fish, avocados, cans of beer). At half used, half the squares,
@@ -522,6 +629,7 @@ export const keepsCold = (i: Item) => i.kind !== "veg" && i.kind !== "special" &
 export const goingOff = (i: Item) => keepsCold(i) && opened(i) && i.where === "shelf";
 // Where an item may be put right now.
 export function placesFor(i: Item): GridId[] {
+  if (i.record) return []; // a record is not put away: it is opened
   if (keepsCold(i)) return opened(i) ? ["fridge"] : ["fridge", "shelf"];
   return i.any ? ["fridge", "shelf"] : [i.home];
 }
@@ -566,7 +674,7 @@ export function daysLeft(s: State, id: SupplyId, withOrder = false): number {
     const ordered = withOrder ? Object.entries(s.produce ?? {}).flatMap(([name, n]) => Array(n * portions(name)).fill(produceDef(name)?.freshDays ?? 0)) : [];
     return vegDays([...mine.flatMap((i) => Array(i.cells.length).fill(i.left)), ...ordered]);
   }
-  if (id === "special") return Math.max(0, ...mine.map((i) => i.left), q ? specialFor(s.cal).freshDays : 0);
+  if (id === "special") return Math.max(0, ...mine.filter((i) => !i.record).map((i) => i.left), q ? specialFor(s.cal).freshDays : 0);
   return mine.reduce((sum, i) => sum + i.left, 0) + q * CONFIG.items[id].lastsDays;
 }
 
@@ -605,13 +713,14 @@ export function canAdd(s: State, id: SupplyId): boolean {
 }
 
 export function boxCount(s: State): number {
-  return s.items.filter((i) => i.where === "box").length;
+  return s.items.filter((i) => i.where === "box" && i.gift === undefined).length; // a present still wrapped is not a chore
 }
 
 // ---------- selling to a neighbour ----------
 
 // What a neighbour pays for this item: a share of its price, less for what is already used up.
 export function sellPrice(item: Item): number {
+  if (item.gift !== undefined) return 0; // a present is not sold unopened
   const full =
     item.kind === "veg" ? (produceDef(item.name)?.price ?? 10_000) : item.kind === "special" ? (CONFIG.specials.find((sp) => sp.name === item.name)?.price ?? 0) : CONFIG.items[item.kind].price;
   // Produce already partly eaten is worth only the squares that are left.
@@ -625,7 +734,13 @@ export function sell(s: State, item: Item): number {
   if (price <= 0 || !s.items.includes(item)) return 0;
   s.items = s.items.filter((i) => i !== item);
   s.money += price;
+  s.today.sold = true;
   return price;
+}
+
+// The present is put away: the wrapping comes off.
+export function unwrap(item: Item) {
+  delete item.gift;
 }
 
 // ---------- the alley ----------
@@ -648,6 +763,8 @@ function rollNeighbours(s: State) {
 }
 
 export function canGive(s: State, k: AlleyKind): boolean {
+  // Water borrowed from the alley this morning cannot be handed straight back for the points.
+  if (k === "water" && s.rescueDay === s.day) return false;
   return s.today.gave === null && daysLeft(s, k) >= 2;
 }
 
@@ -690,17 +807,40 @@ export function rescue(s: State) {
 // Whether tonight brings a surprise, and which. The same night always gives the same answer.
 export function surpriseFor(s: State): SurpriseId | null {
   const S = CONFIG.surprises;
-  if (s.day < S.firstDay || (!s.solo && !S.daily)) return null;
-  const chance = s.solo ? Math.min(S.maxChance, S.chance + (s.day - S.firstDay) * S.chancePerDay) : S.dailyChance;
-  const r = seeded(s.cal * 6007 + (s.solo ? s.day * 131 : 0) + 11);
-  if (r() >= chance) return null;
-  const entries = Object.entries(S.kinds) as [SurpriseId, { weight: number }][];
-  let roll = r() * entries.reduce((sum, [, k]) => sum + k.weight, 0);
-  for (const [id, k] of entries) {
-    roll -= k.weight;
-    if (roll < 0) return id;
+  if (s.day < S.firstDay || (!s.solo && !S.daily.on)) return null;
+  const entries = Object.entries(S.kinds) as [SurpriseId, { weight: number; money?: number }][];
+  const pickFrom = (list: typeof entries, roll: number) => {
+    roll *= list.reduce((sum, [, k]) => sum + k.weight, 0);
+    for (const [id, k] of list) {
+      roll -= k.weight;
+      if (roll < 0) return id;
+    }
+    return null;
+  };
+  if (!s.solo) {
+    // The daily game, the same for everyone. Bad luck has one night in every block of `badEvery` calendar days
+    // where it may strike, and even then not always. Any other night can bring good luck.
+    const D = S.daily;
+    const good = entries.filter(([id, k]) => k.money || id === "gift");
+    // The night of bad luck in a block, or 0 when that block has none. Two of them are never closer than
+    // `badEvery` days: a night too soon after the one in the block before is dropped.
+    const badNight = (block: number, depth = 0): number => {
+      const b = seeded(block * 7129 + 41);
+      const night = block * D.badEvery + Math.floor(b() * D.badEvery);
+      if (b() >= D.bad) return 0;
+      const before = depth < 8 ? badNight(block - 1, depth + 1) : 0;
+      return before && night - before < D.badEvery ? 0 : night;
+    };
+    const block = Math.floor(s.cal / D.badEvery);
+    if (s.cal === block * D.badEvery + Math.floor(seeded(block * 7129 + 41)() * D.badEvery)) {
+      return badNight(block) === s.cal ? pickFrom(entries.filter((e) => !good.includes(e)), seeded(s.cal * 3301 + 9)()) : null;
+    }
+    const r = seeded(s.cal * 6007 + 11);
+    return r() < D.good ? pickFrom(good, r()) : null;
   }
-  return null;
+  const chance = Math.min(S.maxChance, S.chance + (s.day - S.firstDay) * S.chancePerDay);
+  const r = seeded(s.cal * 6007 + s.day * 131 + 11);
+  return r() < chance ? pickFrom(entries, r()) : null;
 }
 
 // Does it to the kitchen and writes down what happened. Returns true when a gift is to be put in the box.
@@ -732,6 +872,8 @@ function applySurprise(s: State, id: SurpriseId, report: Report): boolean {
     report.waterBefore = s.water;
     text = t`The barrel lost ${plural(k.days, "day")} of water.`;
   }
+  // A present from next door is rare: not again within `every` days of the last one.
+  if (id === "gift" && s.cal - (s.giftCal ?? -CONFIG.gift.every) < CONFIG.gift.every) return false;
   const ruined: string[] = [];
   for (const item of hit) {
     item.left -= k.days;
@@ -816,28 +958,51 @@ export function nextDay(s: State, cal?: number): Report {
     gone: null,
     catsLeft: false,
     catsBack: false,
+    keepsake: null,
+    birthday: null,
+    birthdayGift: 0,
+    exact: 0,
+    exactBonus: 0,
   };
+  const played = s.solo || s.done || s.orderConfirmed;
+  const sold = !!s.today.sold;
 
   // 0. The day's score goes into the total, if the day was played at all.
   if (s.solo || s.done || s.orderConfirmed) {
     const sc = score(s).total;
     s.total = (s.total ?? 0) + sc;
     s.top = Math.max(s.top ?? 0, sc);
+    s.perfect = sc >= 100 ? (s.perfect ?? 0) + 1 : 0;
+    s.perfectBest = Math.max(s.perfectBest ?? 0, s.perfect);
   }
 
   // The family's happiness follows the day that was just played.
   const joy = joyAfter(s);
   // And they remember which specials they had today.
-  for (const i of s.items) if (i.kind === "special" && i.where !== "box") s.had = { ...s.had, [i.name]: s.day };
+  for (const i of s.items) {
+    if (i.kind !== "special" || i.where === "box") continue;
+    s.had = { ...s.had, [i.name]: s.day };
+    if (!s.tasted?.includes(i.name)) s.tasted = [...(s.tasted ?? []), i.name];
+  }
+
+  // Solo: a birthday kept with a feast is remembered, and the relatives send an envelope. One that passes without is not punished.
+  const bday = birthdayIn(s);
+  if (bday?.days === 0 && s.feastDay === s.day) {
+    s.birthdays = (s.birthdays ?? 0) + 1;
+    report.birthday = bday.who;
+    report.birthdayGift = CONFIG.birthday.gift;
+  }
 
   // 1. Whatever is still in the box is gone.
-  report.lost = s.items.filter((i) => i.where === "box").map((i) => i.name);
-  s.items = s.items.filter((i) => i.where !== "box");
+  // (Not a present still in its wrapping: nobody throws that out. It waits in the box.)
+  report.lost = s.items.filter((i) => i.where === "box" && i.gift === undefined).map((i) => i.name);
+  s.items = s.items.filter((i) => i.where !== "box" || i.gift !== undefined);
 
   // 2. Pay for the order, get tomorrow's money.
   const rest = s.money - orderTotal(s);
   s.money = (CONFIG.budget.carryOver ? rest : 0) + CONFIG.budget.perDay;
   s.joy = joy;
+  s.money += report.birthdayGift;
   if (fullyHappy(joy)) {
     s.money += CONFIG.joy.bonus;
     report.joyBonus = CONFIG.joy.bonus;
@@ -919,7 +1084,8 @@ export function nextDay(s: State, cal?: number): Report {
   }
 
   // A special is enjoyed a little every day until it is finished.
-  for (const sp of s.items.filter((i) => i.kind === "special" && !feasting)) {
+  // (Not a present still wrapped in the box: nobody has opened it yet.)
+  for (const sp of s.items.filter((i) => i.kind === "special" && i.where !== "box" && !feasting)) {
     report.dinner.push(sp.name);
     report.ate = true;
     sp.left--;
@@ -943,14 +1109,26 @@ export function nextDay(s: State, cal?: number): Report {
   // Whatever was opened tonight and stands on the shelf has one day to be moved into the fridge.
   report.openedIds = s.items.filter(goingOff).map((i) => i.id);
 
+  // Bought early: more than one package of a staple, or one that arrives while there is still plenty of the old.
+  // (Produce and treats are left out: produce is judged by what spoils, treats are a choice.)
+  const early = SUPPLY_ORDER.some((id) => s.order[id] > 0 && id !== "veg" && !OPTIONAL.has(id) && (s.order[id] > 1 || daysLeft(s, id) > CONFIG.exact.early));
+
   // 4. Delivery. First what the rain held up yesterday, then today's order.
   s.day++;
   s.cal = cal ?? s.cal + 1;
   s.done = false;
   if (gift) {
-    const g = makeItem("veg", s.cal, 97);
+    // Wrapped: what it is shows only once it is put away. Something people really give: a treat, never a staple.
+    const r = seeded(s.cal * 5471 + 23);
+    const inside = CONFIG.gift.inside[Math.floor(r() * CONFIG.gift.inside.length)];
+    const note = r();
+    // Now and then it is a record: the next soundtrack this kitchen has not got yet (and is not already holding).
+    const record = r() < CONFIG.gift.record.chance ? recordsLeft(s).find((id) => !s.items.some((i) => i.record === id)) : undefined;
+    const g = record ? makeRecord(record) : inside in CONFIG.items ? makeItem(inside as ItemKind, s.cal, 97) : makeItem("special", s.cal, 97, inside);
+    if (!record) g.gift = giftNoteFor(inside, note);
+    s.giftCal = s.cal;
     s.items.push(g);
-    report.surprise!.text = t`${t(g.name)} from next door. It is in the box.`;
+    report.surprise!.text = t("A wrapped present. It is in the box.");
     report.surprise!.hitIds.push(g.id);
   }
   for (const id of ["water", "gas"] as const) {
@@ -992,6 +1170,31 @@ export function nextDay(s: State, cal?: number): Report {
   report.waterOut = s.water <= 0;
   s.streak = report.waterOut ? 0 : s.streak + 1;
   s.best = Math.max(s.best, s.streak);
+  // A long streak brings a keepsake for the living room, once each.
+  for (const k of CONFIG.keepsakes) {
+    if (s.streak < k.days || s.keeps?.includes(k.id)) continue;
+    s.keeps = [...(s.keeps ?? []), k.id];
+    s.fresh = { id: k.id, day: s.day };
+    report.keepsake = k.name;
+    report.keepsakeId = k.id;
+  }
+
+  // An exact order: everyone finds what they crave today (in the kitchen or in this morning's box), nothing ran out,
+  // nothing was wasted or sold, and nothing was bought early. A small thank-you, and a run to keep.
+  const craved = PEOPLE.every((m) => {
+    const want = wantToday(s, m);
+    if (produceDef(want)) return s.items.some((i) => i.kind === "veg" && i.name === want);
+    return daysLeft(s, want as SupplyId) > 0 || (want === "beer" && s.items.some((i) => i.kind === "special" && i.name === "Cold beer"));
+  });
+  // (A barrel or canister the rain held up is not the order's fault.)
+  const rained = (id: SupplyId) => (id === "water" || id === "gas") && s.delayed[id];
+  if (played && craved && !early && !sold && report.out.every(rained) && (!report.waterOut || s.delayed.water) && !report.spoiled && !report.lost.length) {
+    s.exact = (s.exact ?? 0) + 1;
+    s.exactBest = Math.max(s.exactBest ?? 0, s.exact);
+    report.exact = s.exact;
+    report.exactBonus = CONFIG.exact.bonus;
+    s.money += report.exactBonus;
+  } else s.exact = 0;
 
   // How long the family has gone without. Water held up by the rain is on its way: that morning does not count.
   if (feasting) report.ate = true;
@@ -1059,11 +1262,23 @@ export function payRows(s: State, grid: GridId, rows: number[]): number {
 // ---------- the family feast ----------
 // After a few stocked days in a row the family can have a feast: it costs money (something to save for),
 // makes tonight's dinner a big one and counts as "something special at home".
+// Solo: whose birthday comes next and in how many days (0 = today). Three in every `cycle` days, on the days
+// listed in CONFIG.birthday.days: the kid's, mum's, dad's.
+export function birthdayIn(s: State): { who: Person; days: number } | null {
+  if (!s.solo) return null;
+  const B = CONFIG.birthday;
+  const at = ((s.day - 1) % B.cycle) + 1; // where this kitchen is in the cycle, 1 to cycle
+  const i = B.days.findIndex((d) => d >= at);
+  const who = (["kid", "mum", "dad"] as const)[(i < 0 ? 0 : i) % 3];
+  return { who, days: i < 0 ? B.cycle - at + B.days[0] : B.days[i] - at };
+}
+
 export function canFeast(s: State): "yes" | "no-money" | "locked" | "tonight" | "wait" {
   const F = CONFIG.feast;
   if (s.feastDay === s.day) return "tonight";
-  if (s.streak < F.streak) return "locked";
-  if (s.feastDay !== undefined && s.day - s.feastDay < F.every) return "wait";
+  const today = birthdayIn(s)?.days === 0; // a birthday feast needs no streak and no waiting, only the money
+  if (!today && s.streak < F.streak) return "locked";
+  if (!today && s.feastDay !== undefined && s.day - s.feastDay < F.every) return "wait";
   return s.money - orderTotal(s) >= F.price ? "yes" : "no-money";
 }
 export function feast(s: State): boolean {
