@@ -3,6 +3,7 @@
 // Everything is drawn in code as flat shapes in the colours of the game. The motion is in style.css (search "dinner").
 
 import { low, t } from "../shared/i18n";
+import { pixelate } from "./pixelart";
 
 
 export interface DinnerOpts {
@@ -157,11 +158,25 @@ const SHADING = `<defs>
 </defs>`;
 const shade = (hex: string) => `color-mix(in srgb, ${hex} 78%, #26262B)`;
 
-// The pixel art look (see style.css and the #px filter in game.html) cuts every drawing into squares of PXS units.
+// The pixel art look (pixelart.ts) draws every picture again on a grid of squares of PXS units.
 // A round head with fine features turns to mush when it is cut, so there every head is drawn by hand on that grid,
 // square by square, as a small sprite. Each square lands exactly on one square of the filter, so nothing blurs.
 const PXS = 3;
 const pixelLook = () => typeof document !== "undefined" && document.documentElement.dataset.look === "pixel";
+// In the pixel look, every drawing in `svg` (its .d-px and .d-cook parts) is drawn again on the grid. The words stay sharp.
+export function pixelScene(svg: Element | null) {
+  if (!svg || !pixelLook()) return;
+  const vb = (svg.getAttribute("viewBox") ?? "0 0 360 300").trim().split(/[\s,]+/).map(Number) as [number, number, number, number];
+  const parts = svg.matches(".d-px, .d-cook") ? [svg] : [...svg.querySelectorAll(".d-px, .d-cook")];
+  for (const g of parts) g.innerHTML = pixelate(g.innerHTML, { defs: SHADING, box: vb, cell: PXS, cls: svg.getAttribute("class") ?? "d-svg" });
+}
+const pixelSvg = (svg: string) => {
+  if (!pixelLook()) return svg;
+  const box = document.createElement("div");
+  box.innerHTML = svg;
+  pixelScene(box.firstElementChild);
+  return box.innerHTML;
+};
 // s skin, d skin in shadow, w a glint of light, h hair, k hair in the light, t stubble, b beard, p hair tie,
 // o gold earring, y straw hat, Y the hat in shadow. eye = the row of the top of the eyes; c = the middle column;
 // l and r = the columns of the eyes. Cheeks go two rows under the top of the eyes, the mouth three and four under.
@@ -1053,9 +1068,9 @@ export function roomPreview(day: number, decor: Decor, still = false) {
   D = decor;
   MOVE = !still;
   const wear = outfits(day);
-  return `<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}<g class="d-px">${room(day)}
+  return pixelSvg(`<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}<g class="d-px">${room(day)}
     ${person("dad", 88, wear.dad, 1)}${person("mum", 272, wear.mum, -1)}${person("kid", 180, wear.kid, 1)}
-    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</g></svg>`;
+    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</g></svg>`);
 }
 
 // A rice bowl seen from the side, with a mound of rice in it.
@@ -1706,6 +1721,7 @@ function fitBubble(host: HTMLElement) {
 export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
   const cook = o.cooked && !o.reduced;
   host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}${dinnerShot(o)}${cook ? cookShot(o.day) : ""}</svg>`;
+  pixelScene(host.firstElementChild);
   host.classList.remove("closing", "still");
   host.style.setProperty("--d-wait", `${o.cooked && !o.reduced ? 1300 : 0}ms`);
   host.classList.toggle("still", o.reduced);
@@ -1778,6 +1794,7 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
     ${runner(pokiCat(), 214, 0.5)}${runner(banhCat(), 252, 0.75)}
     ${ghosts}
   </g></svg>`;
+  pixelScene(host.firstElementChild);
   host.classList.remove("closing", "still");
   host.style.setProperty("--d-wait", "0ms");
   host.classList.toggle("still", o.reduced);

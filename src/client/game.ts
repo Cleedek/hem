@@ -11,7 +11,7 @@ import * as G from "../shared/rules";
 import * as F from "../shared/achievements";
 import * as store from "./store";
 import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
-import { CAT_SCENES, catScene, cooksInWok, playDinner, playFarewell, roomPreview } from "./dinner";
+import { CAT_SCENES, catScene, cooksInWok, pixelScene, playDinner, playFarewell, roomPreview } from "./dinner";
 import { cooking, isMusic, isMuted, musicStyle, musicVolume, setMusicStyle, setMusicVolume, setSfxVolume, sfx, sfxVolume } from "./audio";
 
 // Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
@@ -141,29 +141,14 @@ function applyLook() {
     /* ignore */
   }
   document.documentElement.dataset.look = want && pixelOpen() ? "pixel" : "classic";
+  // The old man at the door is drawn in the page itself: draw him again in the look that is on.
+  const door = document.querySelector<SVGSVGElement>(".door-art");
+  if (door) {
+    door.dataset.plain ??= door.innerHTML;
+    door.innerHTML = door.dataset.plain;
+    pixelScene(door);
+  }
 }
-// The pixel art look reads one point in the middle of every square (the #px filter). That point is kept about one
-// and a half screen pixels big, whatever the size of the drawing, so a square never blends two colours.
-let pixelFit = 0;
-function fitPixels() {
-  clearTimeout(pixelFit);
-  pixelFit = window.setTimeout(() => {
-    if (document.documentElement.dataset.look !== "pixel") return;
-    // The drawing on top: the last one that can really be seen (a closed sheet keeps its picture, only faded out).
-    const shown = [...document.querySelectorAll<SVGGraphicsElement>(".d-px")].filter((g) => g.getClientRects().length && (g.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true));
-    const scale = (shown[shown.length - 1]?.getScreenCTM()?.a ?? 0) * devicePixelRatio; // screen pixels in one unit of the drawing
-    if (!scale) return;
-    const dot = Math.min(1, 1.5 / scale);
-    const at = String((3 - dot) / 2);
-    const flood = $("#px-dot");
-    if (flood.getAttribute("width") === String(dot)) return;
-    for (const k of ["x", "y"]) flood.setAttribute(k, at);
-    for (const k of ["width", "height"]) flood.setAttribute(k, String(dot));
-    $("#px-grow").setAttribute("radius", at);
-  }, 50);
-}
-new MutationObserver(fitPixels).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-look"] });
-window.addEventListener("resize", fitPixels);
 // "1840 points · Day 23" for the daily kitchen, "620 points · 9 days" for a solo game.
 const bestLine = (k: "daily" | "solo") => `${plural(scores[k].points, "point")} · ${k === "solo" ? plural(scores[k].day, "day") : t`Day ${scores[k].day}`}`;
 

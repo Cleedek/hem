@@ -3379,11 +3379,9 @@ button {
    The big drawings (the living room at dinner, the old man at the door) are cut into squares. */
 [data-look="pixel"] svg { shape-rendering: crispEdges; }
 [data-look="pixel"] .ico { stroke-width: 2; }
-[data-look="pixel"] :is(.d-px, .d-cook) { filter: url(#px); } /* everything but the speech bubble, which stays sharp */
-/* Pixel art has flat colours, hard outlines and few frames. So: no soft shading or blurred steam, a dark outline
-   round every person and cat, and every movement in a few steps instead of a glide. */
-[data-look="pixel"] :is(.d-svg, .door-art) :is([fill^="url(#d-"], [filter="url(#d-soft)"]) { display: none; }
-[data-look="pixel"] :is(.d-person, .d-cat, .d-ghost) { filter: url(#px-line); }
+/* The pictures are drawn again square by square (pixelart.ts), so they need no filter here. Movement goes
+   in a few steps instead of a glide, as in an old game. The hidden copy pixelart.ts measures never moves. */
+.px-measure, .px-measure * { animation: none !important; transition: none !important; }
 [data-look="pixel"] :is(.d-svg, .door-art) * { animation-timing-function: steps(3, jump-none) !important; }
 /* Solid buttons lose a square from each corner, like a button drawn on a grid. */
 [data-look="pixel"] .btn:not(.outline) {

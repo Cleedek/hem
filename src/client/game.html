@@ -332,27 +332,6 @@
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
     <div id="drag-layer"></div>
-    <!-- The pixel art look. #px cuts a drawing into squares of 3 of its own units, each in the colour of one point
-         in its middle (game.ts keeps that point about one screen pixel big, so colours never blend). #px-line gives
-         a figure a dark outline one square thick before it is cut. Both are measured in the units of the drawing,
-         so the squares stay the same part of the picture on a phone and on a big screen. -->
-    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
-      <filter id="px" filterUnits="userSpaceOnUse" x="0" y="0" width="360" height="300" color-interpolation-filters="sRGB">
-        <feFlood id="px-dot" x="1" y="1" width="1" height="1" />
-        <feComposite width="3" height="3" />
-        <feTile result="grid" />
-        <feComposite in="SourceGraphic" in2="grid" operator="in" />
-        <feComponentTransfer><feFuncA type="discrete" tableValues="0 1 1 1" /></feComponentTransfer>
-        <feMorphology id="px-grow" operator="dilate" radius="1" />
-      </filter>
-      <filter id="px-line" filterUnits="userSpaceOnUse" x="0" y="0" width="360" height="300" color-interpolation-filters="sRGB">
-        <feMorphology in="SourceAlpha" operator="dilate" radius="3" />
-        <feComponentTransfer result="fat"><feFuncA type="discrete" tableValues="0 1" /></feComponentTransfer>
-        <feFlood flood-color="#26262B" result="ink" />
-        <feComposite in="ink" in2="fat" operator="in" />
-        <feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge>
-      </filter>
-    </svg>
     <script type="module" src="game.ts"></script>
   </body>
 </html>
