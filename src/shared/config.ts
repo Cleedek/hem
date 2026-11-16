@@ -264,7 +264,7 @@ export const CONFIG = {
   },
   // Music. `records` = the soundtracks that are not there from the start: each comes as a record from next door,
   // in this order. The other styles are open from the first day. The tunes themselves are in src/client/audio.ts.
-  music: { records: ["house", "twostep", "boombap"] },
+  music: { records: ["arcade", "house", "twostep", "boombap"] },
 
   // An exact order: the morning after, everyone finds what they crave, nothing ran out, nothing spoiled, nothing stayed
   // in the box, nothing was sold, and no staple was bought early (one package at most, arriving when at most `early`

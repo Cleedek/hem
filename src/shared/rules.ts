@@ -89,6 +89,8 @@ export interface State {
   today: {
     spoiled: number;
     out: SupplyId[];
+    again?: boolean; // some food or cat food that ran out today had also run out yesterday
+    noted?: boolean; // this finished day has been counted for the achievements (once per day)
     gave: AlleyKind | null;
     vote: AlleyKind | null;
     streakBefore: number;
@@ -1240,7 +1242,9 @@ export function nextDay(s: State, cal?: number): Report {
     report.alleyBadge = true;
   }
 
-  s.today = { spoiled: report.spoiled, out: report.out, gave: null, vote: null, streakBefore: report.streakBefore };
+  // Did something run out for the second morning in a row? The family minds that more (see the faces at dinner).
+  const again = report.out.some((id) => id !== "water" && id !== "gas" && s.today.out.includes(id));
+  s.today = { spoiled: report.spoiled, out: report.out, again, gave: null, vote: null, streakBefore: report.streakBefore };
   rollNeighbours(s);
   return report;
 }

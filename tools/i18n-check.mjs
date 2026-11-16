@@ -30,8 +30,8 @@ for (const file of ["src/client/game.ts", "src/client/dinner.ts", "src/client/sp
   }
 }
 // Names and sentences that live in lists and are translated when shown.
-for (const file of ["src/shared/config.ts", "src/client/dinner.ts", "src/client/game.ts"]) {
-  for (const m of read(file).matchAll(/\b(?:name|short|text|title): "((?:[^"\\]|\\.)*)"/g)) keys.add(unq(m[1]));
+for (const file of ["src/shared/config.ts", "src/shared/achievements.ts", "src/client/dinner.ts", "src/client/game.ts"]) {
+  for (const m of read(file).matchAll(/\b(?:name|short|text|title|hint): "((?:[^"\\]|\\.)*)"/g)) keys.add(unq(m[1]));
 }
 for (const m of read("src/shared/config.ts").matchAll(/text: "((?:[^"\\]|\\.)*)", weight/g)) {
   keys.add(unq(m[1]).replace(/today|tonight/g, (w) => (w === "today" ? "that day" : "that night")));

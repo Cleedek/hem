@@ -13,6 +13,7 @@ export interface DinnerOpts {
   reduced: boolean; // no motion: one still picture
   food?: { dishes: (string | null)[]; bowls: "rice" | "noodles" | null }; // what the kitchen really has tonight: two shared dishes (item names) and the bowls
   feast?: boolean; // the family feast: red lanterns, a kumquat tree, a red tablecloth and the table piled with food
+  again?: boolean; // something that ran out today (food or cat food) had also run out yesterday: now they are really annoyed
   out?: string[]; // names of the food that ran out today (not water, gas or cat food): the family notices
   hungry?: boolean; // the cat food ran out: the cats are not amused
   perfect?: boolean; // a 100-point day: nobody at the table has a reason to be sad
@@ -71,7 +72,9 @@ const GUEST_TALK: Record<Guest, { text: string }[]> = {
   uncle: [{ text: "Next time, dinner is at our place." }, { text: "Thank you for having me." }],
   visitor: [{ text: "Thank you for sharing your table." }, { text: "I have not eaten with a family in a long time." }],
 };
-type Mood = "happy" | "meh" | "laugh" | "surprised" | "tired" | "sad";
+// meh = mildly put out (level brows, a flat mouth): one thing is missing, nothing more. cross = really annoyed
+// (brows drawn together, corners down): kept for the cats going hungry and for the same thing missing two days running.
+type Mood = "happy" | "meh" | "cross" | "laugh" | "surprised" | "tired" | "sad";
 // fresh = only on the day it arrived; ages = only when they have not had it for a week or more.
 interface Line { who: Seat; text: string; mood?: Mood; fresh?: boolean; ages?: boolean }
 
@@ -115,15 +118,15 @@ const TREAT: Line[] = [
 const GROWN_UP = ["Cold beer"];
 // When something ran out today. {0} is what is missing.
 const MISSING: Line[] = [
-  { who: "kid", text: "No {0} today?", mood: "sad" },
-  { who: "mum", text: "We ran out of {0}.", mood: "sad" },
+  { who: "kid", text: "No {0} today?", mood: "meh" },
+  { who: "mum", text: "We ran out of {0}.", mood: "meh" },
   { who: "dad", text: "Who forgot the {0}?", mood: "meh" },
   { who: "kid", text: "I miss the {0}.", mood: "sad" },
 ];
 // When the cat food ran out.
 const HUNGRY: Line[] = [
   { who: "kid", text: "The cats look hungry.", mood: "sad" },
-  { who: "mum", text: "Who forgot the cat food?", mood: "meh" },
+  { who: "mum", text: "Who forgot the cat food?", mood: "cross" },
   { who: "dad", text: "The cats are giving me that look.", mood: "meh" },
 ];
 // Today's craving, said by whoever had it. {0} is what they felt like.
@@ -163,7 +166,8 @@ function pixelFace(cx: number, cy: number, r: number, who: Seat, mood: Mood, tal
   const sq = (x: number, y: number, w: number, h: number, c: string, cls = "") => `<rect${cls ? ` class="${cls}"` : ""} x="${x}" y="${y}" width="${w * u}" height="${h * u}" fill="${c}"/>`;
   const e = 2 * u; // the eyes: two squares apart from the middle, one square each
   const ey = cy - u / 2;
-  const down = mood === "sad" || mood === "meh";
+  const down = mood === "sad" || mood === "cross";
+  const flat = mood === "meh";
   const RED = "#8A3B3B";
   const eye = (x: number) =>
     mood === "laugh"
@@ -173,7 +177,7 @@ function pixelFace(cx: number, cy: number, r: number, who: Seat, mood: Mood, tal
         : mood === "surprised"
           ? sq(x - u / 2, ey - u, 1, 2, INK, "d-eye")
           : sq(x - u / 2, ey, 1, 1, INK, "d-eye");
-  const brow = (x: number, side: 1 | -1) => (down ? sq(x - u / 2 - side * u, ey - 2 * u, 1, 1, INK) + sq(x - u / 2, ey - (mood === "sad" ? 3 : 1.999) * u, 1, 1, INK) : "");
+  const brow = (x: number, side: 1 | -1) => (flat ? sq(x - u, ey - 2 * u, 2, 1, INK) : down ? sq(x - u / 2 - side * u, ey - 2 * u, 1, 1, INK) + sq(x - u / 2, ey - (mood === "sad" ? 3 : 1.999) * u, 1, 1, INK) : "");
   // Dad's glasses: a pale square lens behind each eye, joined over the nose.
   const lens = (x: number) => sq(x - 1.5 * u, ey - u, 3, 3, "#E4EDF2");
   const glasses = who === "dad" ? lens(cx - e) + lens(cx + e) + sq(cx - u / 2, ey, 1, 1, "#7B7B86") : "";
@@ -183,21 +187,24 @@ function pixelFace(cx: number, cy: number, r: number, who: Seat, mood: Mood, tal
       ? sq(cx - 1.5 * u, my, 3, 1, RED) + sq(cx - 0.5 * u, my + u, 1, 1, RED)
       : mood === "surprised"
         ? sq(cx - u / 2, my, 1, 2, RED)
-        : mood === "tired"
+        : mood === "tired" || flat
           ? sq(cx - u, my + u / 2, 2, 1, INK)
           : down
             ? sq(cx - 1.5 * u, my + u, 1, 1, INK) + sq(cx - 0.5 * u, my, 1, 1, INK) + sq(cx + 0.5 * u, my + u, 1, 1, INK) // corners down
             : `<g${talks ? ' class="d-talk"' : ""}>${sq(cx - 1.5 * u, my, 1, 1, INK) + sq(cx - 0.5 * u, my + u, 1, 1, INK) + sq(cx + 0.5 * u, my, 1, 1, INK)}</g>`; // corners up
-  const cheek = down || mood === "tired" || who === "dad" ? "" : sq(cx - e - 2 * u, ey + u, 1, 1, "#E58F86") + sq(cx + e + u, ey + u, 1, 1, "#E58F86");
+  const cheek = down || flat || mood === "tired" || who === "dad" ? "" : sq(cx - e - 2 * u, ey + u, 1, 1, "#E58F86") + sq(cx + e + u, ey + u, 1, 1, "#E58F86");
   return `<g class="d-face d-${who}">${cheek}${who === "dad" ? "" : brow(cx - e, -1) + brow(cx + e, 1)}${glasses}${eye(cx - e)}${eye(cx + e)}${mouth}</g>`;
 }
 
 function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = false) {
   if (pixelLook()) return pixelFace(cx, cy, r, who, mood, talks);
   const e = r * 0.4;
+  const cross = mood === "cross";
   const meh = mood === "meh";
-  const brows = meh
+  const brows = cross
     ? `M${cx - e - 3} ${cy - r * 0.42} l6 2.2 M${cx + e + 3} ${cy - r * 0.42} l-6 2.2`
+    : meh
+      ? `M${cx - e - 3} ${cy - r * 0.36} h6 M${cx + e - 3} ${cy - r * 0.36} h6`
     : mood === "sad"
       ? `M${cx - e - 3} ${cy - r * 0.3} l6 -2.2 M${cx + e + 3} ${cy - r * 0.3} l-6 -2.2`
       : mood === "surprised"
@@ -205,8 +212,10 @@ function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = 
       : mood === "tired"
         ? `M${cx - e - 3} ${cy - r * 0.32} l6 -0.8 M${cx + e - 3} ${cy - r * 0.4} l6 0.8`
         : `M${cx - e - 3} ${cy - r * 0.3} q3 -2.4 6 0 M${cx + e - 3} ${cy - r * 0.3} q3 -2.4 6 0`;
-  const mouth = meh || mood === "sad"
+  const mouth = cross || mood === "sad"
     ? `M${cx - r * 0.24} ${cy + r * 0.62} q${r * 0.24} -${r * 0.22} ${r * 0.48} 0`
+    : meh
+      ? `M${cx - r * 0.22} ${cy + r * 0.6} l${r * 0.44} -${r * 0.06}` // nearly straight, one corner a touch higher
     : mood === "tired"
       ? `M${cx - r * 0.2} ${cy + r * 0.58} h${r * 0.4}`
       : `M${cx - r * 0.28} ${cy + r * 0.52} q${r * 0.28} ${r * 0.3} ${r * 0.56} 0`;
@@ -226,13 +235,13 @@ function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = 
       ? `<path d="M${cx - r * 0.3} ${cy + r * 0.46} q${r * 0.3} ${r * 0.5} ${r * 0.6} 0 z" fill="#8A3B3B"/>`
       : mood === "surprised"
         ? `<ellipse cx="${cx}" cy="${cy + r * 0.6}" rx="${r * 0.12}" ry="${r * 0.16}" fill="#8A3B3B"/>`
-        : `<path class="${talks ? "d-talk" : meh || mood === "tired" || mood === "sad" ? "" : "d-mouth"}" d="${mouth}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
+        : `<path class="${talks ? "d-talk" : cross || meh || mood === "tired" || mood === "sad" ? "" : "d-mouth"}" d="${mouth}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
   const glasses =
     who === "dad"
       ? `<g fill="none" stroke="${INK}" stroke-width="1.4"><circle cx="${cx - e}" cy="${cy}" r="${r * 0.3}"/><circle cx="${cx + e}" cy="${cy}" r="${r * 0.3}"/><path d="M${cx - e + r * 0.3} ${cy} h${2 * e - r * 0.6} M${cx - e - r * 0.3} ${cy} l-${r * 0.3} -1.5 M${cx + e + r * 0.3} ${cy} l${r * 0.3} -1.5"/></g>`
       : "";
   return `<g class="d-face d-${who}">
-    ${meh || mood === "tired" || mood === "sad" ? "" : `<circle cx="${cx - r * 0.6}" cy="${cy + r * 0.34}" r="${r * 0.2}" fill="#E58F86" opacity="0.45"/><circle cx="${cx + r * 0.6}" cy="${cy + r * 0.34}" r="${r * 0.2}" fill="#E58F86" opacity="0.45"/>`}
+    ${cross || meh || mood === "tired" || mood === "sad" ? "" : `<circle cx="${cx - r * 0.6}" cy="${cy + r * 0.34}" r="${r * 0.2}" fill="#E58F86" opacity="0.45"/><circle cx="${cx + r * 0.6}" cy="${cy + r * 0.34}" r="${r * 0.2}" fill="#E58F86" opacity="0.45"/>`}
     <path d="${brows}" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round" opacity="0.75"/>
     ${eyes}
     ${glasses}
@@ -1287,7 +1296,10 @@ function dinnerShot(o: DinnerOpts) {
   else if (!o.water) line = { who: "mum", text: "Not even a glass of water.", mood: "sad" };
   else if (o.catsAway) line = { who: "kid", text: "I miss Banh Mi and Poki.", mood: "sad" };
   else if (o.hungry) line = pick(HUNGRY);
-  else if (missing.length) line = named(pick(MISSING), missing[o.day % missing.length]);
+  else if (missing.length) {
+    line = named(pick(MISSING), missing[o.day % missing.length]);
+    if (o.again && line.mood === "meh") line.mood = "cross"; // the second day without it
+  }
   else if (wished) line = named({ who: wished.who, ...pick(wished.got ? CRAVE_GOT : CRAVE_MISS) }, wished.name);
   else if (o.special && o.day % 3 !== 0) {
     // They remember: "What a surprise" only on the day it arrived, "not in ages" only if it has really been a week.
@@ -1301,8 +1313,8 @@ function dinnerShot(o: DinnerOpts) {
   // (Not at a feast: that table is full already.) When nothing is wrong, the guest is the one who speaks.
   // The old man, when he was invited, takes that seat (and thanks them, whatever there is to eat).
   const guest: Guest | null = o.feast ? null : o.visitor ? "visitor" : o.guest ? GUESTS[o.day % GUESTS.length] : null;
-  if (guest === "visitor" && !bare) line = { who: guest, text: GUEST_TALK.visitor[o.day % 2].text, mood: "happy" };
-  else if (guest && o.cooked && o.water && !o.hungry && !missing.length) line = { who: guest, text: GUEST_TALK[guest][o.day % 2].text };
+  // A guest speaks whenever there is anything at all on the table: in front of company nobody talks about what is missing.
+  if (guest && !bare) line = { who: guest, text: GUEST_TALK[guest][o.day % 2].text, mood: "happy" };
   const L = guest
     ? { dad: 54, kid: 130, guest: 208, mum: 300, bowls: [78, 130, 232, 276], plates: [163, 200], glasses: [24, 321], table: [10, 350] }
     : { dad: 88, kid: 180, guest: 0, mum: 272, bowls: [112, 180, 248], plates: [145, 215], glasses: [58, 293], table: [44, 316] };
@@ -1311,22 +1323,24 @@ function dinnerShot(o: DinnerOpts) {
   const said = t(line.text);
   // The speaker's mood comes with the line; the others follow how the day went, a little different each evening.
   // A feast or a perfect day: all smiles. A good day: smiles and surprises. Something missing: some long faces.
-  // Two things missing, no water or a cold dinner: grumpy, sad or tired.
+  // One thing missing: mostly fine, somebody mildly put out. Two things missing, no water or a cold dinner: put out,
+  // sad or tired. Really cross faces only when the cats went hungry or the same thing is missing a second day.
   const n = (w: Seat) => (w === "dad" ? 0 : w === "mum" ? 1 : w === "kid" ? 2 : 3);
   const from = (w: Seat, list: Mood[]) => list[(o.day * 3 + n(w) * 5 + 1) % list.length];
   const surprise = !!o.special && o.newSpecial; // only something new at the table surprises anyone
   const mood = (w: Seat): Mood => {
     if (w === who) return line.mood ?? (o.feast ? "laugh" : "happy"); // the speaker looks like what they say
     if (o.feast) return "laugh";
-    // With the old man at the table the family's faces say how the kitchen is doing, nothing else:
-    // glad when there is enough, sad when there is not. Nobody stares at him in surprise.
-    if (guest === "visitor") return bare || bad ? "sad" : good ? from(w, ["happy", "laugh", "happy"]) : "meh";
+    // With a guest at the table everyone shares one mood. The family puts on a good face for company, whatever is
+    // missing, and the guest is glad to be there. Only a bare table makes them all sad, the guest too.
+    if (guest) return bare ? "sad" : good ? from(w, ["happy", "laugh", "happy"]) : "happy";
     if (bare) return from(w, ["sad", "sad", "meh"]);
     if (!o.cooked) return w === "kid" ? "meh" : "tired";
     if (o.perfect && good) return from(w, ["laugh", "happy", "laugh"]);
     if (good) return from(w, surprise ? ["happy", "surprised", "laugh", "surprised"] : ["happy", "happy", "laugh", "happy"]);
-    if (bad) return from(w, ["meh", "sad", "tired"]);
-    return from(w, ["happy", "sad", "tired", "happy"]);
+    if (o.hungry) return from(w, ["cross", "sad", "meh"]);
+    if (bad) return from(w, o.again ? ["cross", "sad", "tired"] : ["meh", "sad", "tired"]);
+    return from(w, o.again ? ["meh", "cross", "sad", "meh"] : ["happy", "meh", "happy", "meh"]);
   };
   const at = who === "dad" ? L.dad : who === "mum" ? L.mum : who === "kid" ? L.kid : L.guest;
   // A first guess of the bubble; fitBubble() then measures the real text and sets it exactly.

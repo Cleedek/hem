@@ -5,7 +5,8 @@ import { serve } from "@hono/node-server";
 import { context, createServer, getServerPort, reddit, redis } from "@devvit/web/server";
 import type { TriggerResponse, UiResponse } from "@devvit/web/shared";
 import { Hono } from "hono";
-import type { AlleyKind, AlleyRequest, AlleyResponse, DayRequest, DayResponse, DoorRequest, DoorResponse, ErrorResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
+import type { AlleyKind, AlleyRequest, AlleyResponse, DayRequest, DayResponse, DoorRequest, DoorResponse, ErrorResponse, FeatsRequest, FeatsResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
+import { ACHIEVEMENTS, tierKey } from "../shared/achievements";
 import { CONFIG } from "../shared/config";
 import { ALLEY_KINDS, SCORE_LABELS, calOf, eventFor, shareText, specialFor } from "../shared/rules";
 
@@ -247,6 +248,27 @@ app.post("/api/day", async (c) => {
     await Promise.all([redis.expire(userKey(today, userId), KEEP_SECONDS), redis.expire(dayKey(today), KEEP_SECONDS)]);
   }
   return c.json<DayResponse>(await dayView(today));
+});
+
+// ---------- achievements ----------
+// How many players have each level of each achievement, so the game can say how rare one is.
+// A player sends every level they hold; each is counted once per player, however often it is sent.
+const FEATS_KEY = "feats"; // "perfect:2" -> how many players have it; "players" -> how many players sent theirs
+const featsOf = (userId: string) => `feats:${userId}`;
+const FEAT_KEYS = new Set(ACHIEVEMENTS.flatMap((a) => a.goals.map((_, i) => tierKey(a.id, i + 1))));
+app.post("/api/feats", async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<ErrorResponse>({ type: "error", message: "Log in to see the achievements of the alley." }, 401);
+  const body = await c.req.json<FeatsRequest>().catch(() => null);
+  if (!body || !Array.isArray(body.held) || body.held.length > FEAT_KEYS.size) return c.json<ErrorResponse>({ type: "error", message: "Achievements are not valid." }, 400);
+  const held = [...new Set(body.held)].filter((k) => typeof k === "string" && FEAT_KEYS.has(k));
+  for (const key of ["players", ...held]) {
+    if ((await redis.hSetNX(featsOf(userId), key, "1")) === 1) await redis.hIncrBy(FEATS_KEY, key, 1);
+  }
+  const all = await redis.hGetAll(FEATS_KEY);
+  const counts: Record<string, number> = {};
+  for (const k of FEAT_KEYS) if (all[k]) counts[k] = Number(all[k]) || 0;
+  return c.json<FeatsResponse>({ type: "feats", players: Number(all.players) || 0, counts });
 });
 
 // ---------- sharing ----------

@@ -8,6 +8,7 @@ import "./style.css";
 
 import { CONFIG, GRID_IDS, type GridId, type SupplyId } from "../shared/config";
 import * as G from "../shared/rules";
+import * as F from "../shared/achievements";
 import * as store from "./store";
 import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
 import { CAT_SCENES, catScene, cooksInWok, playDinner, playFarewell, roomPreview } from "./dinner";
@@ -94,6 +95,12 @@ let busy = false; // true while the night animation runs
 // when the family leaves, when you start over and when a solo game ends.
 let scores: store.Scores = { daily: { points: 0, day: 0 }, solo: { points: 0, day: 0 } };
 let far = 0;
+// Achievements (src/shared/achievements.ts): what the player has reached, kept beside the kitchens like the scores.
+let feats: F.Feats = {};
+let cheated = false; // the test switch in Settings was used: achievements stand still from then on
+let featQueue: { a: F.Achievement; tier: number }[] = []; // just earned, not told yet (told at once, or in the morning after a night)
+const featNews = new Set<string>(); // earned since the album was last opened: a dot on its link
+let featFresh = new Set<string>(); // the ones marked "New" in the album that is open now
 let lookNews = false; // pixel art has just opened and the player has not been told yet
 // A kitchen's points: every finished day's score added up (the card of a finished day already counts today).
 // The solo kitchen starts as a copy of the daily one, so its record leaves out what it started with.
@@ -118,6 +125,9 @@ function adoptScores(saved: store.Save) {
   if (saved.solo && !saved.solo.from) saved.solo.from = { day: Math.min(saved.daily.day, saved.solo.day - 1), total: Math.min(saved.daily.total ?? 0, saved.solo.total ?? 0) };
   far = Math.max(far, saved.far ?? 0);
   noteScores(saved.daily, saved.solo);
+  // What the kitchens already show (a game saved before achievements existed) is taken over quietly.
+  cheated = !!saved.cheated;
+  feats = cheated ? { ...saved.feats } : F.derive({ ...saved.feats }, [saved.daily, saved.solo].filter((k): k is G.State => !!k), far);
   applyLook();
 }
 // The look: the usual one, or pixel art once any kitchen has reached CONFIG.pixel.day. The choice is remembered
@@ -159,8 +169,36 @@ const bestLine = (k: "daily" | "solo") => `${plural(scores[k].points, "point")} 
 
 const save = () => {
   noteScores(daily, solo);
-  store.save({ v: G.VERSION, daily, solo, mode: state.solo ? "solo" : "daily", records: scores, far });
+  noteFeats();
+  store.save({ v: G.VERSION, daily, solo, mode: state.solo ? "solo" : "daily", records: scores, far, feats, cheated: cheated || undefined });
 };
+
+// ---------- achievements ----------
+// Looks at the kitchens again, counts what just happened (`count`: ids to add one to) and notes every level newly reached.
+function noteFeats(count: string[] = []) {
+  if (cheated) return;
+  const next = F.derive(feats, [daily, solo].filter((k): k is G.State => !!k), far);
+  for (const id of count) next[id] = (next[id] ?? 0) + 1;
+  for (const a of F.ACHIEVEMENTS) {
+    const tier = F.tierOf(a, next[a.id] ?? 0);
+    if (tier <= F.tierOf(a, feats[a.id] ?? 0)) continue;
+    featQueue = [...featQueue.filter((q) => q.a !== a), { a, tier }];
+    featNews.add(a.id);
+  }
+  feats = next;
+  if (!busy) tellFeats(); // during dinner and the night it waits: the card of the day or the morning report says it
+}
+const tierName = (a: F.Achievement, tier: number) => (a.goals.length > 1 ? [t("Bronze"), t("Silver"), t("Gold")][tier - 1] : "");
+// "Perfect days in a row: 7." for the level asked for (1 = the first).
+const featText = (a: F.Achievement, tier: number) => t(a.text).replace("{0}", a.money ? dong(a.goals[tier - 1]) : String(a.goals[tier - 1]));
+function tellFeats() {
+  if (!featQueue.length) return;
+  const [{ a, tier }, ...rest] = featQueue;
+  featQueue = [];
+  sfx.row();
+  toast(`${[t("Achievement"), t(a.name), tierName(a, tier)].filter(Boolean).join(" · ")}${rest.length ? ` +${rest.length}` : ""}`, 4200);
+  $("#open-album").classList.add("has-news");
+}
 const load = () => store.cached();
 
 function enter(saved: store.Save) {
@@ -887,7 +925,19 @@ $("#open-shop").addEventListener("click", () => {
 // ---------- the album ----------
 // Everything the family has collected, with an empty place for what is still missing: keepsakes for long water
 // streaks, the specials they tasted, the cat moments, the living room, and the two records.
+let albumTab: "album" | "feats" = "album";
+let rarity: Awaited<ReturnType<typeof store.feats>> = null; // on Reddit: how many players have each level
 function renderAlbum() {
+  $("#album-tabs").innerHTML = (["album", "feats"] as const)
+    .map((id) => `<button class="${id === albumTab ? "on" : ""}" data-tab="${id}">${id === "album" ? t("Collection") : t("Achievements")}${id === "feats" && albumTab !== "feats" && featFresh.size ? '<i class="seg-dot"></i>' : ""}</button>`)
+    .join("");
+  $("#album-tabs").querySelectorAll<HTMLElement>("[data-tab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      sfx.tap();
+      showAlbumTab(b.dataset.tab as typeof albumTab);
+    }),
+  );
+  if (albumTab === "feats") return renderFeats();
   const head = (title: string, have: number, of: number, note = "") => `<div class="al-head"><b>${title}</b><span>${have} / ${of}</span></div>${note ? `<p class="al-note">${note}</p>` : ""}`;
   const keeps = state.keeps ?? [];
   const tasted = state.tasted ?? [];
@@ -924,14 +974,66 @@ function albumEdges() {
   el.classList.toggle("at-end", el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
 }
 $("#album-body").addEventListener("scroll", albumEdges, { passive: true });
-let albumSeen = 0; // the day the album was last opened: a new keepsake puts a dot on its link until then
-$("#open-album").addEventListener("click", () => {
-  sfx.tap();
-  albumSeen = state.day;
+// The second page of the album: every achievement with its badge, how far along it is and how rare.
+// Three levels show as bronze, silver and gold; a hidden one shows only a hint until it is found.
+function renderFeats() {
+  const share = rarity && rarity.players >= F.RARITY_MIN_PLAYERS ? rarity : null;
+  const rare = { common: t("Common"), rare: t("Rare"), epic: t("Epic"), legendary: t("Legendary") };
+  const num = (a: F.Achievement, n: number) => (a.money ? short(n) : String(n));
+  const row = (a: F.Achievement) => {
+    const v = feats[a.id] ?? 0;
+    const tier = F.tierOf(a, v);
+    const levels = a.goals.length;
+    const done = tier === levels;
+    const shown = Math.min(tier, levels - 1); // the level the line speaks of: the next one, or the last when all are reached
+    const secret = !!a.hidden && !tier;
+    const medal = tier ? (levels > 1 ? ["bronze", "silver", "gold"][tier - 1] : "gold") : "";
+    const have = share?.counts[F.tierKey(a.id, shown + 1)] ?? 0;
+    const part = share ? (have * 100) / share.players : 0;
+    const rarityLine = `${rare[a.rarity[shown]]}${share ? ` · ${have && part < 1 ? "<1" : Math.round(part)} %` : ""}`;
+    return `<div class="ft${tier ? " on" : ""}${medal ? ` ${medal}` : ""}">
+      <span class="ft-badge">${secret ? "?" : icon(a.icon)}</span>
+      <div class="ft-text"><b>${secret ? "???" : t(a.name)}${featFresh.has(a.id) ? `<em class="new-tag">${t("New")}</em>` : ""}</b><span>${secret ? t(a.hint ?? "") : featText(a, shown + 1)}</span>${levels > 1 && !done ? `<div class="al-bar"><i style="width:${Math.min(100, (v / a.goals[shown]) * 100)}%"></i></div>` : ""}</div>
+      <div class="ft-side">${levels > 1 ? `<span class="ft-pips" aria-label="${tier ? tierName(a, tier) : ""}">${a.goals.map((_, i) => `<i class="${i < tier ? "on" : ""}"></i>`).join("")}</span>` : ""}<em class="ft-rare ${a.rarity[shown]}">${rarityLine}</em>${levels > 1 && !done ? `<span class="ft-num">${num(a, v)} / ${num(a, a.goals[shown])}</span>` : ""}</div>
+    </div>`;
+  };
+  const got = F.ACHIEVEMENTS.filter((a) => F.tierOf(a, feats[a.id] ?? 0) > 0).length;
+  $("#album-body").innerHTML =
+    `<div class="al-head"><b>${t("Achievements")}</b><span>${got} / ${F.ACHIEVEMENTS.length}</span></div>` +
+    `<p class="al-note">${cheated ? t("Achievements stand still: the test switch was used in this game.") : share ? t("The percentage says how many players of the alley have it.") : t("They stay with you when a kitchen ends or starts over.")}</p>` +
+    F.ACHIEVEMENTS.map(row).join("");
+}
+function showAlbumTab(tab: typeof albumTab) {
+  albumTab = tab;
   renderAlbum();
-  open("album");
   $("#album-body").scrollTop = 0;
   requestAnimationFrame(albumEdges);
+  if (tab !== "feats") return;
+  // On Reddit: count the levels I hold (each once) and ask how many players have each. Elsewhere the answer is null.
+  const held = cheated ? [] : F.ACHIEVEMENTS.flatMap((a) => Array.from({ length: F.tierOf(a, feats[a.id] ?? 0) }, (_, i) => F.tierKey(a.id, i + 1)));
+  void store.feats(held).then((res) => {
+    if (!res) return;
+    rarity = res;
+    if (albumTab === "feats" && $("#album").classList.contains("is-active")) renderFeats();
+  });
+}
+let albumSeen = 0; // the day the album was last opened: a new keepsake puts a dot on its link until then
+// With something new among the achievements the album opens on that page.
+function openAlbum(tab: typeof albumTab = featNews.size ? "feats" : "album") {
+  albumSeen = state.day;
+  featFresh = new Set(featNews);
+  featNews.clear();
+  showAlbumTab(tab);
+  open("album");
+  renderChrome();
+}
+$("#open-album").addEventListener("click", () => {
+  sfx.tap();
+  openAlbum();
+});
+// An achievement in the morning report: a tap opens the album on that page.
+document.addEventListener("click", (e) => {
+  if ((e.target as HTMLElement).closest?.("[data-see-feats]")) openAlbum("feats");
 });
 
 // ---------- the clock of the solo game ----------
@@ -993,7 +1095,7 @@ function renderChrome() {
   // A dot on Upgrades when it has the answer to something right now: a row for what does not fit, or a feast that can be had.
   const stuckIn = (grid: GridId) => state.items.some((i) => i.where === "box" && G.placesFor(i).includes(grid) && !fitsSomewhere(i));
   $("#open-shop").classList.toggle("has-news", G.canFeast(state) === "yes" || GRID_IDS.some((g) => stuckIn(g) && G.canExpand(state, g) === "yes"));
-  $("#open-album").classList.toggle("has-news", !!freshKeep() && albumSeen !== state.day);
+  $("#open-album").classList.toggle("has-news", (!!freshKeep() && albumSeen !== state.day) || featNews.size > 0);
   boxEl.dataset.empty = t("The box is empty");
   $("#solo-tag").classList.toggle("hidden", !state.solo);
   $("#primary").textContent = doneToday() ? t("Today's card") : state.orderConfirmed ? t("Finish the day") : t("Order for tomorrow");
@@ -1768,6 +1870,7 @@ function renderAlley(reveal = false) {
         return;
       }
       G.give(state, k);
+      noteFeats(["neighbour"]);
       if (realAlley()) void syncAlley("give", k);
       if (k === "water") sfx.bubbles();
       else sfx.confirm();
@@ -1835,6 +1938,13 @@ function renderCard() {
     save();
     renderChrome();
   }
+  // The finished day counts for the achievements once, and what was earned since dinner is said now.
+  if (!state.today.noted) {
+    state.today.noted = true;
+    noteFeats(F.atFinish(state));
+    save();
+  }
+  tellFeats();
   $("#card").classList.toggle("is-daily", !state.solo);
   renderCountdown();
   // How the rest of the alley did today. On Reddit the real players (my score is counted the first time the card
@@ -2055,6 +2165,15 @@ function showMorning(report: G.Report | null) {
           `<div role="button" tabindex="0" data-see-keep="${report.keepsakeId ?? ""}" class="m-line`,
         ),
       );
+    // Achievements earned overnight. A tap opens them in the album.
+    for (const q of featQueue)
+      body.push(
+        line("surprise new", `${t(q.a.name)}<em class="new-tag">${t("New")}</em>`, [t("Achievement"), tierName(q.a, q.tier), featText(q.a, q.tier)].filter(Boolean).join(" · "), "var(--good)", "trophy").replace(
+          '<div class="m-line',
+          '<div role="button" tabindex="0" data-see-feats class="m-line',
+        ),
+      );
+    featQueue = [];
     // The old man left something under his bowl.
     // Money that came in overnight: one line each when it is one thing, a single sum when it is several.
     const cash: { title: string; html: string; amount: number }[] = [];
@@ -2238,7 +2357,7 @@ function evening(then: () => void) {
   // The stove is heard while it is seen (1.3 s), then fades under the table. No gas, no cooking sound.
   const quiet = state.gas > 0 && !REDUCED ? cooking(cooksInWok(state.day) ? "fry" : "boil", 2.2) : () => {};
   const bdNow = G.birthdayIn(state);
-  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, hungry, perfect, newSpecial, hadAgo, cravings, guest: G.eventOf(state) === "guests", visitor: state.today.visitor === "in", catsAway: !!state.catsAway, decor: roomLook(), birthday: feast && bdNow?.days === 0 ? { who: bdNow.who, name: CONFIG.family[bdNow.who] } : undefined }).then(() => {
+  void playDinner($("#dinner"), { day: state.day, cooked: state.gas > 0, water: state.water > 0, special, reduced: REDUCED, food, feast, out, again: !!state.today.again, hungry, perfect, newSpecial, hadAgo, cravings, guest: G.eventOf(state) === "guests", visitor: state.today.visitor === "in", catsAway: !!state.catsAway, decor: roomLook(), birthday: feast && bdNow?.days === 0 ? { who: bdNow.who, name: CONFIG.family[bdNow.who] } : undefined }).then(() => {
     quiet();
     then();
   });
@@ -2249,7 +2368,9 @@ function startNight() {
   open("night");
   window.setTimeout(async () => {
     const before = state.items.filter((i) => i.where !== "box").map((i) => ({ ...i }));
+    const catsWereAway = !!state.catsAway;
     const report = G.nextDay(state, state.solo ? undefined : todayCal());
+    if (catsWereAway && !state.catsAway) noteFeats(["catsback"]);
     // On Reddit the real alley replaces what the game guessed for the night.
     if (realAlley()) {
       const res = await store.alley();
@@ -2360,6 +2481,7 @@ function maybeDoor() {
 }
 function answerDoor(v: "in" | "no") {
   state.today.visitor = v;
+  if (v === "in") noteFeats(["guest"]);
   save();
   close("door");
   if (v === "in") {
@@ -2527,6 +2649,46 @@ for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) 
     useStyle(b.dataset.style!);
   });
 }
+// A hidden switch for testing: with Settings open, type HESOYAM and press Enter. Every soundtrack opens, the kitchen
+// gets every upgrade, the living room every thing and keepsake, pixel art opens, and there is money to spare.
+const CHEAT = "hesoyam";
+const CHEAT_MONEY = 5_000_000;
+function cheat() {
+  // On the title screen the saved kitchens are not on the table yet: change those too, so Continue finds them.
+  const kept = $("#menu").classList.contains("is-active") ? load() : null;
+  const kitchens = new Set([daily, solo, kept?.daily, kept?.solo].filter((k): k is G.State => !!k));
+  for (const k of kitchens) {
+    k.records = [...CONFIG.music.records];
+    k.more = { ...CONFIG.expand.max };
+    k.wide = true;
+    k.big = { water: true, gas: true };
+    k.decorOwned = G.DECOR_SLOTS.flatMap((slot) => Object.keys(G.decorOptions(slot)).map((v) => `${slot}.${v}`));
+    // An empty place in the room gets its last (dearest) thing; what the player chose stays.
+    k.decor = { ...Object.fromEntries(G.DECOR_SLOTS.map((slot) => [slot, Object.keys(G.decorOptions(slot)).pop()!])), ...k.decor };
+    k.keeps = CONFIG.keepsakes.map((x) => x.id);
+    k.money = Math.max(k.money, CHEAT_MONEY);
+  }
+  far = Math.max(far, CONFIG.pixel.day);
+  cheated = true; // no achievements for a game that was handed everything
+  if (kept) store.save({ ...kept, far, cheated: true });
+  else if (!$("#menu").classList.contains("is-active")) save();
+  renderAll();
+  sfx.row();
+  navigator.vibrate?.(8);
+  if (!REDUCED) $("#settings .sheet").animate([{ boxShadow: "inset 0 0 0 0 var(--good)" }, { boxShadow: "inset 0 0 0 4px var(--good)" }, { boxShadow: "inset 0 0 0 0 var(--good)" }], { duration: 900, easing: "ease-out" });
+  toast(t("HESOYAM: everything is unlocked."), 3600);
+}
+let typed = "";
+document.addEventListener("keydown", (e) => {
+  if (!$("#settings").classList.contains("is-active")) return void (typed = "");
+  if (e.key === "Enter") {
+    const hit = typed === CHEAT;
+    typed = "";
+    if (!hit) return;
+    e.preventDefault(); // or Enter would also press the button that has the focus
+    cheat();
+  } else if (e.key.length === 1) typed = (typed + e.key.toLowerCase()).slice(-CHEAT.length);
+});
 $("#vol-sfx").addEventListener("input", (e) => {
   setSfxVolume(Number((e.target as HTMLInputElement).value) / 100);
   keepVolumes();

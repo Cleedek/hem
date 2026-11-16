@@ -74,7 +74,7 @@ function pianoNote(c: AudioContext, out: AudioNode, freq: number, at: number, ga
 
 // The moods to pick from in the menu. Each one schedules a little ahead and says when to come back.
 export type MusicStyle = "piano" | "spa" | "beat" | "house" | "twostep" | "boombap" | "lofi" | "arcade";
-export const MUSIC_STYLES: MusicStyle[] = ["lofi", "beat", "house", "twostep", "boombap", "arcade", "piano", "spa"];
+export const MUSIC_STYLES: MusicStyle[] = ["lofi", "beat", "piano", "spa", "arcade", "house", "twostep", "boombap"];
 let style: MusicStyle = "lofi"; // the default
 let nextAt = 0; // when the next bar of the beat starts, in audio time
 export function setMusicStyle(m: string | null | undefined) {

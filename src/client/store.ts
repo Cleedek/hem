@@ -2,7 +2,7 @@
 // On Reddit: on Reddit's servers, tied to the player's account (so it follows them across devices).
 // In a plain browser (npm run local): in the browser's own storage.
 
-import type { AlleyKind, AlleyResponse, DayResponse, DoorResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
+import type { AlleyKind, AlleyResponse, DayResponse, DoorResponse, FeatsResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
 import { VERSION, type State } from "../shared/rules";
 
 // Everything that is kept: the daily kitchen, the optional solo kitchen, and which one was open.
@@ -13,6 +13,8 @@ export interface Save {
   mode: "daily" | "solo";
   records?: Scores; // the best game in each kitchen; it stays when a kitchen ends or starts over
   far?: number; // the furthest day ever reached, in either kitchen (the pixel art look opens with it)
+  feats?: Record<string, number>; // achievements: what the player has reached, by id (src/shared/achievements.ts)
+  cheated?: boolean; // the test switch in Settings was used: this player's achievements stand still from then on
 }
 // The best game so far: its points (every day's score added up) and the day it got to.
 // For the solo kitchen both count from where the solo game started: points earned and days played in solo.
@@ -118,6 +120,19 @@ export async function day(score?: number): Promise<DayResponse | null> {
     if (!res.ok) return null;
     const data = (await res.json()) as DayResponse;
     return data.type === "day" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+// How many players have each level of each achievement. Mine are counted first (each level once). Null when not on Reddit.
+export async function feats(held: string[]): Promise<FeatsResponse | null> {
+  if (!online) return null;
+  try {
+    const res = await fetch("/api/feats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ held }), signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as FeatsResponse;
+    return data.type === "feats" ? data : null;
   } catch {
     return null;
   }

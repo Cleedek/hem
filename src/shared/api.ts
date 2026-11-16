@@ -83,3 +83,15 @@ export type DayResponse = {
   average: number; // their average score, 0 to 100
   perfect: number; // how many of a hundred had a perfect day
 };
+
+// ---------- achievements: how many players have each one ----------
+
+export type FeatsRequest = {
+  held: string[]; // every level this player has, as "perfect:2" (see tierKey in achievements.ts)
+};
+
+export type FeatsResponse = {
+  type: "feats";
+  players: number; // how many players have opened their achievements
+  counts: Record<string, number>; // how many of them have each level
+};
