@@ -158,46 +158,204 @@ const SHADING = `<defs>
 const shade = (hex: string) => `color-mix(in srgb, ${hex} 78%, #26262B)`;
 
 // The pixel art look (see style.css and the #px filter in game.html) cuts every drawing into squares of PXS units.
-// A face drawn with fine lines would turn to mush, so there it is built from whole squares instead.
+// A round head with fine features turns to mush when it is cut, so there every head is drawn by hand on that grid,
+// square by square, as a small sprite. Each square lands exactly on one square of the filter, so nothing blurs.
 const PXS = 3;
 const pixelLook = () => typeof document !== "undefined" && document.documentElement.dataset.look === "pixel";
-function pixelFace(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks: boolean) {
+// s skin, d skin in shadow, w a glint of light, h hair, k hair in the light, t stubble, b beard, p hair tie,
+// o gold earring, y straw hat, Y the hat in shadow. eye = the row of the top of the eyes; c = the middle column;
+// l and r = the columns of the eyes. Cheeks go two rows under the top of the eyes, the mouth three and four under.
+// There are no brows: at this size they touch the eyes and the two run into one dark bar.
+interface Sprite { rows: string[]; eye: number; c: number; l: number; r: number }
+const SPRITES: Record<Seat, Sprite> = {
+  // fair, shaved on top, a short beard along the jaw, glasses
+  dad: { eye: 5, c: 6, l: 4, r: 8, rows: [
+    "....ttttt....",
+    "..ttwtttttt..",
+    ".swsssssssss.",
+    ".ssssssssssd.",
+    ".ssssssssssd.",
+    "sssssssssssds",
+    "sssssssssssds",
+    ".bssssssssdb.",
+    ".bbsssssssbb.",
+    "..bbbbbbbbb..",
+    "...bbbbbbb...",
+  ] },
+  // long dark hair with a fringe swept to one side (the rest of it falls behind her shoulders)
+  mum: { eye: 5, c: 6, l: 4, r: 8, rows: [
+    "....hhhhh....",
+    "..hhhhhhhhh..",
+    ".hhhhhkkhhhh.",
+    "hhhhhsssssdhh",
+    "hhhsssssssdhh",
+    "hhssssssssdhh",
+    "hhssssssssdhh",
+    "hhssssssssdhh",
+    "hhhssssssdhhh",
+    "hhh.sssss.hhh",
+    "hhh.......hhh",
+  ] },
+  // a girl of six: a straight fringe and two pigtails with pink ties
+  kid: { eye: 4, c: 8, l: 6, r: 10, rows: [
+    "......hhhhh......",
+    "....hhhkkhhhh....",
+    "...hhkhhhhhhhh...",
+    "hhhphssssssshphhh",
+    "hhhhsssssssssdhhh",
+    "hhhhsssssssssdhhh",
+    ".hh.ssssssssd.hh.",
+    ".....sssssssd....",
+    "......sssss......",
+  ] },
+  // grey hair pulled back into a bun
+  gran: { eye: 5, c: 6, l: 4, r: 8, rows: [
+    ".....hhh.....",
+    "....hkhhh....",
+    "..hhhhhhhhh..",
+    ".hhkhhhhhhhh.",
+    ".hsssssssdhh.",
+    "sssssssssssds",
+    "sssssssssssds",
+    ".ssssssssssd.",
+    "..ssssssssd..",
+    "...sssssss...",
+    "....sssss....",
+  ] },
+  // a black bob to the jaw with a full fringe, small gold earrings
+  auntie: { eye: 5, c: 6, l: 4, r: 8, rows: [
+    "....hhhhh....",
+    "..hhhhhkkhh..",
+    ".hhhhhhhhhhh.",
+    "hhhhhhhhhhhhh",
+    "hhssssssssdhh",
+    "hhssssssssdhh",
+    "hhssssssssdhh",
+    "hhssssssssdhh",
+    "hhhssssssdhhh",
+    ".o..sssss..o.",
+  ] },
+  // short black hair (his moustache is drawn with the face)
+  uncle: { eye: 5, c: 6, l: 4, r: 8, rows: [
+    "....hhhhh....",
+    "..hhhkhhhhh..",
+    ".hhhhhhhhhhh.",
+    ".hssssssssdh.",
+    ".ssssssssssd.",
+    "sssssssssssds",
+    "sssssssssssds",
+    ".ssssssssssd.",
+    "..ssssssssd..",
+    "...sssssss...",
+    "....sssss....",
+  ] },
+  // the old man from the end of the alley: white hair under a conical straw hat
+  visitor: { eye: 7, c: 8, l: 6, r: 10, rows: [
+    "........y........",
+    ".......yyy.......",
+    "......yyyyY......",
+    ".....yyyyyYY.....",
+    "...yyyyyyyyyYY...",
+    "YYYYYYYYYYYYYYYYY",
+    "...hsssssssssdh..",
+    "...ssssssssssdsh.",
+    "...ssssssssssds..",
+    "....sssssssssd...",
+    ".....sssssssd....",
+    "......sssss......",
+  ] },
+};
+const MOUTH_RED = "#8A3B3B";
+const BLUSH = "#E58F86";
+
+// One head, drawn square by square. x = the middle of the head, cy = the middle of the face in the round drawing.
+function pixelHead(who: Seat, x: number, cy: number, skin: string, hair: string, mood: Mood, talks: boolean) {
+  const sp = SPRITES[who];
   const u = PXS;
-  const sq = (x: number, y: number, w: number, h: number, c: string, cls = "") => `<rect${cls ? ` class="${cls}"` : ""} x="${x}" y="${y}" width="${w * u}" height="${h * u}" fill="${c}"/>`;
-  const e = 2 * u; // the eyes: two squares apart from the middle, one square each
-  const ey = cy - u / 2;
-  const down = mood === "sad" || mood === "cross";
-  const flat = mood === "meh";
-  const RED = "#8A3B3B";
-  const eye = (x: number) =>
-    mood === "laugh"
-      ? sq(x - u, ey - u, 1, 1, INK) + sq(x, ey - 2 * u, 1, 1, INK) + sq(x + u, ey - u, 1, 1, INK) // shut in a laugh: a small roof
-      : mood === "tired"
-        ? sq(x - u, ey, 2, 1, INK)
-        : mood === "surprised"
-          ? sq(x - u / 2, ey - u, 1, 2, INK, "d-eye")
-          : sq(x - u / 2, ey, 1, 1, INK, "d-eye");
-  const brow = (x: number, side: 1 | -1) => (flat ? sq(x - u, ey - 2 * u, 2, 1, INK) : down ? sq(x - u / 2 - side * u, ey - 2 * u, 1, 1, INK) + sq(x - u / 2, ey - (mood === "sad" ? 3 : 1.999) * u, 1, 1, INK) : "");
-  // Dad's glasses: a pale square lens behind each eye, joined over the nose.
-  const lens = (x: number) => sq(x - 1.5 * u, ey - u, 3, 3, "#E4EDF2");
-  const glasses = who === "dad" ? lens(cx - e) + lens(cx + e) + sq(cx - u / 2, ey, 1, 1, "#7B7B86") : "";
-  const my = cy + r * 0.5; // the mouth
+  const left = Math.round((x - u / 2 - sp.c * u) / u) * u; // the middle column sits over x
+  const top = Math.round(cy / u) * u - sp.eye * u; // the eyes sit where the round drawing has them
+  const ink: Record<string, string> = {
+    s: skin,
+    d: `color-mix(in srgb, ${skin} 80%, #8A5A3C)`,
+    w: `color-mix(in srgb, ${skin} 55%, #FFFFFF)`,
+    h: hair,
+    k: `color-mix(in srgb, ${hair} 82%, #FFE9D6)`,
+    t: `color-mix(in srgb, ${skin} 58%, #7A6458)`,
+    b: "#A88A76",
+    p: "#E8A2A6",
+    o: "#E8B04B",
+    y: "#E6D3A3",
+    Y: "#C9B27E",
+  };
+  const at = (col: number, row: number, c: string, cls = "") => `<rect${cls ? ` class="${cls}"` : ""} x="${left + col * u}" y="${top + row * u}" width="${u}" height="${u}" fill="${c}"/>`;
+  // The head: each row is cut into runs of one colour, one rectangle each.
+  let base = "";
+  sp.rows.forEach((line, row) => {
+    for (let i = 0; i < line.length; ) {
+      let n = 1;
+      while (line[i + n] === line[i]) n++;
+      if (ink[line[i]]) base += `<rect x="${left + i * u}" y="${top + row * u}" width="${n * u}" height="${u}" fill="${ink[line[i]]}"/>`;
+      i += n;
+    }
+  });
+  const { eye: e, c, l, r } = sp;
+  const cheek = e + 2, m = e + 3;
+  const px = (pts: [number, number][], col = INK, cls = "") => pts.map(([i, j]) => at(i, j, col, cls)).join("");
+  // Eyes. Open eyes are two squares tall; a blink takes the top square away for a moment.
+  const open = (i: number) => at(i, e, INK, "d-lid") + at(i, e + 1, INK);
+  const eyes =
+    mood === "laugh" && who !== "dad"
+      ? px([[l - 1, e + 1], [l, e], [l + 1, e + 1], [r - 1, e + 1], [r, e], [r + 1, e + 1]]) // shut in a laugh: two small roofs
+      : mood === "tired" || mood === "laugh" // behind glasses a laugh is a squint: roofs would fill the lenses
+        ? px([[l, e + 1], [r, e + 1]]) // heavy lids: only the lower half shows
+        : mood === "cross"
+          ? px([[l - 1, e], [l, e + 1], [r + 1, e], [r, e + 1]]) // slanting down to the nose
+          : open(l) + open(r);
+  // Mouths sit on two rows, so a smile is a U and never touches the eyes. A wide frown only fits a wide chin: on a
+  // narrow one its corners would touch the dark line round the jaw.
+  const face_ = (i: number, j: number) => "sdbw".includes(sp.rows[j]?.[i] ?? ".");
+  const wide = face_(c - 3, m + 1) && face_(c + 3, m + 1);
   const mouth =
     mood === "laugh"
-      ? sq(cx - 1.5 * u, my, 3, 1, RED) + sq(cx - 0.5 * u, my + u, 1, 1, RED)
+      ? px([[c - 2, m], [c - 1, m], [c, m], [c + 1, m], [c + 2, m]]) + px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]], MOUTH_RED)
       : mood === "surprised"
-        ? sq(cx - u / 2, my, 1, 2, RED)
-        : mood === "tired" || flat
-          ? sq(cx - u, my + u / 2, 2, 1, INK)
-          : down
-            ? sq(cx - 1.5 * u, my + u, 1, 1, INK) + sq(cx - 0.5 * u, my, 1, 1, INK) + sq(cx + 0.5 * u, my + u, 1, 1, INK) // corners down
-            : `<g${talks ? ' class="d-talk"' : ""}>${sq(cx - 1.5 * u, my, 1, 1, INK) + sq(cx - 0.5 * u, my + u, 1, 1, INK) + sq(cx + 0.5 * u, my, 1, 1, INK)}</g>`; // corners up
-  const cheek = down || flat || mood === "tired" || who === "dad" ? "" : sq(cx - e - 2 * u, ey + u, 1, 1, "#E58F86") + sq(cx + e + u, ey + u, 1, 1, "#E58F86");
-  return `<g class="d-face d-${who}">${cheek}${who === "dad" ? "" : brow(cx - e, -1) + brow(cx + e, 1)}${glasses}${eye(cx - e)}${eye(cx + e)}${mouth}</g>`;
+        ? px([[c, m], [c, m + 1]], MOUTH_RED)
+        : mood === "meh"
+          ? px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]])
+          : mood === "tired"
+            ? px([[c - 1, m + 1], [c, m + 1]])
+            : mood === "cross" || mood === "sad"
+              ? wide
+                ? px([[c - 1, m], [c, m], [c + 1, m], [c - 2, m + 1], [c + 2, m + 1]])
+                : px([[c, m], [c - 1, m + 1], [c + 1, m + 1]]) // a small chin: a narrow frown, clear of the jaw line
+              : px([[c - 2, m], [c + 2, m], [c - 1, m + 1], [c, m + 1], [c + 1, m + 1]]);
+  // The uncle's moustache covers his mouth: only a laugh or a word shows under it.
+  const tash = px([[c - 2, m], [c - 1, m], [c, m], [c + 1, m], [c + 2, m]], hair);
+  const under = (open: boolean) => tash + (open ? px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]], MOUTH_RED) : "");
+  // The one who speaks opens and closes the mouth in two frames, as in an old game.
+  const frame = (inner: string, first: boolean) => `<g${first ? "" : ' visibility="hidden"'}>${inner}<animate attributeName="visibility" values="${first ? "visible;hidden" : "hidden;visible"}" keyTimes="0;0.5" calcMode="discrete" dur="0.44s" repeatCount="indefinite"/></g>`;
+  const flip = (a: string, b: string) => frame(a, true) + frame(b, false);
+  const said =
+    who === "uncle"
+      ? talks ? flip(under(false), under(true)) : under(mood === "laugh" || mood === "surprised")
+      : talks && mood !== "laugh" && mood !== "surprised" ? flip(mouth, px([[c - 1, m], [c, m], [c + 1, m]]) + px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]], MOUTH_RED)) : mouth;
+  const happyish = mood === "happy" || mood === "laugh" || mood === "surprised";
+  const blush = happyish && who !== "dad" && who !== "visitor" ? px([[l - 1, cheek], [r + 1, cheek]], BLUSH) : "";
+  const nose = who === "kid" || ((mood === "cross" || mood === "sad") && !wide) ? "" : at(c, cheek, ink.d); // never touching a narrow frown
+  // Dad's glasses: a pale lens round each eye under a dark frame, joined over the nose.
+  const F = "#4A4048", LENS = "#DCE8EE";
+  const glasses =
+    who === "dad"
+      ? px([[l - 1, e], [l + 1, e], [l - 1, e + 1], [l + 1, e + 1], [r - 1, e], [r + 1, e], [r - 1, e + 1], [r + 1, e + 1]], LENS) +
+        px([[l - 1, e - 1], [l, e - 1], [l + 1, e - 1], [r - 1, e - 1], [r, e - 1], [r + 1, e - 1], [c, e]], F)
+      : "";
+  // The uncle's moustache, over the mouth.
+  // A tear for the girl when she is sad.
+  const tear = who === "kid" && mood === "sad" ? at(l, e + 2, "#7FBCE6") : "";
+  return `<g class="d-face d-${who}">${base}${nose}${blush}${glasses}${eyes}${tear}${said}</g>`;
 }
 
 function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = false) {
-  if (pixelLook()) return pixelFace(cx, cy, r, who, mood, talks);
   const e = r * 0.4;
   const cross = mood === "cross";
   const meh = mood === "meh";
@@ -471,7 +629,7 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
   const skirt = b.cut === "skirt" ? `<path d="M${x - hemW + 3} ${KNEE - 2} H${x + hemW - 3} L${x + hemW} ${KNEE + (kid ? 10 : 13.5)} q${-hemW} 4.5 ${-2 * hemW} 0 Z" fill="${b.color}"/><path d="M${x} ${KNEE + 3} v${kid ? 7 : 10}" stroke="${INK}" stroke-width="1" stroke-linecap="round" opacity="0.1"/>` : "";
   const legs = lap + leg(-1) + leg(1) + skirt;
   return `${chair}${seat}${legs}<g class="d-person d-p-${who}" style="--eat:${dur}s;--eat-d:${begin}s">
-    ${back ? `<g>${lean}${back}</g>` : ""}
+    ${back && !(px && (gran || who === "auntie")) ? `<g>${lean}${back}</g>` : ""}
     <path d="${torso}" fill="${color}"/>
     ${clothes}
     <path d="${torso}" fill="url(#d-side)"/>
@@ -479,6 +637,7 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
     <path d="M${x - 9} ${top} q9 9 18 0 z" fill="${neck}"/>
     <path d="M${x - 11} ${top + 0.5} q11 12 22 0" fill="none" stroke="${shade(color)}" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
     <g>${lean}
+    ${px ? pixelHead(who, x, cy + 3, SKIN, hairColor, mood, talks && MOVE) : `
     <circle cx="${x - r + 0.5}" cy="${cy + 3}" r="${r * 0.24}" fill="${SKIN}"/><circle cx="${x + r - 0.5}" cy="${cy + 3}" r="${r * 0.24}" fill="${SKIN}"/>
     <ellipse cx="${x}" cy="${cy}" rx="${r}" ry="${r * 1.06}" fill="${SKIN}"/>
     <ellipse cx="${x}" cy="${cy}" rx="${r}" ry="${r * 1.06}" fill="url(#d-side)" opacity="0.6"/>
@@ -488,9 +647,9 @@ function person(who: Seat, x: number, outfit: Outfit, dir: 1 | -1, mood: Mood = 
         ? `<ellipse cx="${x - r * 0.42}" cy="${cy - r * 0.7}" rx="${r * 0.3}" ry="${r * 0.14}" fill="#FFFFFF" opacity="0.35" transform="rotate(-24 ${x - r * 0.42} ${cy - r * 0.7})" style="transform-box:view-box"/>`
         : `<path d="M${x - r * 0.62} ${cy - r * 0.62} q${r * 0.36} -${r * 0.34} ${r * 0.86} -${r * 0.3}" fill="none" stroke="#FFFFFF" stroke-width="${kid ? 1.6 : 2}" stroke-linecap="round" opacity="0.2"/>`
     }
-    ${face(x, cy + 3, r, who, mood, talks && MOVE)}
-    ${who === "uncle" ? `<path d="M${x - 5} ${cy + 3 + r * 0.42} q5 -3 10 0" fill="none" stroke="#2B2326" stroke-width="2.2" stroke-linecap="round"/>` : ""}
-    ${who === "auntie" ? `<circle cx="${x - r + 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/><circle cx="${x + r - 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/>` : ""}
+    ${face(x, cy + 3, r, who, mood, talks && MOVE)}`}
+    ${who === "uncle" && !px ? `<path d="M${x - 5} ${cy + 3 + r * 0.42} q5 -3 10 0" fill="none" stroke="#2B2326" stroke-width="2.2" stroke-linecap="round"/>` : ""}
+    ${who === "auntie" && !px ? `<circle cx="${x - r + 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/><circle cx="${x + r - 0.5}" cy="${cy + 7.5}" r="1.3" fill="#E8B04B"/>` : ""}
     </g>
     ${arm(-dir as 1 | -1, false)}
     ${arm(dir, true)}
