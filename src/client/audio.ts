@@ -694,9 +694,73 @@ export const sfx = {
     tone(330, { dur: 0.35, gain: 0.16, slideTo: 220 });
     tone(247, { dur: 0.5, gain: 0.16, at: 0.28, slideTo: 150 });
   },
-  // The ghosts leave: a soft, wavering "wooo" like a toy Halloween ghost, twice, the second one lower.
-  // Two sine voices a little apart, with a slow wobble in the pitch. Quiet, never a jump scare.
-  spooky: () => {
+  // Game over, played as the family turn into ghosts: the classic "sad trombone", five notes falling a semitone
+  // each from C4, the last one long with a growing wobble, then sagging and fading. A full row of harmonics
+  // (brass), each note sliding up into pitch like a trombone slide, and a filter opening and closing on every
+  // note like a plunger mute ("wah"). The same sound as in the trailer.
+  sadTrombone: () => {
+    const c = audio();
+    if (!c) return;
+    const n = 12;
+    const real = new Float32Array(n + 1);
+    const imag = new Float32Array(n + 1);
+    for (let k = 1; k <= n; k++) imag[k] = (1 / k) * Math.exp(-(k - 1) * 0.17);
+    const wave = c.createPeriodicWave(real, imag);
+    const start = c.currentTime + 0.05;
+    const notes: [number, number, number][] = [[0, 0.27, 0], [0.3, 0.27, -1], [0.6, 0.27, -2], [0.9, 0.27, -3], [1.2, 3.2, -4]];
+    for (const [at, dur, step] of notes) {
+      const t0 = start + at;
+      const end = t0 + dur;
+      const f = 261.63 * 2 ** (step / 12);
+      const last = dur > 1;
+      const osc = c.createOscillator();
+      osc.setPeriodicWave(wave);
+      osc.frequency.setValueAtTime(f * 0.97, t0);
+      osc.frequency.setTargetAtTime(f, t0, 0.035);
+      const mute = c.createBiquadFilter();
+      mute.type = "lowpass";
+      mute.Q.value = 2;
+      const g = quiet(c);
+      const peak = Math.max(0.0002, 0.2 * sfxVol);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + (last ? 0.04 : 0.03));
+      if (last) {
+        // the slow sag and fade of the long note
+        osc.frequency.setValueAtTime(f, t0 + 1.6);
+        osc.frequency.linearRampToValueAtTime(f * 0.955, end);
+        g.gain.setValueAtTime(peak, t0 + 1.9);
+        g.gain.exponentialRampToValueAtTime(0.0001, end);
+        // the wobble grows in over 0.6 s and moves pitch and brightness together ("wah-wah")
+        const lfo = c.createOscillator();
+        lfo.frequency.value = 5.2;
+        const pitch = quiet(c);
+        pitch.gain.setValueAtTime(0, t0);
+        pitch.gain.linearRampToValueAtTime(f * 0.022, t0 + 0.6);
+        const bright = quiet(c);
+        bright.gain.setValueAtTime(0, t0);
+        bright.gain.linearRampToValueAtTime(f * 1.6, t0 + 0.6);
+        lfo.connect(pitch).connect(osc.frequency);
+        lfo.connect(bright).connect(mute.frequency);
+        mute.frequency.setValueAtTime(f * 1.5, t0);
+        mute.frequency.linearRampToValueAtTime(f * 4, t0 + 0.12);
+        lfo.start(t0);
+        lfo.stop(end + 0.05);
+      } else {
+        // one "wah" per note: dark, open, dark again
+        mute.frequency.setValueAtTime(f * 1.5, t0);
+        mute.frequency.linearRampToValueAtTime(f * 7, t0 + dur * 0.45);
+        mute.frequency.linearRampToValueAtTime(f * 2, end);
+        g.gain.setValueAtTime(peak, end - 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, end);
+      }
+      osc.connect(mute).connect(g).connect(c.destination);
+      osc.start(t0);
+      osc.stop(end + 0.05);
+    }
+  },
+  // The ghosts leave: a soft, wavering "wooo" like a toy Halloween ghost, starting `at` seconds from now
+  // (after the sad trombone). Two sine voices a little apart, with a slow wobble in the pitch. Never a jump scare.
+  spooky: (at = 0) => {
     const c = audio();
     if (!c) return;
     const wail = (at: number, notes: number[], dur: number) => {
@@ -729,8 +793,7 @@ export const sfx = {
       wobble.start(t0);
       wobble.stop(t0 + dur + 0.05);
     };
-    wail(0.5, [392, 587, 494, 370], 2.4);
-    wail(2.7, [330, 466, 392, 262], 2.8);
+    wail(at, [330, 466, 392, 262], 2.8);
   },
   bubbles: () => {
     for (let i = 0; i < 7; i++) {

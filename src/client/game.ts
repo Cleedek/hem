@@ -2371,7 +2371,8 @@ function startNight() {
     if (report.gone) {
       close("night");
       busy = false;
-      sfx.spooky();
+      sfx.sadTrombone();
+      sfx.spooky(4.3);
       await playFarewell($("#dinner"), { day: state.day, reduced: REDUCED, decor: roomLook() });
       return showFarewell();
     }
