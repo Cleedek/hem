@@ -492,11 +492,12 @@ function buildShape(item: G.Item, className: string, withArt = false): HTMLEleme
     const B = has(cx, cy + 1);
     // Every square is drawn slightly smaller than its cell, rounded only on its free corners.
     add(`--cx:${cx};--cy:${cy};border-radius:${corner(!L && !T)} ${corner(!R && !T)} ${corner(!R && !B)} ${corner(!L && !B)}`);
-    // Neighbouring squares are joined by small bridges, so the shape reads as one piece.
-    if (R) add(`--cx:${cx};--cy:${cy};left:calc(var(--c) * ${cx + 1} - var(--pad) - 0.5px);width:calc(var(--pad) * 2 + 1px)`);
-    if (B) add(`--cx:${cx};--cy:${cy};top:calc(var(--ch, var(--c)) * ${cy + 1} - var(--pad) - 0.5px);height:calc(var(--pad) * 2 + 1px)`);
+    // Neighbouring squares are joined by small bridges, so the shape reads as one piece. The bridges reach 2px into
+    // the squares on both sides: with less, a lifted (scaled, tilted) piece shows thin pale seams where they meet.
+    if (R) add(`--cx:${cx};--cy:${cy};left:calc(var(--c) * ${cx + 1} - var(--pad) - 2px);width:calc(var(--pad) * 2 + 4px)`);
+    if (B) add(`--cx:${cx};--cy:${cy};top:calc(var(--ch, var(--c)) * ${cy + 1} - var(--pad) - 2px);height:calc(var(--pad) * 2 + 4px)`);
     if (R && B && has(cx + 1, cy + 1))
-      add(`left:calc(var(--c) * ${cx + 1} - var(--pad) - 0.5px);top:calc(var(--ch, var(--c)) * ${cy + 1} - var(--pad) - 0.5px);width:calc(var(--pad) * 2 + 1px);height:calc(var(--pad) * 2 + 1px)`);
+      add(`left:calc(var(--c) * ${cx + 1} - var(--pad) - 2px);top:calc(var(--ch, var(--c)) * ${cy + 1} - var(--pad) - 2px);width:calc(var(--pad) * 2 + 4px);height:calc(var(--pad) * 2 + 4px)`);
   }
   const back = tile.cloneNode(true) as HTMLElement;
   back.className = "tile-back";
@@ -934,12 +935,12 @@ function renderAlbum() {
   const goal = CONFIG.pixel.day;
   const reached = Math.min(far, goal);
   $("#album-body").innerHTML =
-    head(t("Pixel art"), reached, goal, pixelOpen() ? t("Unlocked. Turn it on in Settings.") : t`A second look for the whole game, drawn in pixels. It opens when a kitchen reaches day ${goal}, daily or solo.`) +
+    head(t("Secret mode"), reached, goal, pixelOpen() ? t("Unlocked. Turn it on in Settings.") : t`A new look for the whole game, kept secret until a kitchen reaches day ${goal}, daily or solo.`) +
     `<div class="al-bar${pixelOpen() ? " on" : ""}"><i style="width:${(reached / goal) * 100}%"></i></div>` +
     head(t("Keepsakes"), keeps.length, CONFIG.keepsakes.length, t("A gift for the living room when your water streak gets this long.")) +
     `<div class="al-tiles">${CONFIG.keepsakes.map((k) => (keeps.includes(k.id) ? `<button class="al-tile on${freshKeep() === k.id ? " new" : ""}" data-see-keep="${k.id}"><b>${t(k.name)}${freshKeep() === k.id ? `<em class="new-tag">${t("New")}</em>` : ""}</b><span>${icon("water")}${plural(k.days, "streak")}</span></button>` : `<div class="al-tile"><b>${t(k.name)}</b><span>${icon("water")}${plural(k.days, "streak")}</span></div>`)).join("")}</div>` +
     head(t("Specials tasted"), tasted.length, CONFIG.specials.length) +
-    `<div class="al-row">${CONFIG.specials.map((sp) => (tasted.includes(sp.name) ? `<i class="chip-ico${sp.dark ? " dark" : ""}" style="background:${sp.color}" title="${t(sp.name)}">${icon(sp.art)}</i>` : `<i class="chip-ico al-empty">?</i>`)).join("")}</div>` +
+    `<div class="al-specials"><div class="al-row">${CONFIG.specials.map((sp) => (tasted.includes(sp.name) ? `<i class="chip-ico${sp.dark ? " dark" : ""}" style="background:${sp.color}" title="${t(sp.name)}">${icon(sp.art)}</i>` : `<i class="chip-ico al-empty">?</i>`)).join("")}</div></div>` +
     head(t("Cat moments"), moments, CAT_SCENES) +
     `<div class="al-row">${Array.from({ length: CAT_SCENES }, (_, i) => `<i class="al-paw${i < moments ? " on" : ""}">${icon("paw")}</i>`).join("")}</div>` +
     head(t("Living room upgrades"), owned.length, decorAll) +
@@ -979,7 +980,7 @@ function renderFeats() {
     return `<div class="ft${tier ? " on" : ""}${medal ? ` ${medal}` : ""}">
       <span class="ft-badge">${secret ? "?" : icon(a.icon)}</span>
       <div class="ft-text"><b>${secret ? "???" : t(a.name)}${featFresh.has(a.id) ? `<em class="new-tag">${t("New")}</em>` : ""}</b><span>${secret ? t(a.hint ?? "") : featText(a, shown + 1)}</span>${levels > 1 && !done ? `<div class="al-bar"><i style="width:${Math.min(100, (v / a.goals[shown]) * 100)}%"></i></div>` : ""}</div>
-      <div class="ft-side">${levels > 1 ? `<span class="ft-pips" aria-label="${tier ? tierName(a, tier) : ""}">${a.goals.map((_, i) => `<i class="${i < tier ? "on" : ""}"></i>`).join("")}</span>` : ""}<em class="ft-rare ${a.rarity[shown]}">${rarityLine}</em>${levels > 1 && !done ? `<span class="ft-num">${num(a, v)} / ${num(a, a.goals[shown])}</span>` : ""}</div>
+      <div class="ft-side">${levels > 1 ? `<span class="ft-pips" aria-label="${tier ? tierName(a, tier) : ""}">${a.goals.map((_, i) => `<i class="${a.rarity[shown]}${i < tier ? " on" : i === tier ? " next" : ""}"></i>`).join("")}</span>` : ""}<em class="ft-rare ${a.rarity[shown]}">${rarityLine}</em>${levels > 1 && !done ? `<span class="ft-num">${num(a, v)} / ${num(a, a.goals[shown])}</span>` : ""}</div>
     </div>`;
   };
   const got = F.ACHIEVEMENTS.filter((a) => F.tierOf(a, feats[a.id] ?? 0) > 0).length;
@@ -1112,7 +1113,7 @@ function renderChrome() {
     b.setAttribute("aria-checked", String(b.dataset.look === (document.documentElement.dataset.look ?? "classic")));
     b.setAttribute("aria-disabled", String(b.dataset.look === "pixel" && !pixelOpen()));
   }
-  $("#look-note").textContent = pixelOpen() ? "" : t`Pixel art opens when a kitchen reaches day ${CONFIG.pixel.day}.`;
+  $("#look-note").textContent = pixelOpen() ? "" : t`Secret mode opens when a kitchen reaches day ${CONFIG.pixel.day}.`;
   ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
   ($("#vol-sfx") as HTMLInputElement).value = String(Math.round(sfxVolume() * 100));
   for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) {
@@ -2248,7 +2249,7 @@ function showMorning(report: G.Report | null) {
     sfx.tap();
     if (lookNews) {
       lookNews = false;
-      window.setTimeout(() => toast(t("Pixel art unlocked. Turn it on in Settings."), 5200), 900);
+      window.setTimeout(() => toast(t("Secret mode unlocked. Turn it on in Settings."), 5200), 900);
     }
     settleMorning?.();
     settleMorning = null;
@@ -2750,8 +2751,13 @@ $("#order-confirm").addEventListener("click", () => {
   save();
   sfx.confirm();
   renderChrome();
+  // The alley slides up over the order, which stays put underneath until it is covered. (Closing one while opening
+  // the other made the kitchen flash between two sheets moving opposite ways.)
+  const order = $("#order");
+  order.classList.add("under");
   close("order");
   openAlley();
+  window.setTimeout(() => order.classList.remove("under"), 520);
 });
 $("#alley-done").addEventListener("click", (e) => {
   const left = G.boxCount(state);

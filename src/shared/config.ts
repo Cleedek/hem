@@ -151,20 +151,33 @@ export const CONFIG = {
   specials: [
     { name: "Mango", art: "mango", price: 16_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F6B84B", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Passion fruit", art: "passion", price: 14_000, freshDays: 2, home: "fridge", color: "#7D4E8C", dark: true, cells: [[0, 0]] },
+    { name: "Lychee", art: "lychee", price: 18_000, freshDays: 2, home: "fridge", color: "#D6455A", dark: true, cells: [[0, 0]] },
     { name: "Fresh fish", art: "fish", price: 18_000, freshDays: 2, home: "fridge", shrinks: true, color: "#7FAECB", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
+    { name: "Prawns", art: "shrimp", price: 30_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F08A5D", dark: false, cells: [[0, 0], [1, 0]] },
+    { name: "Clams", art: "clams", price: 24_000, freshDays: 2, home: "fridge", shrinks: true, color: "#8FB3A8", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Condensed milk", art: "milk", price: 26_000, freshDays: 5, home: "shelf", any: true, color: "#5B8FCF", dark: true, cells: [[0, 0]] },
     { name: "Avocado", art: "avocado", price: 20_000, freshDays: 3, home: "fridge", shrinks: true, color: "#9DB86A", dark: false, cells: [[0, 0], [0, 1]] },
+    { name: "Mushrooms", art: "mushroom", price: 16_000, freshDays: 3, home: "fridge", color: "#D8C8B0", dark: false, cells: [[0, 0]] },
     { name: "Peanuts", art: "peanuts", price: 20_000, freshDays: 4, home: "shelf", any: true, color: "#C89F6B", dark: false, cells: [[0, 0], [1, 0]] },
+    // From the stalls at the mouth of the alley: a cup of milk tea with pearls, chicken off the grill.
+    { name: "Bubble tea", art: "bubbletea", price: 22_000, freshDays: 2, home: "fridge", color: "#C9A27E", dark: false, cells: [[0, 0], [0, 1]] },
+    { name: "Grilled chicken", art: "chicken", price: 32_000, freshDays: 2, home: "fridge", shrinks: true, color: "#C8672F", dark: true, cells: [[0, 0], [0, 1], [1, 1]] },
     // rare: true = it sits out every second round of the specials, so it does not come back so often.
     { name: "Cold beer", art: "beer", price: 28_000, freshDays: 4, home: "fridge", shrinks: true, rare: true, color: "#E9B949", dark: false, cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
-    // Imported food from the shop with the foreign shelf: a wedge of cheese, a loaf of sliced bread, a pack of ham.
+    // From the freezer of the corner shop.
+    { name: "Ice cream", art: "icecream", price: 20_000, freshDays: 2, home: "fridge", color: "#9ED8C4", dark: false, cells: [[0, 0]] },
+    { name: "Popsicle", art: "popsicle", price: 10_000, freshDays: 2, home: "fridge", color: "#F27FA0", dark: false, cells: [[0, 0], [0, 1]] },
+    // Imported food from the shop with the foreign shelf: a wedge of cheese, a loaf of sliced bread, a pack of ham, a bar of chocolate.
     { name: "Cheese", art: "cheese", price: 32_000, freshDays: 4, home: "fridge", shrinks: true, color: "#F2C94C", dark: false, cells: [[0, 0], [1, 0], [0, 1]] },
     { name: "Toast bread", art: "bread", price: 22_000, freshDays: 3, home: "shelf", any: true, shrinks: true, color: "#D9A066", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
     { name: "Ham", art: "ham", price: 28_000, freshDays: 3, home: "fridge", shrinks: true, color: "#E58C8A", dark: false, cells: [[0, 0], [1, 0], [1, 1]] },
-    // Sweets from the bakery on the corner: a donut, a pack of cookies, a small cake.
+    { name: "Chocolate", art: "chocolate", price: 24_000, freshDays: 5, home: "shelf", any: true, color: "#6B3E26", dark: true, cells: [[0, 0], [1, 0]] },
+    // Sweets from the bakery on the corner: a donut, a pack of cookies, a small cake, a croissant, a swiss roll.
     { name: "Donut", art: "donut", price: 12_000, freshDays: 2, home: "shelf", any: true, color: "#E58FB4", dark: false, cells: [[0, 0]] },
     { name: "Cookies", art: "cookie", price: 15_000, freshDays: 4, home: "shelf", any: true, color: "#B98A5A", dark: true, cells: [[0, 0], [0, 1]] },
     { name: "Little cake", art: "cake", price: 34_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F3C9D4", dark: false, cells: [[0, 0], [1, 0], [2, 0], [1, 1]] },
+    { name: "Croissant", art: "croissant", price: 14_000, freshDays: 2, home: "shelf", any: true, shrinks: true, color: "#E3A857", dark: false, cells: [[0, 0], [1, 0]] },
+    { name: "Swiss roll", art: "swissroll", price: 26_000, freshDays: 3, home: "shelf", any: true, shrinks: true, color: "#F2D27A", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
   ],
 
   // Daily events. weight = how often it comes up (bigger = more often).
@@ -254,9 +267,9 @@ export const CONFIG = {
   // notes = the card that comes with it, shown while the parcel is held.
   gift: {
     every: 20,
-    inside: ["Mango", "Passion fruit", "Avocado", "Peanuts", "Condensed milk", "Cold beer", "Cheese", "Donut", "Cookies", "Little cake", "wine", "beer", "crackers"],
+    inside: ["Mango", "Passion fruit", "Avocado", "Peanuts", "Condensed milk", "Cold beer", "Cheese", "Donut", "Cookies", "Little cake", "Lychee", "Chocolate", "Swiss roll", "wine", "beer", "crackers"],
     // sweet: true = this card only comes with something sweet (listed in `sweets`); the others fit anything.
-    sweets: ["Mango", "Passion fruit", "Condensed milk", "Donut", "Cookies", "Little cake"],
+    sweets: ["Mango", "Passion fruit", "Condensed milk", "Donut", "Cookies", "Little cake", "Lychee", "Chocolate", "Swiss roll"],
     notes: [{ text: "Something sweet for you all.", sweet: true }, { text: "Happy name day!" }, { text: "Thank you for the other day." }, { text: "We had too much. Enjoy!" }],
     // Now and then the parcel is a vinyl record: it does not go in the fridge, it opens one of the locked soundtracks
     // (CONFIG.music.records). chance = how often a present is a record while there is still one to find.

@@ -300,13 +300,14 @@ export function eventFor(day: number): EventId {
 
 export type Special = (typeof CONFIG.specials)[number];
 
-// The special of the day depends only on the day number. All of them come round within a week.
+// The special of the day depends only on the day number. Every one comes round once in each round of CONFIG.specials.length days.
+// The step from one day to the next (5) must share no factor with that count, or some specials would never come.
 // One marked `rare` sits out every second round: the next one in the list takes its day (never yesterday's or tomorrow's).
 export function specialFor(day: number): Special {
   const n = CONFIG.specials.length;
   const d = Math.max(0, day);
   const round = Math.floor(d / n);
-  let i = (d * 3 + round) % n;
+  let i = (d * 5 + round) % n;
   if ((CONFIG.specials[i] as { rare?: boolean }).rare && round % 2) i = (i + 1) % n;
   return CONFIG.specials[i];
 }

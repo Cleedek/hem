@@ -696,6 +696,12 @@ button {
   visibility: visible;
   transition: transform 0.5s var(--ease-sheet), visibility 0s;
 }
+/* Under the next sheet: stays where it is, then hides once covered. */
+.slide.under {
+  z-index: 9;
+  transform: none;
+  transition: visibility 0s 0.5s;
+}
 .slide-title {
   font-size: 12px;
   font-weight: 500;
@@ -2949,17 +2955,24 @@ button {
   from { transform: translateX(-3px) rotate(-2deg); }
   to { transform: translateX(3px) rotate(2deg); }
 }
-/* Each hop is a small arc: up slowing down, down speeding up, and every hop a little longer than the last. */
-.d-run { transform-origin: 50% 100%; animation: d-cat-run 2.2s linear var(--rd, 0s) both; }
-@keyframes d-cat-run {
-  0% { transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
-  9% { transform: translate(11px, -7px) rotate(-5deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
-  18% { transform: translate(24px, 0) rotate(3deg); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
-  28% { transform: translate(42px, -8px) rotate(-5deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
-  38% { transform: translate(62px, 0) rotate(3deg); animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); }
-  50% { transform: translate(92px, -9px) rotate(-5deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
-  62% { transform: translate(126px, 0) rotate(2deg); animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6); }
-  100% { transform: translate(260px, 0) rotate(0deg); }
+/* Each cat crouches for a moment, then is gone at a gallop: the running cat swaps its two poses (in the air,
+   paws gathered) and speeds up until it is out of the picture. Without motion the cats just stay sitting. */
+.d-flee-sit { transform-box: fill-box; transform-origin: 50% 100%; animation: d-flee-sit 0.3s ease-in var(--rd, 0s) forwards; }
+@keyframes d-flee-sit {
+  0% { transform: none; }
+  99% { transform: scale(1.06, 0.86); opacity: 1; }
+  100% { transform: scale(1.06, 0.86); opacity: 0; }
+}
+.d-flee-go { opacity: 0; transform-box: view-box; animation: d-flee-go 1s cubic-bezier(0.45, 0, 0.8, 0.55) calc(var(--rd, 0s) + 0.3s) forwards; }
+@keyframes d-flee-go {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 1; transform: translateX(190px); }
+}
+.d-flee-a { animation: d-gallop 0.18s steps(1) infinite; }
+.d-flee-b { opacity: 0; animation: d-gallop 0.18s steps(1) -0.09s infinite; }
+@keyframes d-gallop {
+  0% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 /* Danger: the family has gone too long without water or food. A small red mark on the family gauge,
@@ -3240,6 +3253,11 @@ button {
 .al-tile.on { border: 1px solid transparent; background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--ink); }
 .al-tile.on span { color: var(--good-ink); }
 .al-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* The 24 specials always fill whole rows: 12 a row where there is room, else 8, else 6. */
+.al-specials { container-type: inline-size; }
+.al-specials .al-row { display: grid; grid-template-columns: repeat(6, 32px); justify-content: space-between; }
+@container (min-width: 312px) { .al-specials .al-row { grid-template-columns: repeat(8, 32px); } }
+@container (min-width: 472px) { .al-specials .al-row { grid-template-columns: repeat(12, 32px); } }
 .al-empty { background: none; border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); color: var(--muted); font-style: normal; font-size: 14px; }
 .al-paw { display: grid; place-items: center; width: 24px; height: 26px; color: color-mix(in srgb, var(--ink) 20%, transparent); }
 .al-paw .ico { width: 20px; height: 20px; }
@@ -3534,9 +3552,17 @@ button.al-tile:active { transform: scale(0.97); }
 .ft-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 11px; color: var(--muted); }
 .ft-pips { display: inline-flex; gap: 3px; }
 .ft-pips i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 16%, transparent); }
-.ft-pips i.on:nth-child(1) { background: #b8733a; }
-.ft-pips i.on:nth-child(2) { background: #9aa3ad; }
-.ft-pips i.on:nth-child(3) { background: #d4a21e; }
+/* All dots of a line take the colour of the rarity it shows now: reached levels full, the one being worked on at 30 %,
+   the ones after it plain grey. */
+.ft-pips i { --pip: color-mix(in srgb, var(--ink) 48%, transparent); }
+.ft-pips i.next { background: color-mix(in srgb, var(--pip) 30%, transparent); }
+.ft-pips i.on { background: var(--pip); }
+.ft-pips i.rare { --pip: #2f6fbd; }
+.ft-pips i.epic { --pip: #7a55bd; }
+.ft-pips i.legendary { --pip: #d4a21e; }
+[data-theme="dark"] .ft-pips i.rare { --pip: #7fb0ee; }
+[data-theme="dark"] .ft-pips i.epic { --pip: #b79bea; }
+[data-theme="dark"] .ft-pips i.legendary { --pip: #e3b34a; }
 .ft-rare { font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .ft-rare.rare { color: #2f6fbd; }
 .ft-rare.epic { color: #7a55bd; }

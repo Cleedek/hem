@@ -73,6 +73,17 @@ import citrus from "lucide-static/icons/citrus.svg?raw";
 import cupSoda from "lucide-static/icons/cup-soda.svg?raw";
 import cookie from "@tabler/icons/outline/cookie.svg?raw";
 import grape from "@tabler/icons/outline/grape.svg?raw";
+import lychee from "@tabler/icons/outline/cherry.svg?raw";
+import bubbletea from "@tabler/icons/outline/milkshake.svg?raw";
+import chocolate from "@tabler/icons/outline/chocolate.svg?raw";
+import mushroom from "@tabler/icons/outline/mushroom.svg?raw";
+import icecream from "@tabler/icons/outline/ice-cream.svg?raw";
+import swissroll from "@tabler/icons/outline/cake-roll.svg?raw";
+import shrimp from "lucide-static/icons/shrimp.svg?raw";
+import clams from "lucide-static/icons/shell.svg?raw";
+import chicken from "lucide-static/icons/drumstick.svg?raw";
+import popsicle from "lucide-static/icons/popsicle.svg?raw";
+import croissant from "lucide-static/icons/croissant.svg?raw";
 
 // The name on the left is what config.ts calls the icon ("art").
 const ICONS: Record<string, string> = {
@@ -146,6 +157,17 @@ const ICONS: Record<string, string> = {
   donut, // the icon set has no donut: a ring with a hole reads as one at this size
   cookie,
   cake,
+  lychee, // the icon set has no lychee: a pair of cherries on a stalk is close
+  bubbletea,
+  shrimp,
+  clams,
+  chicken,
+  mushroom,
+  icecream,
+  popsicle,
+  chocolate,
+  croissant,
+  swissroll,
   vinyl,
 };
 

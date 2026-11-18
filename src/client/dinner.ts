@@ -991,8 +991,9 @@ function keepsakes(feast: boolean) {
   return out;
 }
 
-function room(i: number, boardFree = false, feast = false) {
-  const r = ROOMS[i % ROOMS.length];
+// morning: the pale sky just after sunrise (the farewell: a kitchen ends when a morning comes and they could not go on).
+function room(i: number, boardFree = false, feast = false, morning = false) {
+  const r = morning ? { sky: "#BCD3E6", low: "#F4D7B4", lamp: ROOMS[i % ROOMS.length].lamp, night: false } : ROOMS[i % ROOMS.length];
   // The sun sets in a different spot each evening, and the moon rises in a different spot each night.
   const sx = 46 + ((i * 23) % 54); // 46 to 99, behind the roofs
   const sr = 10 + ((i * 7) % 6); // a bigger or a smaller sun
@@ -1031,8 +1032,8 @@ function room(i: number, boardFree = false, feast = false) {
     <rect x="30" y="42" width="92" height="80" rx="12" fill="${r.sky}"/>
     <rect x="30" y="92" width="92" height="30" fill="${r.low}"/>
     <rect x="30" y="110" width="92" height="12" rx="6" fill="${r.low}"/>
-    ${r.night ? `<circle cx="${mx}" cy="${my}" r="9" fill="#F7F4EE"/><circle cx="${mx + 4}" cy="${my - 3}" r="8" fill="${r.sky}"/><circle cx="${mx > 75 ? 52 : 104}" cy="58" r="1.5" fill="#F7F4EE"/><circle cx="${mx > 75 ? 66 : 92}" cy="${my > 64 ? 54 : 80}" r="1.5" fill="#F7F4EE"/><circle cx="44" cy="96" r="1.2" fill="#F7F4EE"/>` : `<path d="M${sx - sr} 116 a${sr} ${sr} 0 0 1 ${sr * 2} 0 z" fill="#FBE0A8"/><circle cx="${sx > 70 ? 50 : 104}" cy="56" r="1.3" fill="#F7F4EE" opacity="0.8"/>`}
-    <path d="M30 122 v-10 h14 v-8 h10 v8 h16 v-14 h12 v14 h18 v-6 h12 v16 z" fill="#262F4D" opacity="0.55"/>
+    ${morning ? `<circle cx="${sx}" cy="110" r="${sr + 2}" fill="#FFF1C9"/><circle cx="${sx}" cy="110" r="${sr + 7}" fill="#FFF1C9" opacity="0.35"/>` : r.night ? `<circle cx="${mx}" cy="${my}" r="9" fill="#F7F4EE"/><circle cx="${mx + 4}" cy="${my - 3}" r="8" fill="${r.sky}"/><circle cx="${mx > 75 ? 52 : 104}" cy="58" r="1.5" fill="#F7F4EE"/><circle cx="${mx > 75 ? 66 : 92}" cy="${my > 64 ? 54 : 80}" r="1.5" fill="#F7F4EE"/><circle cx="44" cy="96" r="1.2" fill="#F7F4EE"/>` : `<path d="M${sx - sr} 116 a${sr} ${sr} 0 0 1 ${sr * 2} 0 z" fill="#FBE0A8"/><circle cx="${sx > 70 ? 50 : 104}" cy="56" r="1.3" fill="#F7F4EE" opacity="0.8"/>`}
+    <path d="M30 122 v-10 h14 v-8 h10 v8 h16 v-14 h12 v14 h18 v-6 h12 v16 z" fill="#262F4D" opacity="${morning ? 0.3 : 0.55}"/>
     <rect x="74" y="42" width="4" height="80" fill="#F6EDDD"/>
     <rect x="30" y="80" width="92" height="4" fill="#F6EDDD"/>
     ${curtains}
@@ -1052,15 +1053,18 @@ function room(i: number, boardFree = false, feast = false) {
     ${ceilingLamp(r.lamp)}`;
 }
 
-// The table: the top, the apron under it, the shadow below and one leg at each end. T0, T1 = its left and right edge.
+// The table: the shadow below, one leg at each end, the apron and the top. T0, T1 = its left and right edge.
+// The legs go up behind the apron, which runs the full width between them and hides the joint, and the top lies
+// over both: no leg sticks out under the rounded ends of the top.
 function tableShape(T0: number, T1: number) {
   const c = tableSet();
-  return `<rect x="${T0}" y="210" width="${T1 - T0}" height="15" rx="7.5" fill="${c.top}"/>
-    <rect x="${T0 + 8}" y="223" width="${T1 - T0 - 16}" height="6" rx="3" fill="${c.apron}"/>
-    <rect x="${T0 + 12}" y="229" width="${T1 - T0 - 24}" height="14" fill="url(#d-under)"/>
-    <path d="M${T0 + 6} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/><path d="M${T1 - 18} 227 h12 l-1.5 42 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/>
+  const legs = [T0 + 9, T1 - 21];
+  return `<rect x="${T0 + 12}" y="229" width="${T1 - T0 - 24}" height="14" fill="url(#d-under)"/>
+    ${legs.map((lx) => `<path d="M${lx} 220 h12 l-1.5 49 a4.5 4.5 0 0 1 -9 0 Z" fill="${c.leg}"/>`).join("")}
+    <rect x="${T0 + 6}" y="222" width="${T1 - T0 - 12}" height="9" rx="2" fill="${c.apron}"/>
+    <rect x="${T0}" y="210" width="${T1 - T0}" height="15" rx="7.5" fill="${c.top}"/>
     <rect x="${T0 + 9}" y="211.6" width="${T1 - T0 - 18}" height="2" rx="1" fill="#FFFFFF" opacity="0.22"/>
-    ${D.table === "bamboo" ? [T0 + 6, T1 - 18].map((lx) => `<path d="M${lx + 0.6} 241 h10.8 M${lx + 1.1} 255 h9.8" stroke="${shade(c.leg)}" stroke-width="1.3" stroke-linecap="round"/>`).join("") + `<path d="M${T0 + 14} 226 H${T1 - 14}" stroke="${shade(c.apron)}" stroke-width="1" opacity="0.6"/>` : ""}`;
+    ${D.table === "bamboo" ? legs.map((lx) => `<path d="M${lx + 0.6} 243 h10.8 M${lx + 1.1} 257 h9.8" stroke="${shade(c.leg)}" stroke-width="1.3" stroke-linecap="round"/>`).join("") + `<path d="M${T0 + 14} 228 H${T1 - 14}" stroke="${shade(c.apron)}" stroke-width="1" opacity="0.6"/>` : ""}`;
 }
 
 // The living room as it would look with these things in it, the family at the table: the picture in Upgrades.
@@ -1140,6 +1144,28 @@ function dish(x: number, name: string | null) {
         return [[-7, 202], [0, 200.6], [7, 202]].map(([d, y]) => `<ellipse cx="${x + d}" cy="${y}" rx="5" ry="2.6" fill="#B98A5A"/><circle cx="${x + d - 1.6}" cy="${y - 0.4}" r="0.8" fill="#5A3A2A"/><circle cx="${x + d + 1.8}" cy="${y + 0.4}" r="0.8" fill="#5A3A2A"/>`).join("");
       case "Little cake":
         return `<rect x="${x - 10}" y="194" width="20" height="10" rx="2" fill="#F3C9D4"/><rect x="${x - 10}" y="198.4" width="20" height="1.6" fill="#D9473F" opacity="0.6"/><path d="M${x - 10} 195.6 q2.5 -3 5 0 q2.5 -3 5 0 q2.5 -3 5 0 q2.5 -3 5 0 V194 H${x - 10} Z" fill="#FBF9F5"/><circle cx="${x}" cy="191.4" r="1.8" fill="#D9473F"/>`;
+      case "Lychee":
+        return [-7, 0, 7].map((d, i) => (i === 1 ? `<circle cx="${x + d}" cy="199" r="4.4" fill="#F2EBDD" stroke="#D9CDB8" stroke-width="0.8"/><ellipse cx="${x + d - 1.2}" cy="197.6" rx="1.2" ry="0.8" fill="#FFFFFF"/>` : `<circle cx="${x + d}" cy="${200 + (i ? 0 : 0.6)}" r="4.4" fill="#D6455A"/>${[[-1.6, -1], [1.4, -1.6], [0, 1], [-2, 1.4], [2, 1]].map(([a, b]) => `<circle cx="${x + d + a}" cy="${200 + b}" r="0.55" fill="#A92E45"/>`).join("")}`)).join("");
+      case "Bubble tea":
+        return `<path d="M${x - 6} 190 h12 l-1.6 14 h-8.8 z" fill="#D9B48F"/><path d="M${x - 6.6} 190.4 a6.6 3.2 0 0 1 13.2 0 z" fill="#FBF9F5" opacity="0.85"/><path d="M${x + 1} 189 l3 -8" stroke="#E0503E" stroke-width="1.7" stroke-linecap="round"/>${[[-2.6, 202], [0, 202.2], [2.6, 202], [-1.3, 199.8], [1.3, 199.8]].map(([a, y]) => `<circle cx="${x + a}" cy="${y}" r="1.15" fill="#4A3428"/>`).join("")}`;
+      case "Prawns":
+        return [-7, 0, 7].map((d, i) => { const y = 200 - (i % 2) * 2; return `<path d="M${x + d - 4.6} ${y - 1} q5.6 -4.4 8.6 0.6 q1.4 3 -1.6 4.4" fill="none" stroke="#F08A5D" stroke-width="3.3" stroke-linecap="round"/><path d="M${x + d - 4.6} ${y - 1} l-2.6 -2.2 l-0.4 3.8 z" fill="#E06E3E"/><path d="M${x + d - 1} ${y - 3.2} v2.4 M${x + d + 1.8} ${y - 2.6} l-0.6 2.2" stroke="#FBD3BE" stroke-width="0.6"/>`; }).join("");
+      case "Clams":
+        return [[-8, 203], [0, 202], [8, 203], [-4, 199], [4, 199]].map(([d, y]) => `<path d="M${x + d - 4.6} ${y} a4.6 4.4 0 0 1 9.2 0 z" fill="#C9D6CF"/><path d="M${x + d} ${y} v-3.6 M${x + d - 2.4} ${y} l-1 -2.6 M${x + d + 2.4} ${y} l1 -2.6" stroke="#8FB3A8" stroke-width="0.7" stroke-linecap="round"/>`).join("");
+      case "Grilled chicken":
+        return [[-6, 201, -12], [4, 199.5, 14]].map(([d, y, r]) => `<g transform="rotate(${r} ${x + d} ${y})" style="transform-box:view-box"><ellipse cx="${x + d - 2}" cy="${y}" rx="6.2" ry="4.2" fill="#C8672F"/><ellipse cx="${x + d - 3}" cy="${y - 1.4}" rx="3" ry="1.3" fill="#E08A4E"/><rect x="${x + d + 3}" y="${y - 1}" width="4.6" height="2" rx="1" fill="#FBF6EC"/><circle cx="${x + d + 7.6}" cy="${y - 1.2}" r="1.4" fill="#FBF6EC"/><circle cx="${x + d + 7.6}" cy="${y + 1.2}" r="1.4" fill="#FBF6EC"/></g>`).join("");
+      case "Mushrooms":
+        return [[-7, 199.5], [0, 197.5], [7, 199.5]].map(([d, y]) => `<rect x="${x + d - 1.8}" y="${y}" width="3.6" height="${204 - y}" rx="1.2" fill="#F1E6D2"/><path d="M${x + d - 5.2} ${y + 0.6} a5.2 4.8 0 0 1 10.4 0 z" fill="#B88A5E"/><circle cx="${x + d - 1.6}" cy="${y - 1.6}" r="0.8" fill="#E2C9A6"/>`).join("");
+      case "Ice cream":
+        return `<path d="M${x - 9} 198 h18 l-3.4 6 h-11.2 z" fill="#E8E2D6"/><circle cx="${x - 3.4}" cy="195.4" r="4.6" fill="#9ED8C4"/><circle cx="${x + 3.4}" cy="195.4" r="4.6" fill="#F7E2B5"/><circle cx="${x}" cy="191.2" r="4.2" fill="#F3A9B8"/><rect x="${x - 9}" y="197.4" width="18" height="1.6" rx="0.8" fill="#D6CFC0"/>`;
+      case "Popsicle":
+        return [[-5, "#F27FA0", -8], [5, "#F7B34F", 8]].map(([d, c, r]) => `<g transform="rotate(${r} ${x + (d as number)} 204)" style="transform-box:view-box"><rect x="${x + (d as number) - 1}" y="198" width="2" height="6" rx="1" fill="#D9B98A"/><rect x="${x + (d as number) - 3.6}" y="188" width="7.2" height="11.6" rx="3.6" fill="${c}"/><rect x="${x + (d as number) - 2.2}" y="190" width="1.4" height="6" rx="0.7" fill="#FFFFFF" opacity="0.5"/></g>`).join("");
+      case "Chocolate":
+        return `<rect x="${x - 10}" y="195" width="20" height="9" rx="1.5" fill="#6B3E26"/><path d="M${x - 3.4} 195 v9 M${x - 10} 199.5 h6.6" stroke="#4E2A18" stroke-width="0.8"/><rect x="${x + 1}" y="194.4" width="9.6" height="10.2" rx="1" fill="#C9473F"/><rect x="${x + 1}" y="197.6" width="9.6" height="2.4" fill="#F2C94C"/>`;
+      case "Croissant":
+        return `<path d="M${x - 12} 203.5 q1 -11 12 -11 q11 0 12 11 q-3 -2.6 -6 -1 q-6 -4 -12 0 q-3 -1.6 -6 1 z" fill="#E3A857"/><path d="M${x - 5} 194.4 l1.6 7.4 M${x} 193 v8.4 M${x + 5} 194.4 l-1.6 7.4" stroke="#C07F35" stroke-width="0.9" stroke-linecap="round"/>`;
+      case "Swiss roll":
+        return [-6.5, 6.5].map((d) => `<circle cx="${x + d}" cy="198.6" r="5.6" fill="#D9A548"/><circle cx="${x + d}" cy="198.6" r="4.6" fill="#F2D27A"/><path d="M${x + d} 198.6 a1.2 1.2 0 1 1 1.2 1.2 a2.6 2.6 0 1 1 -2.6 -2.6 a3.8 3.8 0 0 1 3.8 3.8" fill="none" stroke="#FBF6EC" stroke-width="1.1" stroke-linecap="round"/>`).join("");
       default:
         return mound("#E8A2A6");
     }
@@ -1231,6 +1257,35 @@ function sittingCat(c: Cat, x: number, y: number, delay: number, mood: CatMood =
     ${mood === "sad" || mood === "bored" ? "" : `<path d="M0 -24.7 q-1.1 1.3 -2.3 0.5 M0 -24.7 q1.1 1.3 2.3 0.5" fill="none" stroke="${INK}" stroke-width="0.55" stroke-linecap="round"/>`}
     ${mouth}
     ${whiskers}
+  </g>`;
+}
+// A cat seen from the side, running to the right in a gallop: `stretch` is the moment in the air (front paws reaching
+// forward, back paws pushing off), otherwise the paws are gathered under a rounded back. Drawn around the ground
+// under its middle (0, 0), about 50 units long. Banh Mi (the bigger one) has stripes on his back, Poki a grey patch.
+function runningCat(c: Cat, stretch: boolean) {
+  const lift = stretch ? -3 : 0; // in the air, the whole cat is a little higher
+  const leg = (x1: number, x2: number, y2: number, back = false) =>
+    `<path d="M${x1} ${-12 + lift} L${x2} ${y2}" stroke="${back ? shade(c.fur) : c.fur}" stroke-width="3.8" stroke-linecap="round"/><circle cx="${x2}" cy="${y2}" r="1.9" fill="${c.chest}"/>`;
+  const legs = stretch
+    ? leg(-9, -23, -6 + lift, true) + leg(6, 20, -5 + lift, true) + leg(-11, -21, -3 + lift) + leg(8, 23, -7 + lift)
+    : leg(-9, -3, -1.5, true) + leg(6, -1, -1.5, true) + leg(-11, -6, -1.5) + leg(8, 2, -1.5);
+  const back = stretch ? `M-15 ${-14 + lift} C-12 ${-23 + lift} 10 ${-23 + lift} 14 ${-16 + lift} C15 ${-11 + lift} 8 ${-9 + lift} 0 ${-9 + lift} C-9 ${-9 + lift} -16 ${-10 + lift} -15 ${-14 + lift} Z` : "M-13 -12 C-12 -26 9 -26 12 -15 C13 -10 7 -8 0 -8 C-8 -8 -14 -8 -13 -12 Z";
+  const marks =
+    c.size > 1
+      ? `<path d="M-6 ${-21 + lift} q1 3 0 5 M-1 ${-22 + lift} q1 3 0 5 M4 ${-21 + lift} q1 3 0 5" fill="none" stroke="${c.tailTip}" stroke-width="1.4" stroke-linecap="round"/>`
+      : `<ellipse cx="3" cy="${-18 + lift}" rx="5" ry="3" fill="${c.tailTip}"/>`;
+  const hx = stretch ? 19 : 15, hy = (stretch ? -20 : -21) + lift; // the head leads, low and forward
+  return `<g class="d-cat">
+    <ellipse cx="0" cy="0.4" rx="17" ry="1.8" fill="${INK}" opacity="${stretch ? 0.07 : 0.12}"/>
+    <path d="M-14 ${-14 + lift} C-22 ${-15 + lift} -27 ${-20 + lift} -30 ${-26 + lift}" fill="none" stroke="${c.fur}" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cx="-30" cy="${-26 + lift}" r="1.8" fill="${c.tailTip}"/>
+    ${legs}
+    <path d="${back}" fill="${c.fur}"/>${marks}
+    <path d="M${hx - 3} ${hy - 6} L${hx - 1} ${hy - 6 - c.ears * 0.5} L${hx + 2} ${hy - 6.5} Z M${hx + 2} ${hy - 6.5} L${hx + 4.5} ${hy - 6 - c.ears * 0.45} L${hx + 6} ${hy - 4.5} Z" fill="${c.fur}"/>
+    <circle cx="${hx}" cy="${hy}" r="7" fill="${c.fur}"/>
+    <ellipse cx="${hx + 5}" cy="${hy + 2}" rx="3" ry="2.3" fill="${c.chest}"/>
+    <ellipse cx="${hx + 2.2}" cy="${hy - 1.2}" rx="1.3" ry="1.7" fill="${c.eyes}"/><ellipse cx="${hx + 2.5}" cy="${hy - 1.2}" rx="0.5" ry="1.3" fill="${INK}"/>
+    <path d="M${hx + 7.2} ${hy + 0.8} l0.8 0.9 l-1.2 0.3 z" fill="#E59497"/>
   </g>`;
 }
 // A curled-up cat is drawn small (a loaf 32 wide); this grows it so it matches the cats sitting up.
@@ -1448,7 +1503,14 @@ function dinnerShot(o: DinnerOpts) {
       ? `<g filter="url(#d-soft)" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"><path class="d-steam" d="M${x - 3} 187 c-3 -3 3 -6 0 -9 c-3 -3 3 -6 0 -9"/><path class="d-steam s2" d="M${x + 4} 187 c3 -3 -3 -6 0 -9 c3 -3 -3 -6 0 -9"/></g>`
       : "";
   // What is said tonight. With a special at home it is usually about that; otherwise everyday talk.
-  const pick = <T,>(list: T[]) => list[(o.day * 5 + 2) % list.length];
+  // Day by day through the whole list: the step must share no factor with the length of the list, or only a few
+  // lines ever come up (a step of 5 through 15 lines only ever reached 3 of them).
+  const pick = <T,>(list: T[]) => {
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    let step = 7;
+    while (gcd(step, list.length) !== 1) step += 2;
+    return list[(o.day * step + 2) % list.length];
+  };
   // How the day went decides the faces: a well stocked kitchen makes nobody sad, a missing thing or two does.
   const missing = o.out ?? [];
   const bad = !o.cooked || !o.water || missing.length >= 2 || !!(o.food && !o.food.dishes.some(Boolean) && !o.food.bowls);
@@ -1612,9 +1674,15 @@ function dinnerShot(o: DinnerOpts) {
 // Which evenings the stove shows a wok (the rest, a pot of rice). The kitchen sound follows it.
 export const cooksInWok = (day: number) => day % 3 === 1;
 function cookShot(day: number) {
-  // A close look at the stove: tiles on the wall, tools on a rail, and the pot of rice or a wok on the gas.
+  // A close look at the stove: tiles on the wall down to the worktop, a wooden spoon and a slotted spatula on a rail,
+  // a string of red chillies and a head of garlic, and the pot of rice or a wok on the gas.
   // The pot stands on the prongs of the grate; the blue flames burn in the gap underneath it.
-  const tiles = [70, 110, 150].map((y) => `<line x1="0" y1="${y}" x2="360" y2="${y}"/>`).join("") + [40, 100, 160, 220, 280, 340].map((x) => `<line x1="${x}" y1="30" x2="${x}" y2="190"/>`).join("");
+  const tiles = [70, 110, 150, 190].map((y) => `<line x1="0" y1="${y}" x2="360" y2="${y}"/>`).join("") + [40, 100, 160, 220, 280, 340].map((x) => `<line x1="${x}" y1="30" x2="${x}" y2="206"/>`).join("");
+  // Four chillies on a string, turning left and right, each with a green stalk.
+  const chillies = [38, 50, 62, 74].map((y, i) => {
+    const d = i % 2 ? -1 : 1;
+    return `<path d="M300 ${y} c${4 * d} 1 ${7 * d} 6 ${6 * d} 14 c${-2 * d} -3 ${-5 * d} -8 ${-6 * d} -14 z" fill="#D9412F"/><path d="M300 ${y} l${2 * d} -2" stroke="#4FAE7B" stroke-width="2" stroke-linecap="round"/>`;
+  }).join("");
   // Gas flames: a blue teardrop with a pale core, each flickering on its own.
   const flame = [138, 150, 162, 174, 186, 198, 210, 222]
     .map((x, i) => `<g class="d-flame f${i % 3}"><path d="M${x} 185 q-4.5 -5 0 -12 q4.5 7 0 12 z" fill="#3E9BE0"/><path d="M${x} 185 q-2 -2.5 0 -6 q2 3.5 0 6 z" fill="#CFE9FF"/></g>`)
@@ -1625,12 +1693,14 @@ function cookShot(day: number) {
     <rect x="124" y="118" width="6" height="40" rx="3" fill="#FFFFFF" opacity="0.25"/>
     <rect x="100" y="124" width="22" height="10" rx="5" fill="#8E887E"/><rect x="238" y="124" width="22" height="10" rx="5" fill="#8E887E"/>
     <g class="d-lid"><rect x="112" y="98" width="136" height="14" rx="7" fill="#8E887E"/><circle cx="180" cy="94" r="7" fill="${INK}"/></g>`;
-  // The wok: a dark bowl seen from the side with a wooden handle; what is cooking shows just above the rim
-  // and a few pieces jump as it is tossed.
-  const wok = `<path d="M108 140 h144 q-8 36 -72 36 q-64 0 -72 -36 z" fill="#3A3A40"/><path d="M108 140 h144" stroke="#55555C" stroke-width="3" stroke-linecap="round"/>
+  // The wok: a dark bowl seen from the side with a wooden handle; what is cooking shows just above the rim as one
+  // mound (every piece is cut to it, so nothing hangs past the wok) and a few pieces jump as it is tossed.
+  const wok = `<path d="M108 140 h144 q-8 36 -72 36 q-64 0 -72 -36 z" fill="#3A3A40"/>
     <path d="M248 141 l58 -8" stroke="#8A6B48" stroke-width="9" stroke-linecap="round"/>
-    <path d="M130 140 q8 -7 16 -2 q6 -6 14 -1 q8 -6 16 0 q7 -5 15 -1 q8 -6 16 0 q6 -4 13 3 z" fill="#C98A4B"/>
-    <path d="M140 139 q6 -6 12 -3 q-6 6 -12 3 z" fill="#4FAE7B"/><rect x="186" y="134" width="9" height="5" rx="2.5" fill="#E8705A"/><ellipse cx="214" cy="137" rx="5" ry="3" fill="#86C68F"/>
+    <clipPath id="d-mound"><path d="M124 141 q4 -9 16 -7 q8 -7 18 -3 q9 -7 20 -2 q9 -6 19 -1 q10 -5 17 2 q7 0 10 11 z"/></clipPath>
+    <g clip-path="url(#d-mound)"><rect x="120" y="120" width="120" height="22" fill="#C98A4B"/>
+      <path d="M142 138 q6 -6 12 -3 q-6 6 -12 3 z" fill="#4FAE7B"/><rect x="180" y="133" width="9" height="5" rx="2.5" fill="#E8705A"/><ellipse cx="206" cy="137" rx="5" ry="3" fill="#86C68F"/></g>
+    <path d="M108 140 h144" stroke="#55555C" stroke-width="3" stroke-linecap="round"/>
     <path class="d-toss" d="M153 130 q5 -5 10 -3 q-5 5 -10 3 z" fill="#4FAE7B"/>
     <rect class="d-toss t2" x="176" y="122" width="9" height="5" rx="2.5" fill="#E8705A"/>
     <rect class="d-toss t3" x="200" y="126" width="8" height="7" rx="2" fill="#E8A2A6"/>`;
@@ -1638,8 +1708,12 @@ function cookShot(day: number) {
     <rect width="360" height="300" fill="#EFE3D0"/>
     <g stroke="#E0D2BB" stroke-width="2">${tiles}</g>
     <rect y="22" width="360" height="8" fill="#8A6B48"/>
-    <path d="M52 30 v34 M52 64 a8 9 0 1 0 0.1 0 M84 30 v30 h-6 v22 h12 v-22 h-6 M306 30 v26" fill="none" stroke="#8E887E" stroke-width="3" stroke-linecap="round"/>
-    <path d="M296 56 h20 l-3 22 h-14 z" fill="#E8A2A6"/>
+    <path d="M50 30 v24" stroke="#8A6B48" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="50" cy="62" rx="7" ry="10" fill="#B08657"/>
+    <path d="M82 30 v22" stroke="#55555C" stroke-width="3.5" stroke-linecap="round"/><rect x="74" y="50" width="16" height="24" rx="3" fill="#77777F"/>
+    <path d="M78 55 v14 M82 55 v14 M86 55 v14" stroke="#9C9CA3" stroke-width="2" stroke-linecap="round"/>
+    <path d="M300 30 v52" stroke="#9A7B52" stroke-width="2"/>${chillies}
+    <path d="M326 30 v12" stroke="#9A7B52" stroke-width="2"/><path d="M326 42 q-10 2 -10 12 q0 8 10 8 q10 0 10 -8 q0 -10 -10 -12 z" fill="#F3EBDD"/>
+    <path d="M326 44 v16 M321 47 q-2 6 1 12 M331 47 q2 6 -1 12" stroke="#D8CDB8" stroke-width="1.4" fill="none"/>
     <rect y="206" width="360" height="94" fill="#CDAF7E"/><rect y="206" width="360" height="8" fill="#B8956A"/>
     <rect x="20" y="170" width="40" height="36" rx="8" fill="#FBF9F5"/><rect x="26" y="164" width="28" height="8" rx="4" fill="#EE6A3F"/>
     <rect x="296" y="176" width="26" height="30" rx="6" fill="#4FAE7B"/><rect x="300" y="170" width="18" height="8" rx="3" fill="${INK}"/>
@@ -1763,9 +1837,9 @@ export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
   });
 }
 
-// The end of a kitchen: the family could not go on. No bodies and nothing frightening: the room at dusk, the table
+// The end of a kitchen: the family could not go on. No bodies and nothing frightening: the room in the pale morning light, the table
 // with empty bowls, and three small ghosts (dad, mum and the girl) that rise gently from their seats and fade.
-// Banh Mi and Poki slip out to the right, to the neighbours. Tap to skip; it ends by itself after a few seconds.
+// Banh Mi and Poki bolt out to the right, to the neighbours. Tap to skip; it ends by itself after a few seconds.
 export function playFarewell(host: HTMLElement, o: { day: number; reduced: boolean; decor?: Decor }): Promise<void> {
   D = o.decor ?? {};
   // One ghost: a single soft shape (a round head that widens a little into a wavy hem), two small hands,
@@ -1785,13 +1859,16 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
     </g></g>`;
   };
   const ghosts = ghost(88, 150, 1.4, 0.3) + ghost(272, 152, 1.28, 0.9) + ghost(180, 166, 0.98, 1.5); // dad, mum and the girl
-  const runner = (c: Cat, x: number, delay: number) => `<g class="d-run" style="--rd:${delay}s">${sittingCat(c, x, BED_Y - 6, 0, "calm")}</g>`;
+  // A cat sits, crouches, then turns and bolts off to the right in a gallop (two poses swapping, faster and faster).
+  const runner = (c: Cat, x: number, delay: number) =>
+    `<g style="--rd:${delay}s"><g class="d-flee-sit">${sittingCat(c, x, BED_Y - 6, 0, "sad")}</g>
+      <g class="d-flee-go"><g transform="translate(${x} ${BED_Y - 6}) scale(${1 + (c.size - 1) * 0.4})"><g class="d-flee-a">${runningCat(c, true)}</g><g class="d-flee-b">${runningCat(c, false)}</g></g></g></g>`;
   host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table d-px">
-    ${room(o.day, false, false)}
+    ${room(o.day, false, false, true)}
     ${tableShape(44, 316)}
     ${[112, 180, 248].map((x, i) => bowl(x, i % 2 ? "#F3A47E" : "#7FAECB", null)).join("")}
-    <rect width="360" height="300" fill="#1E2340" opacity="0.32"/>
-    ${runner(pokiCat(), 214, 0.5)}${runner(banhCat(), 252, 0.75)}
+    <rect width="360" height="300" fill="#5B6B8C" opacity="0.16"/>
+    ${runner(pokiCat(), 214, 0.75)}${runner(banhCat(), 252, 0.45)}
     ${ghosts}
   </g></svg>`;
   pixelScene(host.firstElementChild);
