@@ -982,7 +982,7 @@ function paintings() {
 }
 const ART = paintings();
 // Framed pictures on the wall between the lamp and mum. The first frame: Saigon by night (Landmark 81), Prague by day
-// (the astronomical clock), or the Mona Lisa. A second, smaller frame hangs below it to the left: Ninh Binh, The Scream,
+// (the astronomical clock), or the Mona Lisa. A second, smaller frame hangs below it to the left: The Scream,
 // The Starry Night, or an abstract Reddit poster.
 // Every picture is drawn for a 36 x 28 window whose corner is at 0, 0, and moved and scaled into its frame.
 const PICTURES: Record<string, string> = {
@@ -1030,6 +1030,7 @@ const PICTURES: Record<string, string> = {
     ${[[6, "#D9473F"], [10.4, "#3E6FB0"], [26.6, "#4FAE7B"]].map(([a, c]) => `<circle cx="${a}" cy="23" r="0.6" fill="#E3AE86"/><rect x="${+a - 0.6}" y="23.5" width="1.2" height="2" rx="0.5" fill="${c}"/>`).join("")}`,
   // The Mona Lisa, painted as mum. The key is still "meme": whoever bought the old cat meme has her now.
   meme: ART.mona,
+  // Ninh Binh is no longer sold, but whoever bought it still has it on the wall until they hang something else.
   // Ninh Binh: limestone hills, a slow river between rice fields, and a small boat with a rower in a straw hat.
   ninhbinh: `<rect width="36" height="28" fill="#CFE6EC"/><circle cx="29" cy="5" r="2.6" fill="#FBE9A6"/>
     <path d="M0 18 v-7 q3 -8 6.5 -1 q2 -6 5 1 q1.5 3 2.5 7 z" fill="#5F9A6E"/><path d="M19 18 q2 -12 6 -3 q2 -7 5.5 0 q2 -3 5.5 0 v3 z" fill="#4E8F5C"/>

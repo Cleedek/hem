@@ -2872,9 +2872,7 @@ button {
   margin-bottom: 10px;
 }
 .decor-head b { font-size: 16px; font-weight: 500; }
-.decor-opts { display: flex; flex-wrap: wrap; gap: 8px; }
-/* Four choices in a row would cut their names short on a phone: they go two by two. */
-.decor-opts:has(> .pill:nth-child(4)) > .pill { flex-basis: calc(50% - 4px); }
+.decor-opts { display: flex; gap: 8px; }
 .pill {
   flex: 1;
   min-width: 0;
@@ -2883,10 +2881,11 @@ button {
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 13px;
+  line-height: 1.15;
   color: var(--ink);
-  white-space: nowrap;
+  /* A long name, such as The Starry Night on a phone, goes onto two lines instead of being cut short. */
+  text-wrap: balance;
   overflow: hidden;
-  text-overflow: ellipsis;
   transition: transform 0.3s var(--spring), box-shadow 0.15s;
 }
 .pill:active { transform: scale(0.96); }

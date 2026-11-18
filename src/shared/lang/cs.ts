@@ -446,7 +446,6 @@ const dict: Dict = {
   "refill {0}": "náplň {0}",
   "Saigon": "Saigon",
   "Second picture": "Druhý obraz",
-  "Ninh Binh": "Ninh Binh",
   "The Scream": "Výkřik",
   "The Starry Night": "Hvězdná noc",
   "Reddit": "Reddit",
