@@ -2247,10 +2247,10 @@ button {
 .d-steam.s3 { animation-delay: 1.2s; }
 .d-flame {
   transform-origin: 50% 100%;
-  animation: d-flick 0.32s ease-in-out infinite alternate;
+  animation: d-flick 0.5s ease-in-out infinite alternate;
 }
-.d-flame.f1 { animation-duration: 0.27s; animation-delay: -0.1s; }
-.d-flame.f2 { animation-duration: 0.37s; animation-delay: -0.2s; }
+.d-flame.f1 { animation-duration: 0.43s; animation-delay: -0.1s; }
+.d-flame.f2 { animation-duration: 0.57s; animation-delay: -0.2s; }
 .d-steam { transform-origin: 50% 100%; }
 .d-lid {
   animation: d-lid 0.4s ease-in-out infinite alternate;
@@ -2872,7 +2872,9 @@ button {
   margin-bottom: 10px;
 }
 .decor-head b { font-size: 16px; font-weight: 500; }
-.decor-opts { display: flex; gap: 8px; }
+.decor-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Four choices in a row would cut their names short on a phone: they go two by two. */
+.decor-opts:has(> .pill:nth-child(4)) > .pill { flex-basis: calc(50% - 4px); }
 .pill {
   flex: 1;
   min-width: 0;

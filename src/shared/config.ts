@@ -80,9 +80,10 @@ export const CONFIG = {
   // They change nothing in the game, they only make the room nicer. The drawings are in src/client/dinner.ts.
   decor: {
     plant: { name: "Plant", options: { bamboo: { name: "Bamboo", price: 80_000 }, monstera: { name: "Monstera", price: 150_000 }, kumquat: { name: "Kumquat", price: 200_000 } } },
-    picture: { name: "Picture", options: { saigon: { name: "Saigon", price: 60_000 }, prague: { name: "Prague", price: 70_000 }, meme: { name: "Cat meme", price: 80_000 } } },
+    // "meme" and "dog" are the old keys of the Mona Lisa and The Scream, kept so the pictures players bought stay theirs.
+    picture: { name: "Picture", options: { saigon: { name: "Saigon", price: 60_000 }, prague: { name: "Prague", price: 70_000 }, meme: { name: "Mona Lisa", price: 80_000 } } },
     // A second, smaller frame that hangs below the first one, to its left.
-    picture2: { name: "Second picture", options: { ninhbinh: { name: "Ninh Binh", price: 60_000 }, dog: { name: "Dog meme", price: 80_000 }, reddit: { name: "Reddit", price: 90_000 } } },
+    picture2: { name: "Second picture", options: { ninhbinh: { name: "Ninh Binh", price: 60_000 }, dog: { name: "The Scream", price: 80_000 }, starry: { name: "The Starry Night", price: 85_000 }, reddit: { name: "Reddit", price: 90_000 } } },
     board: { name: "On the sideboard", options: { fish: { name: "Goldfish", price: 120_000 }, radio: { name: "Radio", price: 150_000 }, tv: { name: "TV", price: 250_000 } } },
     lamp: { name: "Lampshade", options: { enamel: { name: "Enamel", price: 70_000 }, paper: { name: "Paper", price: 90_000 }, rattan: { name: "Rattan", price: 110_000 } } },
     curtains: { name: "Curtains", options: { peach: { name: "Peach", price: 60_000 }, indigo: { name: "Indigo", price: 70_000 }, stripes: { name: "Stripes", price: 80_000 } } },

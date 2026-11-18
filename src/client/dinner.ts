@@ -168,6 +168,14 @@ export function pixelScene(svg: Element | null) {
   if (!svg || !pixelLook()) return;
   const vb = (svg.getAttribute("viewBox") ?? "0 0 360 300").trim().split(/[\s,]+/).map(Number) as [number, number, number, number];
   const parts = svg.matches(".d-px, .d-cook") ? [svg] : [...svg.querySelectorAll(".d-px, .d-cook")];
+  // The paintings on the wall (.d-fine) get a grid of half the size first, so more of their detail survives.
+  // A glint in an eye or the line of a nose is smaller than one square there and would come out as big as the eye,
+  // so it is left out, and the eyes grow a little to fill two squares by two. The second pass leaves them as they are.
+  for (const f of svg.querySelectorAll(".d-fine")) {
+    f.querySelectorAll(".d-glint").forEach((el) => el.remove());
+    f.querySelectorAll(".d-eyeball").forEach((el) => el.setAttribute("r", String(parseFloat(el.getAttribute("r") ?? "0") * 1.3)));
+    f.innerHTML = pixelate(f.innerHTML, { defs: SHADING, box: vb, cell: PXS / 2, cls: svg.getAttribute("class") ?? "d-svg" });
+  }
   for (const g of parts) g.innerHTML = pixelate(g.innerHTML, { defs: SHADING, box: vb, cell: PXS, cls: svg.getAttribute("class") ?? "d-svg" });
 }
 const pixelSvg = (svg: string) => {
@@ -838,8 +846,144 @@ function cornerPlant(kind: string | undefined) {
   </g>`;
 }
 
+// The three famous paintings, drawn in the game's own flat style. The people in them are drawn the way the family is
+// (see face() and person()): the Mona Lisa is mum and the man on the bridge in The Scream is dad.
+// In the pixel look a .d-glint (a glint in an eye, the line of a nose) is left out and a .d-eyeball grows a little: see pixelScene().
+function paintings() {
+  const star = ([x, y, r]: number[]) =>
+    `<circle cx="${x}" cy="${y}" r="${r * 2.3}" fill="#C9D6A0" opacity="0.32"/><circle cx="${x}" cy="${y}" r="${r * 1.45}" fill="#EEE6A0" opacity="0.85"/><circle cx="${x}" cy="${y}" r="${r * 0.85}" fill="#F6D65A"/><circle cx="${x}" cy="${y}" r="${r * 0.35}" fill="#FFF9DC"/>`;
+  // The Starry Night
+  const starryStars = [[3.6, 2.6, 0.8], [9.4, 1.8, 0.7], [14.6, 1.3, 0.65], [19.8, 2.1, 0.7], [24.8, 4.3, 0.9], [9.6, 6.8, 0.9], [2.6, 12.2, 0.75], [12.6, 14.4, 1.25], [27.8, 10.4, 0.75]];
+  const houses = [[10.8, 24, 2.4, 1.8], [13.8, 23.6, 2, 2.1], [20.8, 24, 2.6, 1.8], [24, 23.4, 2.2, 2.3], [27.4, 24.2, 2.6, 1.7], [30.8, 23.6, 2.2, 2.1], [33.6, 24.4, 2.6, 1.6], [15.6, 25.4, 2.4, 1.6], [22.4, 25.6, 2.6, 1.6], [28.8, 25.8, 2.4, 1.5]];
+  const village = `
+    ${[[11.8, 22.8, 2, 1.1], [26.2, 22.4, 2.4, 1.2], [32.4, 22.6, 2.2, 1], [21.2, 22.8, 1.6, 0.9]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#2C566C"/>`).join("")}
+    ${houses.map(([x, y, w, h], i) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${i % 3 === 1 ? "#5A6E9A" : "#3B5592"}"/><path d="M${x - 0.3} ${y} L${x + w / 2} ${y - 1} L${x + w + 0.3} ${y} z" fill="#22356A"/>${i % 2 ? "" : `<rect x="${x + w / 2 - 0.35}" y="${y + 0.5}" width="0.7" height="0.6" fill="#F4D451"/>`}`).join("")}
+    <rect x="17.6" y="22.6" width="2.8" height="2.8" fill="#C9D3E0"/><path d="M17.3 22.6 L19 21.4 L20.7 22.6 z" fill="#8E9CB4"/>
+    <path d="M18.5 22.6 L19.1 16 L19.7 22.6 z" fill="#D5DDE8"/>
+    <rect y="26.6" width="36" height="1.4" fill="#18285A"/>`;
+  const cypress = `<path d="M4 28 C3.6 24 5 21 4.6 17 C4.4 13 6 9 6.4 5 C6.6 3 7 1.4 7.4 0.4 C7.8 3 8.6 5.4 8.4 8.4 C9.6 10.6 9 13 10.4 15.6 C11.6 18.4 10.6 21 12 24 C12.6 25.6 12.4 27 12.6 28 Z" fill="#1C281E"/>
+    <path d="M7.2 3 C7 8 6 12 6.6 18 C7 22 6.4 25 6.8 28 M8.4 9 C9 13 8.4 17 9.4 21 C10 24 9.6 26 10.2 28 M5.6 14 C5.4 18 5.8 22 5.2 27" fill="none" stroke="#3A4A2C" stroke-width="0.5" stroke-linecap="round"/>
+    <path d="M6.2 9 C6.6 12 7.6 15 7.4 20 M9.8 16 C10.6 19 10.2 23 11.2 26" fill="none" stroke="#4A3B2A" stroke-width="0.4" stroke-linecap="round"/>`;
+  function starry() {
+    return `<rect width="36" height="28" fill="#203C8A"/>
+      <path d="M0 4.4 C4 2.6 8 5.6 12 4 M21 1.2 C24 0.4 26 2.2 28 1.4 M0 8.6 C3 7.6 5 9.4 8 8.4 M28 13.6 C31 13 33 14.2 36 13.6" stroke="#3F66B8" stroke-width="1" fill="none" stroke-linecap="round"/>
+      <path d="M-1 13.6 C5 10.6 9 15.2 14.6 12.8 C19.6 10.6 21.6 7 26.4 8.4 C30.4 9.6 31.4 13.4 37 11.6" stroke="#7E9CD6" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M-1 13.6 C5 10.6 9 15.2 14.6 12.8 C19.6 10.6 21.6 7 26.4 8.4 C30.4 9.6 31.4 13.4 37 11.6" stroke="#C9D7E6" stroke-width="0.9" fill="none" stroke-linecap="round"/>
+      <path d="M0 16.6 C6 14.8 12 17.4 18 15.4 C23 13.8 28 15.6 36 14.2" stroke="#5F82C8" stroke-width="1.4" fill="none"/>
+      <path d="M12.6 9.8 C12 5.8 17.6 3.8 20.4 6.6 C22.6 9 20.4 12 17.8 11 C16 10.2 16.4 8 18.2 8.2" stroke="#9DB6E4" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+      <path d="M13.8 9.4 C13.6 6.6 17.6 5.2 19.6 7.2" stroke="#E2E6CF" stroke-width="0.45" fill="none" stroke-linecap="round"/>
+      <path d="M21.6 13 C21.4 10.6 25 10 26 12 C26.8 13.8 24.6 14.8 23.6 13.6" stroke="#8FAADF" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      <circle cx="31.4" cy="4.8" r="4.4" fill="#E2DB8E" opacity="0.35"/><circle cx="31.4" cy="4.8" r="3.1" fill="#EFE4A0" opacity="0.75"/>
+      <circle cx="31.4" cy="4.8" r="2.2" fill="#F2C443"/><circle cx="32.3" cy="4.1" r="1.75" fill="#EFE4A0"/>
+      ${starryStars.map((s) => star(s)).join("")}
+      <path d="M20 21.4 C24 19 27 19.2 29.6 17.8 C31.6 16.8 33 16 36 16.4 V23 H20 Z" fill="#2E4C92"/>
+      <path d="M24 19.4 C27 18.2 30 18 33 17" stroke="#4C6EB4" stroke-width="0.6" fill="none"/>
+      <path d="M8 22.8 C12 21.2 16 21.8 20 21 C24 20.4 28 21.4 36 20.6 V28 H8 Z" fill="#253F80"/>
+      ${village}${cypress}`;
+  }
+  // people drawn the way the game draws its family
+  // Everything here is in the game's own units: a head of radius 16 with its middle at 0 0, the shoulders 23 under it.
+  // A painting then shrinks the whole person with one scale, so the eyes, cheeks, nose and mouth keep the game's proportions.
+  const R = 16, E = R * 0.4;
+  const eyes = (big = false) => `<circle class="d-eyeball" cx="${-E}" cy="0" r="${R * (big ? 0.17 : 0.125)}" fill="${INK}"/><circle class="d-eyeball" cx="${E}" cy="0" r="${R * (big ? 0.17 : 0.125)}" fill="${INK}"/>
+    <g class="d-glint"><circle cx="${-E + R * 0.05}" cy="${-R * 0.05}" r="${R * 0.045}" fill="#FFFFFF"/><circle cx="${E + R * 0.05}" cy="${-R * 0.05}" r="${R * 0.045}" fill="#FFFFFF"/></g>`;
+  const brows = `<path d="M${-E - 3} ${-R * 0.3} q3 -2.4 6 0 M${E - 3} ${-R * 0.3} q3 -2.4 6 0" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round" opacity="0.75"/>`;
+  const cheeks = `<circle cx="${-R * 0.6}" cy="${R * 0.34}" r="${R * 0.2}" fill="#E58F86" opacity="0.45"/><circle cx="${R * 0.6}" cy="${R * 0.34}" r="${R * 0.2}" fill="#E58F86" opacity="0.45"/>`;
+  const nose = `<path class="d-glint" d="M-0.5 ${R * 0.1} q${R * 0.16} ${R * 0.2} ${-R * 0.02} ${R * 0.27}" fill="none" stroke="#B9805C" stroke-width="1.4" stroke-linecap="round"/>`;
+  const torso = (sh: number, top: number, bottom: number, waist = 4.5) => `M${-sh + waist} ${bottom} L${-sh} ${top + 13} a13 13 0 0 1 13 -13 h${2 * sh - 26} a13 13 0 0 1 13 13 L${sh - waist} ${bottom} z`;
+  const place = (x: number, y: number, s: number, inner: string) => `<g transform="translate(${x} ${y}) scale(${s})" style="transform-box:view-box">${inner}</g>`;
+
+  // Mona Lisa, painted as mum
+  // Mum from the game (her skin, her long dark hair with the fringe swept to one side) sits as in the original:
+  // the body turned three quarters to her right (our left), the face turned back to us, the shoulders sloping,
+  // her right hand on the arm of the chair and the left one laid over its wrist. The figure makes the same pyramid.
+  const MUM = { skin: "#E3AE86", neck: "#CF9A71", hair: "#2B2326", hairLight: "#4A3D40", dress: "#3B3A22", dressLine: "#56532F", sleeve: "#8A6A30", sleeveDark: "#6E5226", chair: "#5A3A1E" };
+  function monaMum() {
+    const c = MUM, r = R, fx = -2.2; // the face is turned a little to her right, so the eyes, nose and mouth sit a little to our left
+    const hand = `color-mix(in srgb, ${c.skin} 94%, #8A5A3C)`;
+    return `
+      <path d="M${-r - 4} ${r + 14} v${-(r + 14)} a${r + 4} ${r + 4} 0 0 1 ${2 * r + 8} 0 v${r + 14} z" fill="${c.hair}"/>
+      <path d="M-44 96 L-38 46 Q-35 30 -19 26 L14 22 Q29 21 33 35 L40 96 Z" fill="${c.dress}"/>
+      <path d="M-30 44 Q-28 60 -24 70 M24 38 Q27 54 26 66" stroke="${c.dressLine}" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <rect x="-5.5" y="8" width="11" height="20" fill="${c.neck}"/>
+      <path d="M-19 26 Q-5 41 14 22 Z" fill="${c.skin}"/>
+      <path d="M-19 26 Q-5 41 14 22" fill="none" stroke="#6E5A2A" stroke-width="1.6"/>
+      <path d="M-36 42 Q-42 56 -28 63" stroke="${c.sleeve}" stroke-width="11" fill="none" stroke-linecap="round"/>
+      <path d="M31 34 Q38 50 24 59 Q8 63 -6 60" stroke="${c.sleeve}" stroke-width="11" fill="none" stroke-linecap="round"/>
+      <path d="M31 38 Q35 50 24 56" stroke="${c.sleeveDark}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.7"/>
+      <rect x="-52" y="64" width="34" height="8" rx="4" fill="${c.chair}"/>
+      <ellipse cx="-19" cy="63" rx="8.5" ry="5" fill="${hand}"/>
+      <ellipse cx="-8" cy="60" rx="9" ry="5" fill="${c.skin}"/>
+      <path d="M-12 62 l-1.5 2.6 M-8 62.6 l-1 2.8 M-4 62.4 l-0.6 2.8" stroke="${hand}" stroke-width="1" stroke-linecap="round"/>
+      <circle cx="0" cy="0" r="${r}" fill="${c.skin}"/>
+      <path d="M${-r - 1} 0 a${r + 1} ${r + 1} 0 0 1 ${2 * r + 2} 0 q${-r * 0.5} ${-r * 0.75} ${-(r + 1)} ${-r * 0.45} q${-r * 0.6} ${r * 0.1} ${-(r + 1)} ${r * 0.45} z" fill="${c.hair}"/>
+      <path d="M${-r * 0.2} ${-r * 0.86} q${r * 0.3} ${r * 0.1} ${r * 0.55} ${r * 0.4}" stroke="${c.hairLight}" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <g transform="translate(${fx} 0)">${cheeks}${eyes()}${brows}${nose}
+        <path d="M${-R * 0.2} ${R * 0.56} q${R * 0.2} ${R * 0.13} ${R * 0.4} 0" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/></g>`;
+  }
+  // The land behind her, as in the original: a winding road on the left, a bridge on the right,
+  // and the horizon on the right a little higher than on the left, at the height of her eyes.
+  const MONA_LAND = `<rect width="36" height="28" fill="#B4BE9C"/><rect width="36" height="5" fill="#C9CFAE"/>
+    <path d="M0 12 V7.4 L1.6 6.2 L2.8 7.6 L4 5.6 L5.6 7.2 L7 6.2 L8.6 8.2 L10 7.4 L11.6 9.6 L12.4 12 Z" fill="#8FA29A"/>
+    <path d="M23.6 9.6 L25 6.8 L26.6 7.6 L28 4.8 L29.6 6.2 L31 4 L32.6 5.8 L34 4.8 L36 6.2 V9.6 Z" fill="#8FA29A"/>
+    <rect x="0" y="11.2" width="12.4" height="1.2" fill="#A2B6AE"/><rect x="23" y="9.4" width="13" height="1.4" fill="#A2B6AE"/>
+    <path d="M0 12.2 C3 11.4 8 11.6 12.4 12.4 V18 H0 Z" fill="#7F8656"/><path d="M23 10.8 C27 10.2 32 10.8 36 10.4 V17 H23 Z" fill="#7F8656"/>
+    <path d="M1.4 17.4 C4 16.2 7.4 16.4 6.2 15 C5.2 13.8 8.2 13.2 10.2 12.6" stroke="#C7A46A" stroke-width="0.8" fill="none" stroke-linecap="round"/>
+    <path d="M27 14 q1 -1.2 2 0 q1 -1.2 2 0 q1 -1.2 2 0" stroke="#B8A070" stroke-width="0.7" fill="none"/>
+    <path d="M0 18 C4 17 8 17.6 12 17.2 V28 H0 Z M24 16.2 C28 16.6 32 15.8 36 16.6 V28 H24 Z" fill="#7A5A34"/>`;
+  const mona = MONA_LAND + place(17.6, 7.2, 0.3, monaMum());
+
+  // The Scream: bolder bands, and the screamer drawn like the family
+  const SC = { sky: "#E5552E", red: "#C8361F", orange: "#F07A2E", yellow: "#FFC04A", cream: "#FFE09A", fjord: "#23408A", fjordLine: "#5B7ED0", shore: "#1E2450", hills: "#3F7A5E", hillsLine: "#62A07E", deck: "#C9813F", deckLine: "#A8662F", rail: "#5A2E16", railLight: "#F2A055", men: "#26223A" };
+  const railY = (x: number) => 8.2 + x * 16 / 36;
+  function screamBg(c = SC) {
+    const posts = [3, 6, 9, 21, 24, 27, 30, 33].map((x) => `<path d="M${x} ${railY(x) + 0.6} v2.6" stroke="${c.rail}" stroke-width="0.7"/>`).join("");
+    return `<rect width="36" height="28" fill="${c.sky}"/>
+      <path d="M0 0 H36 V2.4 C29 4.2 22 0.8 14 2.8 C8 4.2 4 2 0 3 Z" fill="${c.red}"/>
+      <path d="M0 3.6 C7 2.4 12 5.4 20 3.8 C27 2.4 31 5.4 36 4 V6.6 C30 8 26 5.2 19 6.8 C11 8.4 6 5.8 0 7 Z" fill="${c.orange}"/>
+      <path d="M0 7.6 C7 6.6 13 9 21 7.6 C28 6.4 32 8.8 36 8 V9.8 C30 10.6 26 9 20 10 C12 11.2 6 9.4 0 10.4 Z" fill="${c.yellow}"/>
+      <path d="M0 8.6 C7 7.8 13 10 21 8.8 C28 7.8 32 9.6 36 9" stroke="${c.cream}" stroke-width="0.8" fill="none"/>
+      <path d="M4 11 C11 10.2 18 11.2 24 10.7 C28 10.4 31 10.8 33 11.3 C29 12.4 27 14 25 16 C22.4 18.6 19 19.6 15.6 18.8 C11.6 17.8 8.6 15 4 14 Z" fill="${c.fjord}"/>
+      <path d="M8 12.6 C13 11.8 19 12.6 24 12 M11 14.8 C15 15.6 20 14.6 23 13.6 M14 17 C17 17.6 20.4 16.6 22.6 15.2" stroke="${c.fjordLine}" stroke-width="0.9" fill="none" stroke-linecap="round"/>
+      <path d="M3 10.9 C10 10 18 10.6 26 10.2 C30 10 32 10.4 34 11 C28 11.4 18 11.6 3 11.9 Z" fill="${c.shore}"/>
+      <path d="M24.6 13.6 C27.4 11.8 31 11.2 36 11.4 V28 H22 C24.4 24 22.6 18 24.6 13.6 Z" fill="${c.hills}"/>
+      <path d="M27.4 13 C26 17 27 21 25.8 26 M31 12.4 C29.6 16.6 30.6 21 29.6 26 M34.4 12 C33 16 34 20 33 25" stroke="${c.hillsLine}" stroke-width="0.9" fill="none" stroke-linecap="round"/>
+      <path d="M0 8.2 L36 24.2 V28 H0 Z" fill="${c.deck}"/>
+      <path d="M0 13 L34 28 M0 17.4 L24 28 M0 22 L13 28" stroke="${c.deckLine}" stroke-width="0.8"/>
+      ${posts}
+      <path d="M0 10 L36 26" stroke="${c.railLight}" stroke-width="1"/>
+      <path d="M0 8.2 L36 24.2" stroke="${c.rail}" stroke-width="1.8"/>
+      <path d="M0 11.6 L36 27.6" stroke="${c.rail}" stroke-width="0.8"/>
+      <path d="M1.2 15 V9.8 q0 -0.9 0.75 -0.9 q0.75 0 0.75 0.9 V15 Z M3.4 15.6 V10.6 q0 -0.9 0.7 -0.9 q0.7 0 0.7 0.9 V15.6 Z" fill="${c.men}"/>
+      <path d="M1.1 9 h1.7 M3.3 9.8 h1.6" stroke="${c.men}" stroke-width="0.6"/>`;
+  }
+  // The screamer is dad from the game: his shaved head, his short beard and his glasses, the hands pressed to the cheeks,
+  // the eyes wide and the mouth a tall O. As in the original he stands low in the middle, a thin neck under a long head,
+  // the elbows down and the forearms up to the face, in a dark coat.
+  function screamer({ skin = "#F3CFB8", coat = "#2A2340", sleeve = "#3A3256" } = {}) {
+    const sh = 19, top = R + 14; // the shoulders sit lower than at the table: the neck shows
+    const hand = `color-mix(in srgb, ${skin} 74%, #8A5A3C)`;
+    const neck = `color-mix(in srgb, ${skin} 84%, #8A5A3C)`;
+    return `
+      <rect x="-4.5" y="10" width="9" height="${top - 8}" fill="${neck}"/>
+      <path d="${torso(sh, top, 150, 1)}" fill="${coat}"/>
+      <path d="M-10 ${top + 1} L0 ${top + 9} L10 ${top + 1}" fill="none" stroke="${sleeve}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M${-sh + 5} ${top + 8} L${-sh - 4} ${top + 30} L${-R * 0.9} ${R * 0.55} M${sh - 5} ${top + 8} L${sh + 4} ${top + 30} L${R * 0.9} ${R * 0.55}" stroke="${sleeve}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <ellipse cx="0" cy="0" rx="${R * 0.9}" ry="${R * 1.1}" fill="${skin}"/>
+      <path d="M${-R * 0.86} ${-R * 0.34} a${R * 0.86} ${R} 0 0 1 ${R * 1.72} 0 q${-R * 0.86} ${-R * 0.6} ${-R * 1.72} 0 z" fill="#8A7466" opacity="0.4" class="d-glint"/>
+      <path d="M${-R * 0.9} 2 a${R * 0.9} ${R * 1.1} 0 0 0 ${R * 1.8} 0 q${-R * 0.1} ${R * 0.42} ${-R * 0.44} ${R * 0.46} q${-R * 0.46} ${-R * 0.18} ${-R * 0.92} 0 q${-R * 0.34} 0 ${-R * 0.44} ${-R * 0.46} z" fill="#A88A76"/>
+      ${eyes(true)}
+      <g fill="none" stroke="${INK}" stroke-width="1.4"><circle cx="${-E}" cy="0" r="${R * 0.3}"/><circle cx="${E}" cy="0" r="${R * 0.3}"/><path d="M${-E + R * 0.3} 0 h${2 * E - R * 0.6}"/></g>
+      <ellipse cx="0" cy="${R * 0.6}" rx="${R * 0.17}" ry="${R * 0.3}" fill="#6A2A2A"/>
+      <ellipse cx="${-R * 0.88}" cy="${R * 0.2}" rx="5" ry="8" fill="${hand}"/><ellipse cx="${R * 0.88}" cy="${R * 0.2}" rx="5" ry="8" fill="${hand}"/>`;
+  }
+  const scream = screamBg() + place(15.4, 14.2, 0.34, screamer());
+  return { starry: starry(), scream, mona };
+}
+const ART = paintings();
 // Framed pictures on the wall between the lamp and mum. The first frame: Saigon by night (Landmark 81), Prague by day
-// (the astronomical clock), or a printed cat meme. A second, smaller frame hangs below it to the left: Ninh Binh, a dog meme, or an abstract Reddit poster.
+// (the astronomical clock), or the Mona Lisa. A second, smaller frame hangs below it to the left: Ninh Binh, The Scream,
+// The Starry Night, or an abstract Reddit poster.
 // Every picture is drawn for a 36 x 28 window whose corner is at 0, 0, and moved and scaled into its frame.
 const PICTURES: Record<string, string> = {
   // Saigon at night: Landmark 81, the stepped tower with its spire, lit from inside, the lower towers around it,
@@ -884,15 +1028,8 @@ const PICTURES: Record<string, string> = {
     <rect y="22" width="36" height="6" fill="#D6C7AE"/>
     <path d="M0 23.6 h36 M0 25.6 h36" stroke="#C2B196" stroke-width="0.35"/><path d="M3 22 v1.6 M9 22 v1.6 M15 22 v1.6 M21 22 v1.6 M27 22 v1.6 M33 22 v1.6 M6 23.6 v2 M12 23.6 v2 M18 23.6 v2 M24 23.6 v2 M30 23.6 v2" stroke="#C2B196" stroke-width="0.35"/>
     ${[[6, "#D9473F"], [10.4, "#3E6FB0"], [26.6, "#4FAE7B"]].map(([a, c]) => `<circle cx="${a}" cy="23" r="0.6" fill="#E3AE86"/><rect x="${+a - 0.6}" y="23.5" width="1.2" height="2" rx="0.5" fill="${c}"/>`).join("")}`,
-  meme: `<rect width="36" height="28" fill="#DCEBF6"/>
-    <path d="M9 28 q-1 -12 9 -12 q10 0 9 12 z" fill="#F3A47E"/>
-    <path d="M10.5 10 l1 -6.5 l5 4 z M25.5 10 l-1 -6.5 l-5 4 z" fill="#F3A47E"/>
-    <circle cx="18" cy="13" r="8" fill="#F3A47E"/><path d="M14 8 l1.5 3 M18 7.5 v3 M22 8 l-1.5 3" stroke="#D9824F" stroke-width="1"/>
-    <path d="M12.6 12 l3.4 1.2 M23.4 12 l-3.4 1.2" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>
-    <circle cx="14.8" cy="14.4" r="1" fill="${INK}"/><circle cx="21.2" cy="14.4" r="1" fill="${INK}"/>
-    <path d="M17.2 16.6 h1.6 l-0.8 0.9 z" fill="#C8605A"/><path d="M15.6 19.6 q2.4 -1.8 4.8 0" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>
-    <rect x="4" y="1.5" width="28" height="3.4" rx="1" fill="#FFFFFF"/><path d="M6 3.2 h9 M17 3.2 h5 M24 3.2 h6" stroke="${INK}" stroke-width="1.6"/>
-    <rect x="6" y="23" width="24" height="3.4" rx="1" fill="#FFFFFF"/><path d="M8 24.7 h6 M16 24.7 h12" stroke="${INK}" stroke-width="1.6"/>`,
+  // The Mona Lisa, painted as mum. The key is still "meme": whoever bought the old cat meme has her now.
+  meme: ART.mona,
   // Ninh Binh: limestone hills, a slow river between rice fields, and a small boat with a rower in a straw hat.
   ninhbinh: `<rect width="36" height="28" fill="#CFE6EC"/><circle cx="29" cy="5" r="2.6" fill="#FBE9A6"/>
     <path d="M0 18 v-7 q3 -8 6.5 -1 q2 -6 5 1 q1.5 3 2.5 7 z" fill="#5F9A6E"/><path d="M19 18 q2 -12 6 -3 q2 -7 5.5 0 q2 -3 5.5 0 v3 z" fill="#4E8F5C"/>
@@ -901,18 +1038,10 @@ const PICTURES: Record<string, string> = {
     <path d="M0 21 h36 M0 24.5 h36" stroke="#AEBB4E" stroke-width="0.7"/>
     <path d="M13 18 C19 20 9 23 15 28 H27 C19 24 29 21 21 18 Z" fill="#6FB6C9"/>
     <path d="M15 24 h6.5 l-1.2 1.6 h-4.1 z" fill="#6A4A3C"/><path d="M17.2 23.9 v-1.6" stroke="${INK}" stroke-width="0.8"/><path d="M15.6 22.3 l1.6 -1.6 l1.6 1.6 z" fill="#E6D3A3"/>`,
-  // A dog meme: a tan dog giving a sideways look, with a caption above and below.
-  dog: `<rect width="36" height="28" fill="#F6E3B4"/>
-    <path d="M8 28 q-1 -11 10 -11 q11 0 10 11 z" fill="#E0A458"/>
-    <path d="M9.4 8.6 l-1.4 -6.2 l6.2 3.2 z M26.6 8.6 l1.4 -6.2 l-6.2 3.2 z" fill="#C98842"/>
-    <ellipse cx="18" cy="13.4" rx="9.4" ry="8.4" fill="#E0A458"/>
-    <path d="M10.4 15 q1.6 7 7.6 7 q6 0 7.6 -7 q-3.4 -2.6 -7.6 2.2 q-4.2 -4.8 -7.6 -2.2 z" fill="#FBF3DF"/>
-    <ellipse cx="13.8" cy="11.6" rx="1.9" ry="1.5" fill="#FFFFFF"/><ellipse cx="22.2" cy="11.6" rx="1.9" ry="1.5" fill="#FFFFFF"/>
-    <circle cx="14.8" cy="11.8" r="1" fill="${INK}"/><circle cx="23.2" cy="11.8" r="1" fill="${INK}"/>
-    <path d="M11.6 9.4 q2.2 -1.4 4.4 -0.2 M20 9.2 q2.2 -1.2 4.4 0.2" fill="none" stroke="#8A5A33" stroke-width="0.9" stroke-linecap="round"/>
-    <ellipse cx="18" cy="16.4" rx="1.7" ry="1.2" fill="${INK}"/><path d="M18 17.6 v1.4 M15.6 19.8 q2.4 1.4 4.8 0" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>
-    <rect x="4" y="1" width="28" height="3.2" rx="1" fill="#FFFFFF"/><path d="M6 2.6 h5 M13 2.6 h9 M24 2.6 h6" stroke="${INK}" stroke-width="1.5"/>
-    <rect x="8" y="23.6" width="20" height="3.2" rx="1" fill="#FFFFFF"/><path d="M10 25.2 h9 M21 25.2 h5" stroke="${INK}" stroke-width="1.5"/>`,
+  // The Scream, with dad on the bridge. The key is still "dog": whoever bought the old dog meme has it now.
+  dog: ART.scream,
+  // The Starry Night: the cypress, the swirls of wind, the moon and the stars over the village with its spire.
+  starry: ART.starry,
   // An abstract poster in Reddit's orange: a round white head with two eyes and an antenna, cut into plain shapes.
   reddit: `<rect width="36" height="28" fill="#FF5A1F"/><circle cx="6" cy="23" r="9" fill="#FF7A45"/><rect x="26" y="0" width="10" height="10" fill="#E8431A"/>
     <ellipse cx="18" cy="16.5" rx="10" ry="7.4" fill="#FBF9F5"/>
@@ -928,8 +1057,8 @@ function framed(id: string, kind: string | undefined, x: number, y: number, k: n
   const h = 28 * k;
   return `<rect x="${x - 2.5}" y="${y - 1.5}" width="${w + 8}" height="${h + 8}" rx="5" fill="${INK}" opacity="0.1"/>
     <rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="5" fill="#FBF9F5"/>
-    <clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5"/></clipPath>
-    <g clip-path="url(#${id})"><g transform="translate(${x} ${y}) scale(${k})" style="transform-box:view-box">${art}</g></g>`;
+    <g class="d-fine"><clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5"/></clipPath>
+    <g clip-path="url(#${id})"><g transform="translate(${x} ${y}) scale(${k})" style="transform-box:view-box">${art}</g></g></g>`;
 }
 const wallPicture = () => framed("d-pic", D.picture, 215, 52, 1) + framed("d-pic2", D.picture2, 197, 97, 0.72);
 
@@ -1383,6 +1512,7 @@ function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, f
   if (!fed) return `${sittingCat(c, x - (flip ? -5 : 5), y, delay, "sad")}<g ${at}><ellipse cx="28" cy="0.3" rx="10" ry="1.4" fill="${INK}" opacity="0.12"/>${dish}</g>`;
   // The head is the same one the cat has when it sits and looks at us (same ears, same markings), bowed over
   // the bowl with its eyes shut: the chin and the muzzle dip behind the rim, and show when it lifts its head to chew.
+  // The neck sits behind the body and moves with the head, so the line of the back runs on into the head.
   const headD = "M-11.5 -29 C-11.5 -36 -6 -39.5 0 -39.5 C6 -39.5 11.5 -36 11.5 -29 C11.5 -23.5 6.5 -20.5 0 -20.5 C-6.5 -20.5 -11.5 -23.5 -11.5 -29 Z";
   const ear = (side: 1 | -1) => {
     const tip = -36 - c.ears;
@@ -1395,6 +1525,7 @@ function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, f
     <ellipse cx="7" cy="0.3" rx="27" ry="2.1" fill="${INK}" opacity="0.13"/>
     <g class="d-tail" style="transform-origin:100% 100%"><path d="M-13.5 -10 C-21 -11 -25 -20 -19.5 -27" fill="none" stroke="${c.fur}" stroke-width="3.8" stroke-linecap="round"/><circle cx="-19.5" cy="-27" r="2" fill="${c.tailTip}"/></g>
     <ellipse cx="-8" cy="-8.5" rx="9" ry="8.5" fill="${c.fur}"/>
+    <g class="d-nibble" style="animation-delay:${delay}s"><path d="M1 -15 C5 -18.6 11 -20.2 17.2 -18.2 L20 -7 L15 -4.5 L4 -9 Z" fill="${c.fur}"/></g>
     <path d="${bodyD}" fill="${c.fur}"/>
     <clipPath id="${clip}"><path d="${bodyD}"/></clipPath>
     <g clip-path="url(#${clip})"><g transform="translate(-3 -4)">${c.sleepBody}</g><path d="${bodyD}" fill="url(#d-low)"/></g>
@@ -1403,7 +1534,6 @@ function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, f
     <ellipse cx="9.6" cy="-1.4" rx="3.5" ry="1.8" fill="${c.chest}"/><ellipse cx="14.4" cy="-1.3" rx="3.3" ry="1.7" fill="${c.chest}"/>
     <path d="M21.5 -6.6 q6.5 -5.6 13 0 z" fill="#9C6B43"/>${[[25, -7.8], [28, -8.8], [31, -7.6], [28.6, -6.8]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.9" fill="#7A5034"/>`).join("")}
     <g class="d-nibble" style="animation-delay:${delay}s">
-      <path d="M4 -16.8 C9 -18.6 13.5 -19.4 17.5 -17 L18.5 -10 L8 -11.5 Z" fill="${c.fur}"/>
       <g style="transform-box:view-box" transform="translate(23 -11.6) rotate(10) scale(0.8) translate(0 30)">
       ${ear(-1)}${ear(1)}
       <path d="${headD}" fill="${c.fur}"/>
@@ -1741,17 +1871,15 @@ export function cookShot(day: number) {
     const d = i % 2 ? -1 : 1;
     return `<path d="M300 ${y} c${4 * d} 1 ${7 * d} 6 ${6 * d} 14 c${-2 * d} -3 ${-5 * d} -8 ${-6 * d} -14 z" fill="#D9412F"/><path d="M300 ${y} l${2 * d} -2" stroke="#4FAE7B" stroke-width="2" stroke-linecap="round"/>`;
   }).join("");
-  // Gas flames on a high heat: a blue teardrop with a pale core, each flickering on its own. The ones in the middle hit
-  // the bottom of the pan; the outer ones are taller and lean out, so they lick up round its sides, and where they do
-  // (starved of air against the metal) their tips turn a little orange.
+  // Gas flames on a steady heat: a blue teardrop with a pale core, each flickering on its own. The ones in the middle hit
+  // the bottom of the pan; the outer ones are a little taller and lean out, so they just lick its rim.
   const flame = [132, 144, 156, 168, 180, 192, 204, 216, 228]
     .map((x, i) => {
-      const d = (x - 180) / 48, h = 16 + 30 * Math.abs(d) ** 1.4, w = 5.5, tx = x + d * 32, b = 186;
+      const d = (x - 180) / 48, h = 13.5 + 10.8 * Math.abs(d) ** 1.4, w = 5, tx = x + d * 12.6, b = 186;
       const body = `M${x - w} ${b} C${x - w} ${b - h * 0.5} ${tx - 2} ${b - h * 0.75} ${tx} ${b - h} C${tx + 2} ${b - h * 0.7} ${x + w} ${b - h * 0.45} ${x + w} ${b} z`;
-      const ch = h * 0.42, cx = x + d * 32 * 0.42;
+      const ch = h * 0.42, cx = x + d * 12.6 * 0.42;
       const core = `M${x - 2.4} ${b} C${x - 2.4} ${b - ch * 0.5} ${cx - 1} ${b - ch * 0.8} ${cx} ${b - ch} C${cx + 1} ${b - ch * 0.75} ${x + 2.4} ${b - ch * 0.45} ${x + 2.4} ${b} z`;
-      const tip = Math.abs(d) > 0.6 ? `<path d="M${tx - d * 5 - 2.5} ${b - h * 0.72} Q${tx - 1} ${b - h * 0.86} ${tx} ${b - h} Q${tx + 1.5} ${b - h * 0.84} ${tx - d * 5 + 2.5} ${b - h * 0.7} z" fill="#F39A4A"/>` : "";
-      return `<g class="d-flame f${i % 3}"><path d="${body}" fill="#3E9BE0"/>${tip}<path d="${core}" fill="#CFE9FF"/></g>`;
+      return `<g class="d-flame f${i % 3}"><path d="${body}" fill="#3E9BE0"/><path d="${core}" fill="#CFE9FF"/></g>`;
     })
     .join("");
   const grate = [120, 152, 204, 236].map((x) => `<rect x="${x}" y="176" width="5" height="10" rx="1.5" fill="#2E2E33"/>`).join("");
@@ -1786,7 +1914,7 @@ export function cookShot(day: number) {
     <rect x="296" y="176" width="26" height="30" rx="6" fill="#4FAE7B"/><rect x="300" y="170" width="18" height="8" rx="3" fill="${INK}"/>
     <rect x="92" y="190" width="176" height="26" rx="8" fill="${INK}"/>
     <circle cx="112" cy="203" r="5" fill="#8E887E"/><circle cx="248" cy="203" r="5" fill="#8E887E"/>
-    <ellipse cx="180" cy="182" rx="74" ry="7" fill="#3E9BE0" opacity="0.3"/>
+    <ellipse cx="180" cy="183" rx="62" ry="5" fill="#3E9BE0" opacity="0.25"/>
     ${flame}
     <rect x="130" y="185" width="100" height="5" rx="2.5" fill="#55555C"/>
     ${grate}
