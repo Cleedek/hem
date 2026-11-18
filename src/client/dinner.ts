@@ -1402,7 +1402,9 @@ function eatingCat(c: Cat, x: number, y: number, flip: boolean, delay: number, f
     <rect x="6.2" y="-9.5" width="4.6" height="8.6" rx="2.3" fill="${c.fur}"/>
     <ellipse cx="9.6" cy="-1.4" rx="3.5" ry="1.8" fill="${c.chest}"/><ellipse cx="14.4" cy="-1.3" rx="3.3" ry="1.7" fill="${c.chest}"/>
     <path d="M21.5 -6.6 q6.5 -5.6 13 0 z" fill="#9C6B43"/>${[[25, -7.8], [28, -8.8], [31, -7.6], [28.6, -6.8]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="0.9" fill="#7A5034"/>`).join("")}
-    <g class="d-nibble" style="animation-delay:${delay}s"><g style="transform-box:view-box" transform="translate(23 -11.6) rotate(10) scale(0.8) translate(0 30)">
+    <g class="d-nibble" style="animation-delay:${delay}s">
+      <path d="M4 -16.8 C9 -18.6 13.5 -19.4 17.5 -17 L18.5 -10 L8 -11.5 Z" fill="${c.fur}"/>
+      <g style="transform-box:view-box" transform="translate(23 -11.6) rotate(10) scale(0.8) translate(0 30)">
       ${ear(-1)}${ear(1)}
       <path d="${headD}" fill="${c.fur}"/>
       ${c.head}
@@ -1729,7 +1731,7 @@ function dinnerShot(o: DinnerOpts) {
 
 // Which evenings the stove shows a wok (the rest, a pot of rice). The kitchen sound follows it.
 export const cooksInWok = (day: number) => day % 3 === 1;
-function cookShot(day: number) {
+export function cookShot(day: number) {
   // A close look at the stove: tiles on the wall down to the worktop, a wooden spoon and a slotted spatula on a rail,
   // a string of red chillies and a head of garlic, and the pot of rice or a wok on the gas.
   // The pot stands on the prongs of the grate; the blue flames burn in the gap underneath it.
@@ -1739,9 +1741,18 @@ function cookShot(day: number) {
     const d = i % 2 ? -1 : 1;
     return `<path d="M300 ${y} c${4 * d} 1 ${7 * d} 6 ${6 * d} 14 c${-2 * d} -3 ${-5 * d} -8 ${-6 * d} -14 z" fill="#D9412F"/><path d="M300 ${y} l${2 * d} -2" stroke="#4FAE7B" stroke-width="2" stroke-linecap="round"/>`;
   }).join("");
-  // Gas flames: a blue teardrop with a pale core, each flickering on its own.
-  const flame = [138, 150, 162, 174, 186, 198, 210, 222]
-    .map((x, i) => `<g class="d-flame f${i % 3}"><path d="M${x} 185 q-4.5 -5 0 -12 q4.5 7 0 12 z" fill="#3E9BE0"/><path d="M${x} 185 q-2 -2.5 0 -6 q2 3.5 0 6 z" fill="#CFE9FF"/></g>`)
+  // Gas flames on a high heat: a blue teardrop with a pale core, each flickering on its own. The ones in the middle hit
+  // the bottom of the pan; the outer ones are taller and lean out, so they lick up round its sides, and where they do
+  // (starved of air against the metal) their tips turn a little orange.
+  const flame = [132, 144, 156, 168, 180, 192, 204, 216, 228]
+    .map((x, i) => {
+      const d = (x - 180) / 48, h = 16 + 30 * Math.abs(d) ** 1.4, w = 5.5, tx = x + d * 32, b = 186;
+      const body = `M${x - w} ${b} C${x - w} ${b - h * 0.5} ${tx - 2} ${b - h * 0.75} ${tx} ${b - h} C${tx + 2} ${b - h * 0.7} ${x + w} ${b - h * 0.45} ${x + w} ${b} z`;
+      const ch = h * 0.42, cx = x + d * 32 * 0.42;
+      const core = `M${x - 2.4} ${b} C${x - 2.4} ${b - ch * 0.5} ${cx - 1} ${b - ch * 0.8} ${cx} ${b - ch} C${cx + 1} ${b - ch * 0.75} ${x + 2.4} ${b - ch * 0.45} ${x + 2.4} ${b} z`;
+      const tip = Math.abs(d) > 0.6 ? `<path d="M${tx - d * 5 - 2.5} ${b - h * 0.72} Q${tx - 1} ${b - h * 0.86} ${tx} ${b - h} Q${tx + 1.5} ${b - h * 0.84} ${tx - d * 5 + 2.5} ${b - h * 0.7} z" fill="#F39A4A"/>` : "";
+      return `<g class="d-flame f${i % 3}"><path d="${body}" fill="#3E9BE0"/>${tip}<path d="${core}" fill="#CFE9FF"/></g>`;
+    })
     .join("");
   const grate = [120, 152, 204, 236].map((x) => `<rect x="${x}" y="176" width="5" height="10" rx="1.5" fill="#2E2E33"/>`).join("");
   const pan = cooksInWok(day);
@@ -1768,14 +1779,14 @@ function cookShot(day: number) {
     <path d="M82 30 v22" stroke="#55555C" stroke-width="3.5" stroke-linecap="round"/><rect x="74" y="50" width="16" height="24" rx="3" fill="#77777F"/>
     <path d="M78 55 v14 M82 55 v14 M86 55 v14" stroke="#9C9CA3" stroke-width="2" stroke-linecap="round"/>
     <path d="M300 30 v52" stroke="#9A7B52" stroke-width="2"/>${chillies}
-    <path d="M326 30 v12" stroke="#9A7B52" stroke-width="2"/><path d="M326 42 q-10 2 -10 12 q0 8 10 8 q10 0 10 -8 q0 -10 -10 -12 z" fill="#F3EBDD"/>
-    <path d="M326 44 v16 M321 47 q-2 6 1 12 M331 47 q2 6 -1 12" stroke="#D8CDB8" stroke-width="1.4" fill="none"/>
+    <path d="M326 30 v12" stroke="#9A7B52" stroke-width="2"/><g class="d-obj"><path d="M326 42 q-10 2 -10 12 q0 8 10 8 q10 0 10 -8 q0 -10 -10 -12 z" fill="#FFFFFF"/>
+    <path d="M326 44 v16 M321 47 q-2 6 1 12 M331 47 q2 6 -1 12" stroke="#CDBFA6" stroke-width="1.4" fill="none"/></g>
     <rect y="206" width="360" height="94" fill="#CDAF7E"/><rect y="206" width="360" height="8" fill="#B8956A"/>
     <rect x="20" y="170" width="40" height="36" rx="8" fill="#FBF9F5"/><rect x="26" y="164" width="28" height="8" rx="4" fill="#EE6A3F"/>
     <rect x="296" y="176" width="26" height="30" rx="6" fill="#4FAE7B"/><rect x="300" y="170" width="18" height="8" rx="3" fill="${INK}"/>
     <rect x="92" y="190" width="176" height="26" rx="8" fill="${INK}"/>
     <circle cx="112" cy="203" r="5" fill="#8E887E"/><circle cx="248" cy="203" r="5" fill="#8E887E"/>
-    <ellipse cx="180" cy="183" rx="54" ry="4" fill="#3E9BE0" opacity="0.25"/>
+    <ellipse cx="180" cy="182" rx="74" ry="7" fill="#3E9BE0" opacity="0.3"/>
     ${flame}
     <rect x="130" y="185" width="100" height="5" rx="2.5" fill="#55555C"/>
     ${grate}
@@ -1954,3 +1965,6 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
     timers.push(window.setTimeout(skip, o.reduced ? 2600 : 7200));
   });
 }
+
+// For trailer-lab.html (a page to compare drawings side by side): the eating cats and the shading they need.
+export const labCats = () => ({ poki: pokiCat(), banh: banhCat(), eat: eatingCat, shading: SHADING });

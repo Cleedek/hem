@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developers.reddit.com/schema/products.json",
+  "products": [
+    {
+      "sku": "hem-tip-small",
+      "displayName": "A small tip for Hẻm",
+      "description": "A tip for the maker of Hẻm. Nothing in the game changes. As a thank-you you get a ♥ Hẻm supporter flair in the subreddit.",
+      "price": 50,
+      "accountingType": "INSTANT"
+    },
+    {
+      "sku": "hem-tip-medium",
+      "displayName": "A caramel latte for the maker of Hẻm",
+      "description": "A tip for the maker of Hẻm. Nothing in the game changes. As a thank-you you get a ♥ Hẻm supporter flair in the subreddit.",
+      "price": 150,
+      "accountingType": "INSTANT"
+    },
+    {
+      "sku": "hem-tip-large",
+      "displayName": "A big tip for Hẻm",
+      "description": "A tip for the maker of Hẻm. Nothing in the game changes. As a thank-you you get a ♥ Hẻm supporter flair in the subreddit.",
+      "price": 500,
+      "accountingType": "INSTANT"
+    }
+  ]
+}

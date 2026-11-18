@@ -3581,3 +3581,164 @@ button.al-tile:active { transform: scale(0.97); }
 [data-theme="dark"] .ft-rare.legendary { color: #e3b34a; }
 .ft-num { font-variant-numeric: tabular-nums; }
 .m-line[data-see-feats] { cursor: pointer; }
+
+/* ---------- who made it, and the tip jar ---------- */
+
+/* "Made with ♥ by Cleedek in Vietnam" at the foot of the title screen. The whole line is one button (44 px tall
+   to tap), and the heart beats now and then so it reads as something to tap. */
+.credit {
+  position: absolute;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.credit b {
+  font-weight: 400;
+  color: var(--ink);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.credit:active {
+  opacity: 0.55;
+}
+.heart {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+  color: #e0433f;
+  animation: heartbeat 4.8s ease-in-out 1.6s infinite;
+}
+.heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@keyframes heartbeat {
+  0%, 14%, 100% { transform: scale(1); }
+  4% { transform: scale(1.28); }
+  8% { transform: scale(0.94); }
+  11% { transform: scale(1.16); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heart { animation: none; }
+}
+/* A short title screen: the credit must not sit on top of the buttons. */
+@media (max-height: 560px) {
+  .credit { position: static; transform: none; margin-top: 18px; }
+}
+
+/* The quiet last line of the in-game menu. */
+.menu-list .menu-support {
+  font-size: 17px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.menu-list .menu-support .heart {
+  width: 15px;
+  height: 15px;
+  animation: none;
+}
+
+/* "A little kitchen / from Saigon." in two even lines, not one long line and a lonely word. */
+.support-sheet h2 {
+  text-wrap: balance;
+}
+.support-text {
+  margin: -6px 0 18px;
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.tips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.tip {
+  min-height: 84px;
+  padding: 12px 6px 10px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: transform 0.35s var(--spring);
+}
+.tip:active {
+  transform: scale(0.96);
+}
+.tip[disabled] {
+  opacity: 0.5;
+}
+.tip .gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tip .gold svg {
+  width: 17px;
+  height: 17px;
+  color: #e8a600;
+}
+/* The name under the amount may take two lines in any language; every card keeps room for two,
+   so the three stay the same height and no word runs up to the edge. */
+.tip span {
+  min-height: 2.5em;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.support-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--muted);
+}
+.support-sheet .btn.outline {
+  margin-top: 18px;
+}
+.support-legal {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.support-legal button {
+  min-height: 32px;
+  padding: 0 8px;
+  letter-spacing: 0.06em;
+}
+.support-legal i {
+  font-style: normal;
+}
+.support-note span {
+  display: block;
+  text-wrap: balance;
+}

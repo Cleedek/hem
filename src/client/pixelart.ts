@@ -203,6 +203,10 @@ class Painter {
           const style = el.getAttribute("style");
           out += `<g class="${cls}"${style ? ` style="${style}"` : ""}${fade ? ` opacity="${fade}"` : ""}>${this.paint([el], parent, lined && !BARE.test(cls), true)}</g>`;
         }
+      } else if (tag === "g" && cls !== null && /\bd-fine\b/.test(cls)) {
+        // A painting on the wall, already drawn on a finer grid of its own: it stays as it is.
+        flush();
+        out += el.outerHTML;
       } else if (tag === "g" && cls !== null && /\bd-face\b/.test(cls) && el.querySelector(":scope > rect:not([class])")) {
         // A head already drawn square by square: it stays as it is, and only gets its outline.
         flush();

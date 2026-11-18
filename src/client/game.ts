@@ -47,6 +47,8 @@ document.documentElement.lang = getLang();
   });
 }
 import { icon } from "./icons";
+import { OrderResultStatus, navigateTo, purchase } from "@devvit/web/client";
+import { SUPPORTER_FLAIR, TIPS } from "../shared/api";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -1446,8 +1448,9 @@ function openRecord(item: G.Item, el: HTMLElement) {
   renderAll();
   const open_ = [...document.querySelectorAll<HTMLElement>("#music-styles [data-style]")].filter((b) => styleOpen(b.dataset.style)).length;
   const left = RECORDS.filter((r) => !styleOpen(r)).length;
-  $("#record-title").textContent = t("A record! That does not go in the fridge.");
-  $("#record-text").innerHTML = `${t`New soundtrack: ${`<b>${styleName(id)}</b>`}.`}<br>${left ? t`Soundtracks you can play: ${open_} · records still to find: ${left}` : t`Soundtracks you can play: ${open_}. You have found every record.`}`;
+  // The joke on a line of its own; how many records are still out there is left for the player to find out.
+  $("#record-title").replaceChildren(t("A record!"), document.createElement("br"), t("That doesn't belong in the fridge."));
+  $("#record-text").innerHTML = `${t`New soundtrack: ${`<b>${styleName(id)}</b>`}.`}<br>${left ? t`Soundtracks you can play: ${open_}.` : t`Soundtracks you can play: ${open_}. You have found every record.`}`;
   window.setTimeout(() => open("record"), 280);
 }
 function useStyle(id: string) {
@@ -2584,6 +2587,81 @@ $("#how").addEventListener("click", () => {
   open("howto");
 });
 
+// ---------- who made it, and the tip jar ----------
+// The credit at the foot of the title screen and the last line of the menu both open the support card.
+// Tips are Reddit Gold (products.json), the only way Reddit allows; the thank-you is a flair, the game stays the same.
+
+const WORK_URL = "https://www.cleedek.com";
+const TERMS_URL = "https://www.cleedek.com/hem/terms";
+const PRIVACY_URL = "https://www.cleedek.com/hem/privacy";
+const HEART = '<i class="heart" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.5 12.572l-7.5 7.428l-7.5-7.428a5 5 0 1 1 7.5-6.566a5 5 0 1 1 7.5 6.572"/></svg></i>';
+// The official Reddit Gold icon: Reddit asks for it, and only it, next to anything paid in Gold.
+const GOLD =
+  '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m17.08 4.953-4.073-2.958a5.118 5.118 0 0 0-6.018 0L2.917 4.953a5.12 5.12 0 0 0-1.86 5.723l1.555 4.786A5.12 5.12 0 0 0 7.482 19h5.032a5.12 5.12 0 0 0 4.87-3.537l1.554-4.786a5.117 5.117 0 0 0-1.859-5.723ZM14.31 9.765l-1.277 3.928a1.022 1.022 0 0 1-.972.706h-4.13c-.443 0-.835-.285-.972-.706L5.683 9.765a1.023 1.023 0 0 1 .371-1.143l3.342-2.427c.358-.26.843-.26 1.201 0l3.342 2.427c.358.26.51.722.372 1.143Z"/></svg>';
+let supporter = false;
+
+$("#credit").innerHTML = t`Made with ${HEART} by ${"<b>Cleedek</b>"} in Vietnam`;
+$("#credit").setAttribute("aria-label", t`Made with ${"♥"} by ${"Cleedek"} in Vietnam`);
+$("#pause-support").insertAdjacentHTML("afterbegin", HEART);
+
+// On Reddit, Reddit itself asks before it leaves for another site. In a plain browser, a new tab.
+function goTo(url: string) {
+  if (store.isOnline()) navigateTo(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+function renderSupport() {
+  const names = [t("Small tip"), t("Caramel latte"), t("Big tip")];
+  $("#support-title").textContent = supporter ? t("Thank you for the tip.") : t("A little kitchen from Saigon.");
+  $("#support-text").textContent = supporter
+    ? t("You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.")
+    : t("Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.");
+  $("#tips").innerHTML = TIPS.map((tip, i) => `<button class="tip" data-sku="${tip.sku}"><b class="gold">${GOLD}${tip.gold}</b><span>${names[i]}</span></button>`).join("");
+  // Two short lines: that a tip changes nothing, then the thank-you.
+  $("#support-note").replaceChildren(
+    Object.assign(document.createElement("span"), { textContent: t("No perks, no unlocks, just a thank-you.") }),
+    Object.assign(document.createElement("span"), { textContent: t`The ${SUPPORTER_FLAIR} flair shows up next to your name.` }),
+  );
+}
+
+function openSupport() {
+  sfx.tap();
+  close("pause");
+  renderSupport();
+  open("support");
+}
+$("#credit").addEventListener("click", openSupport);
+$("#pause-support").addEventListener("click", openSupport);
+$("#support-work").addEventListener("click", () => goTo(WORK_URL));
+$("#support-terms").addEventListener("click", () => goTo(TERMS_URL));
+$("#support-privacy").addEventListener("click", () => goTo(PRIVACY_URL));
+
+$("#tips").addEventListener("click", async (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-sku]");
+  if (!btn || btn.disabled) return;
+  sfx.tap();
+  if (!store.isOnline()) {
+    toast(t("Tips work when the game is open on Reddit."));
+    return;
+  }
+  const all = [...$("#tips").querySelectorAll<HTMLButtonElement>("[data-sku]")];
+  for (const b of all) b.disabled = true;
+  try {
+    const result = await purchase(btn.dataset.sku!);
+    if (result.status === OrderResultStatus.STATUS_SUCCESS) {
+      supporter = true;
+      renderSupport();
+      sfx.confirm();
+      toast(t("Thank you! The flair is on its way."), 3200);
+      return;
+    }
+    if (result.status !== OrderResultStatus.STATUS_CANCELLED) toast(result.errorMessage || t("The tip did not go through. Nothing was charged."));
+  } catch {
+    toast(t("The tip did not go through. Nothing was charged."));
+  }
+  for (const b of all) b.disabled = false;
+});
+
 $("#open-pause").addEventListener("click", () => {
   sfx.tap();
   renderChrome();
@@ -2851,7 +2929,7 @@ document.querySelectorAll(".icon-btn.back").forEach((b) => {
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>';
 });
 
-for (const id of ["pause", "howto", "card", "shop", "settings", "album"]) {
+for (const id of ["pause", "howto", "card", "shop", "settings", "album", "support"]) {
   $(`#${id}`).addEventListener("click", (e) => {
     if (e.target === e.currentTarget) close(id);
   });
@@ -2884,8 +2962,9 @@ try {
 } catch {
   /* ignore */
 }
-void store.init().then(({ online, clockOffset: offset }) => {
+void store.init().then(({ online, clockOffset: offset, supporter: tipped }) => {
   clockOffset = offset;
+  supporter = tipped;
   const kept = load();
   if (kept) adoptScores(kept);
   renderTitle();

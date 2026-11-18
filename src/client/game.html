@@ -31,6 +31,8 @@
           <button class="btn" id="new">Play</button>
           <button class="link" id="how">How to play</button>
         </div>
+        <!-- Who made it. A tap opens the support card; the words are put together in game.ts so each language can order them. -->
+        <button class="credit" id="credit"></button>
       </section>
 
       <!-- Kitchen -->
@@ -182,6 +184,7 @@
             <button id="pause-mode" class="hidden"></button>
             <button id="pause-restart">Start over</button>
             <button id="pause-title">Back to title</button>
+            <button id="pause-support" class="menu-support">Support Hẻm</button>
           </div>
         </div>
       </div>
@@ -327,6 +330,20 @@
           <p class="farewell-text" id="farewell-text"></p>
           <p class="farewell-record" id="farewell-record"></p>
           <button class="btn" id="farewell-new">Start a new kitchen</button>
+        </div>
+      </div>
+
+      <!-- Support: a tip jar with Reddit Gold, a link to the maker's work, and the legal pages Reddit asks for. -->
+      <div class="sheet-wrap" id="support">
+        <div class="sheet support-sheet">
+          <div class="unit-label">Support</div>
+          <h2 id="support-title">A little kitchen from Saigon.</h2>
+          <p class="support-text" id="support-text"></p>
+          <div class="tips" id="tips"></div>
+          <p class="support-note" id="support-note"></p>
+          <button class="btn outline" id="support-work">See my work</button>
+          <button class="link" data-close="support">Close</button>
+          <div class="support-legal"><button id="support-terms">Terms</button><i aria-hidden="true">·</i><button id="support-privacy">Privacy</button></div>
         </div>
       </div>
 

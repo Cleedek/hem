@@ -4,7 +4,7 @@
 
 *Hẻm* (say "hem") means "alley" in Vietnamese. Every morning a delivery arrives. You pack it into the fridge and onto the shelf, order what the family needs tomorrow, and share what you can spare with the alley. In the evening the family sits down to eat whatever is really in your kitchen. A day takes about two or three minutes.
 
-Everyone on Reddit plays the same day: the same event, the same market special and the same shapes of fruit and vegetables. So the comments are full of people comparing the same puzzle.
+Everyone on Reddit plays the same day, with the same event, the same market special and the same shapes of fruit and vegetables. So the comments are full of people comparing the same puzzle.
 
 ---
 
@@ -12,7 +12,7 @@ Everyone on Reddit plays the same day: the same event, the same market special a
 
 ### 1. Morning
 
-A short report tells you what happened overnight: how much water and gas the family used, what got eaten, what spoiled, and the **event of the day** (the same for every player). Events show up as coloured cards:
+A short report tells you what happened overnight. You see how much water and gas the family used, what got eaten, what spoiled, and the **event of the day** (the same for every player). Events show up as coloured cards.
 
 | Event | What it does |
 | --- | --- |
@@ -23,7 +23,7 @@ A short report tells you what happened overnight: how much water and gas the fam
 | Guests | Rice, eggs and coffee go twice as fast, and a guest joins dinner |
 | Market sale | Fruit and vegetables are half price |
 
-Some nights bring a surprise: an envelope from Auntie, money found in old trousers, a winning lottery ticket, a present from a neighbour, or something less welcome, like ants on the shelf or a leaking barrel.
+Some nights bring a surprise, like an envelope from Auntie, money found in old trousers, a winning lottery ticket, a present from a neighbour, or something less welcome, such as ants on the shelf or a leaking barrel.
 
 ### 2. Unpack the delivery
 
@@ -36,12 +36,12 @@ Yesterday's order waits in a box. **Drag each item** (finger or mouse) into the 
 
 ### 3. Order for tomorrow
 
-You get a daily budget of **150,000 đồng**. Spend it wisely:
+You get a daily budget of **150,000 đồng**. Spend it wisely.
 
 - **Water** (a 20-litre barrel, lasts 5 days) and **gas** (lasts 14 days) cost the most, but run out of them and the family suffers.
 - **Fruit and vegetables** are cheap but spoil within a few days. Each square of a piece is one portion, and the family eats three portions a day.
 - **Today's special** (fish, mango, avocado and more) makes dinner feel like an occasion.
-- Every family member has a **craving** each day: coffee or beer for Dad, vegetables or dragon fruit for Mum, noodles or eggs for the daughter. The order screen shows tomorrow's cravings.
+- Every family member has a **craving** each day. Dad wants coffee or beer, Mum vegetables or dragon fruit, and the daughter noodles or eggs. The order screen shows tomorrow's cravings.
 - Don't forget the two cats, **Bánh Mì** and **Poki**. They need kibble or pouches, and treats make them extra happy.
 
 ### 4. The alley
@@ -50,11 +50,11 @@ The whole subreddit shares one alley. **Give** a spare item to the shared alley 
 
 ### 5. Dinner
 
-The family (Dad, Mum, their daughter and the two cats) sits down to eat. The plates show what is really in your kitchen. Run out of something and they notice: faces turn sad and someone comments on it. Everyone has a mood from 0 to 5 dots, and when the whole family is at 5, you get a bonus every morning.
+The family (Dad, Mum, their daughter and the two cats) sits down to eat. The plates show what is really in your kitchen. Run out of something and they notice. Faces turn sad and someone comments on it. Everyone has a mood from 0 to 5 dots, and when the whole family is at 5, you get a bonus every morning.
 
 ### 6. Day card
 
-Your day gets a score out of **100**, with 20 points for each of these:
+Your day gets a score out of **100**, with 20 points for each of these.
 
 1. Nothing ran out
 2. Delivery unpacked
@@ -76,7 +76,7 @@ The family can last **3 mornings without water** and **4 nights without food**. 
 
 ## Reasons to come back tomorrow
 
-- **Streak gifts.** Reach 3, 7, 14, 30, 50, 75 and 100 days with water to earn presents for the living room: a wall clock, a woven rug, string lights, a songbird, a silk lantern, a bronze drum and a golden cat.
+- **Streak gifts.** Reach 3, 7, 14, 30, 50, 75 and 100 days with water to earn presents for the living room. There is a wall clock, a woven rug, string lights, a songbird, a silk lantern, a bronze drum and a golden cat.
 - **Album.** Collect cat moments (where the cats sit or sleep at dinner), specials you have tasted, achievements and your records.
 - **Upgrades.** Make the fridge and shelf bigger, get a bigger water barrel or gas canister, decorate the room where the family eats, or throw a **family feast** with red lanterns and a full table.
 - **An old neighbour** from the end of the alley sometimes knocks at the door. Invite him in for dinner and he leaves a thank-you under his bowl.
@@ -87,10 +87,11 @@ The family can last **3 mornings without water** and **4 nights without food**. 
 
 ## Good to know
 
-- **Languages:** English, Czech, Dutch, French, German, Italian, Portuguese, Romanian, Spanish and Vietnamese. Change it in the menu.
+- **Ten languages.** English, Czech, Dutch, French, German, Italian, Portuguese, Romanian, Spanish and Vietnamese. Change it in the menu.
 - **Dark mode** and a volume control are in the menu too.
 - **Made for phones**, played upright, but it works with a mouse on a computer as well.
 - Every picture is drawn in code and every sound and song is made in the browser, so the game downloads nothing extra.
+- **Free, with a tip jar.** Tap "Made with ♥ by Cleedek in Vietnam" on the title screen, or "Support Hẻm" in the menu, to leave an optional tip in Reddit Gold (50, 150 or 500). Nothing in the game changes; supporters get a "♥ Hẻm supporter" flair in the subreddit. [Terms](https://www.cleedek.com/hem/terms) · [Privacy](https://www.cleedek.com/hem/privacy)
 
 ---
 
@@ -98,4 +99,4 @@ The family can last **3 mornings without water** and **4 nights without food**. 
 
 Devvit Web (Reddit's platform for games inside posts), TypeScript and Vite, with no game engine. The server uses Hono and Redis for saves, the shared alley, streaks and the leaderboard.
 
-To run it yourself: `npm install`, then `npm run local` to play in a browser, or `npm run dev` to try it on Reddit.
+To run it yourself, use `npm install`, then `npm run local` to play in a browser, or `npm run dev` to try it on Reddit.
