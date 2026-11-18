@@ -935,7 +935,7 @@ function renderAlbum() {
   const goal = CONFIG.pixel.day;
   const reached = Math.min(far, goal);
   $("#album-body").innerHTML =
-    head(t("Secret mode"), reached, goal, pixelOpen() ? t("Unlocked. Turn it on in Settings.") : t`A new look for the whole game, kept secret until a kitchen reaches day ${goal}, daily or solo.`) +
+    head(pixelOpen() ? t("Pixel art") : t("Secret mode"), reached, goal, pixelOpen() ? t("Unlocked. Turn it on in Settings.") : t`A new look for the whole game, kept secret until a kitchen reaches day ${goal}, daily or solo.`) +
     `<div class="al-bar${pixelOpen() ? " on" : ""}"><i style="width:${(reached / goal) * 100}%"></i></div>` +
     head(t("Keepsakes"), keeps.length, CONFIG.keepsakes.length, t("A gift for the living room when your water streak gets this long.")) +
     `<div class="al-tiles">${CONFIG.keepsakes.map((k) => (keeps.includes(k.id) ? `<button class="al-tile on${freshKeep() === k.id ? " new" : ""}" data-see-keep="${k.id}"><b>${t(k.name)}${freshKeep() === k.id ? `<em class="new-tag">${t("New")}</em>` : ""}</b><span>${icon("water")}${plural(k.days, "streak")}</span></button>` : `<div class="al-tile"><b>${t(k.name)}</b><span>${icon("water")}${plural(k.days, "streak")}</span></div>`)).join("")}</div>` +
@@ -1112,6 +1112,8 @@ function renderChrome() {
   for (const b of document.querySelectorAll<HTMLElement>("#look-list button")) {
     b.setAttribute("aria-checked", String(b.dataset.look === (document.documentElement.dataset.look ?? "classic")));
     b.setAttribute("aria-disabled", String(b.dataset.look === "pixel" && !pixelOpen()));
+    // Until it opens, nobody knows what the secret is; after that it goes by its real name.
+    if (b.dataset.look === "pixel") b.textContent = pixelOpen() ? t("Pixel art") : t("Secret mode");
   }
   $("#look-note").textContent = pixelOpen() ? "" : t`Secret mode opens when a kitchen reaches day ${CONFIG.pixel.day}.`;
   ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
@@ -2247,13 +2249,13 @@ function showMorning(report: G.Report | null) {
   ok.onclick = () => {
     close("morning");
     sfx.tap();
-    if (lookNews) {
-      lookNews = false;
-      window.setTimeout(() => toast(t("Secret mode unlocked. Turn it on in Settings."), 5200), 900);
-    }
     settleMorning?.();
     settleMorning = null;
-    maybeDoor();
+    // The secret mode has just opened: say what it is first, the old man at the door can knock after that.
+    if (lookNews) {
+      lookNews = false;
+      window.setTimeout(() => showPixelNews(maybeDoor), 450);
+    } else maybeDoor();
     // The gauges were showing the level before delivery; now they fill up.
     renderTank("water", state.water);
     renderTank("gas", state.gas);
@@ -2454,6 +2456,42 @@ function renderTitle() {
 
 // ---------- the old man at the door ----------
 // On some days (the same for everyone) he knocks once the morning report is closed. Asked once per day.
+// The secret mode is revealed: the living room in the usual look turns into pixel art in a few steps.
+let afterPixelNews: (() => void) | null = null;
+function showPixelNews(then: () => void) {
+  afterPixelNews = then;
+  const look = document.documentElement.dataset.look;
+  const plain = roomPreview(state.day, roomLook(), true);
+  document.documentElement.dataset.look = "pixel"; // draw the same room once in pixels
+  const px = roomPreview(state.day, roomLook(), true);
+  document.documentElement.dataset.look = look;
+  $("#pixel-reveal").innerHTML = `<div class="pr-plain">${plain}</div><div class="pr-px">${px}</div>`;
+  sfx.row();
+  navigator.vibrate?.(8);
+  open("pixel-news");
+}
+function closePixelNews(on: boolean) {
+  close("pixel-news");
+  if (on) {
+    try {
+      localStorage.setItem("hem-look", "pixel");
+    } catch {
+      /* ignore */
+    }
+    applyLook();
+    layout(); // the pixel letters are a different size
+    renderAll();
+  }
+  sfx.tap();
+  afterPixelNews?.();
+  afterPixelNews = null;
+}
+$("#pixel-on").addEventListener("click", () => closePixelNews(true));
+$("#pixel-later").addEventListener("click", () => {
+  closePixelNews(false);
+  toast(t("Pixel art is waiting in Settings."), 3200);
+});
+
 function maybeDoor() {
   if (!G.visitorFor(state) || state.today.visitor || doneToday() || state.gone) return;
   const food = state.items.some((i) => i.kind === "rice" || i.kind === "noodles");
@@ -2655,6 +2693,7 @@ function cheat() {
     k.keeps = CONFIG.keepsakes.map((x) => x.id);
     k.money = Math.max(k.money, CHEAT_MONEY);
   }
+  if (!pixelOpen()) lookNews = true; // the next morning reveals what the secret mode is, as it would have
   far = Math.max(far, CONFIG.pixel.day);
   cheated = true; // no achievements for a game that was handed everything
   if (kept) store.save({ ...kept, far, cheated: true });

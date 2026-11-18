@@ -161,7 +161,7 @@ const shade = (hex: string) => `color-mix(in srgb, ${hex} 78%, #26262B)`;
 // The pixel art look (pixelart.ts) draws every picture again on a grid of squares of PXS units.
 // A round head with fine features turns to mush when it is cut, so there every head is drawn by hand on that grid,
 // square by square, as a small sprite. Each square lands exactly on one square of the filter, so nothing blurs.
-const PXS = 3;
+const PXS = 2;
 const pixelLook = () => typeof document !== "undefined" && document.documentElement.dataset.look === "pixel";
 // In the pixel look, every drawing in `svg` (its .d-px and .d-cook parts) is drawn again on the grid. The words stay sharp.
 export function pixelScene(svg: Element | null) {
@@ -179,105 +179,148 @@ const pixelSvg = (svg: string) => {
 };
 // s skin, d skin in shadow, w a glint of light, h hair, k hair in the light, t stubble, b beard, p hair tie,
 // o gold earring, y straw hat, Y the hat in shadow. eye = the row of the top of the eyes; c = the middle column;
-// l and r = the columns of the eyes. Cheeks go two rows under the top of the eyes, the mouth three and four under.
-// There are no brows: at this size they touch the eyes and the two run into one dark bar.
-interface Sprite { rows: string[]; eye: number; c: number; l: number; r: number }
+// l = the left column of the left eye, r = the right column of the right eye (each eye is two squares wide and two tall).
+// The brows sit two rows over the eyes, the cheeks and the nose three rows under the top of the eyes, and the mouth
+// on the two rows from m (five under the top of the eyes unless the sprite says otherwise).
+interface Sprite { rows: string[]; eye: number; c: number; l: number; r: number; m?: number }
 const SPRITES: Record<Seat, Sprite> = {
   // fair, shaved on top, a short beard along the jaw, glasses
-  dad: { eye: 5, c: 6, l: 4, r: 8, rows: [
-    "....ttttt....",
-    "..ttwtttttt..",
-    ".swsssssssss.",
-    ".ssssssssssd.",
-    ".ssssssssssd.",
-    "sssssssssssds",
-    "sssssssssssds",
-    ".bssssssssdb.",
-    ".bbsssssssbb.",
-    "..bbbbbbbbb..",
-    "...bbbbbbb...",
+  dad: { eye: 7, c: 9, l: 5, r: 13, rows: [
+    "......ttttttt......",
+    "....ttwtttttttt....",
+    "...ttwtttttttttt...",
+    "..ttwsssssssssdtt..",
+    "..tssssssssssssdt..",
+    ".ssssssssssssssssd.",
+    ".ssssssssssssssssd.",
+    "sssssssssssssssssds",
+    "sssssssssssssssssds",
+    "sssssssssssssssssds",
+    ".ssssssssssssssssd.",
+    ".bsssssssssssssssb.",
+    "..bbsssssssssssbb..",
+    "..bbbsssssssssbbb..",
+    "...bbbsssssssbbb...",
+    "....bbbbbbbbbbb....",
+    "......bbbbbbb......",
   ] },
   // long dark hair with a fringe swept to one side (the rest of it falls behind her shoulders)
-  mum: { eye: 5, c: 6, l: 4, r: 8, rows: [
-    "....hhhhh....",
-    "..hhhhhhhhh..",
-    ".hhhhhkkhhhh.",
-    "hhhhhsssssdhh",
-    "hhhsssssssdhh",
-    "hhssssssssdhh",
-    "hhssssssssdhh",
-    "hhssssssssdhh",
-    "hhhssssssdhhh",
-    "hhh.sssss.hhh",
-    "hhh.......hhh",
+  mum: { eye: 7, c: 9, l: 5, r: 13, rows: [
+    "......hhhhhhh......",
+    "....hhhhhkkhhhh....",
+    "...hhhhhkkhhhhhh...",
+    "hhhhhhhkhhhhhhhhhhh",
+    "hhhhhhhhhhhhhhhhhhh",
+    "hhhhhhhhhhsssssdhhh",
+    "hhhhhsssssssssssdhh",
+    "hhhsssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhhssssssssssssdhhh",
+    "hhh.ssssssssssd.hhh",
+    "hhh...sssssss...hhh",
   ] },
   // a girl of six: a straight fringe and two pigtails with pink ties
-  kid: { eye: 4, c: 8, l: 6, r: 10, rows: [
-    "......hhhhh......",
-    "....hhhkkhhhh....",
-    "...hhkhhhhhhhh...",
-    "hhhphssssssshphhh",
-    "hhhhsssssssssdhhh",
-    "hhhhsssssssssdhhh",
-    ".hh.ssssssssd.hh.",
-    ".....sssssssd....",
-    "......sssss......",
+  kid: { eye: 6, c: 11, l: 8, r: 14, m: 10, rows: [
+    "........hhhhhhh........",
+    "......hhhhkkhhhhh......",
+    ".....hhhkkhhhhhhhh.....",
+    ".hhphhhkhhhhhhhhhhhphh.",
+    "hhhphhhhhhhhhhhhhhhphhh",
+    "hkhhssssssssssssssdhhkh",
+    "hhhhssssssssssssssdhhhh",
+    ".hhhssssssssssssssdhhh.",
+    ".hh.ssssssssssssssd.hh.",
+    ".....ssssssssssssd.....",
+    ".....ssssssssssssd.....",
+    "......ssssssssssd......",
+    ".......ssssssssd.......",
+    ".........sssss.........",
   ] },
   // grey hair pulled back into a bun
-  gran: { eye: 5, c: 6, l: 4, r: 8, rows: [
-    ".....hhh.....",
-    "....hkhhh....",
-    "..hhhhhhhhh..",
-    ".hhkhhhhhhhh.",
-    ".hsssssssdhh.",
-    "sssssssssssds",
-    "sssssssssssds",
-    ".ssssssssssd.",
-    "..ssssssssd..",
-    "...sssssss...",
-    "....sssss....",
+  gran: { eye: 7, c: 9, l: 5, r: 13, rows: [
+    ".......hkhhh.......",
+    ".......kkhhh.......",
+    "....hhhhhhhhhhh....",
+    "..hhhkkhhhhhhhhhh..",
+    ".hhhkhhhhhhhhhhhhh.",
+    ".hhssssssssssssdhh.",
+    ".hssssssssssssssdh.",
+    "sssssssssssssssssds",
+    "sssssssssssssssssds",
+    "sssssssssssssssssds",
+    ".ssssssssssssssssd.",
+    ".ssssssssssssssssd.",
+    "..ssssssssssssssd..",
+    "...ssssssssssssd...",
+    "....sssssssssss....",
+    "......sssssss......",
   ] },
   // a black bob to the jaw with a full fringe, small gold earrings
-  auntie: { eye: 5, c: 6, l: 4, r: 8, rows: [
-    "....hhhhh....",
-    "..hhhhhkkhh..",
-    ".hhhhhhhhhhh.",
-    "hhhhhhhhhhhhh",
-    "hhssssssssdhh",
-    "hhssssssssdhh",
-    "hhssssssssdhh",
-    "hhssssssssdhh",
-    "hhhssssssdhhh",
-    ".o..sssss..o.",
+  auntie: { eye: 7, c: 9, l: 5, r: 13, rows: [
+    "......hhhhhhh......",
+    "....hhhhhhhkkhh....",
+    "...hhhhhhhhhkkhh...",
+    ".hhhhhhhhhhhhhhhhh.",
+    "hhhhhhhhhhhhhhhhhhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhssssssssssssssdhh",
+    "hhhssssssssssssdhhh",
+    ".o.ssssssssssssd.o.",
+    "....ssssssssssd....",
+    "......sssssss......",
   ] },
   // short black hair (his moustache is drawn with the face)
-  uncle: { eye: 5, c: 6, l: 4, r: 8, rows: [
-    "....hhhhh....",
-    "..hhhkhhhhh..",
-    ".hhhhhhhhhhh.",
-    ".hssssssssdh.",
-    ".ssssssssssd.",
-    "sssssssssssds",
-    "sssssssssssds",
-    ".ssssssssssd.",
-    "..ssssssssd..",
-    "...sssssss...",
-    "....sssss....",
+  uncle: { eye: 7, c: 9, l: 5, r: 13, rows: [
+    "......hhhhhhh......",
+    "....hhhhkkhhhhh....",
+    "...hhhkkhhhhhhhh...",
+    "..hhhhhhhhhhhhhhh..",
+    "..hhhhhhhhhhhhhhh..",
+    ".hhssssssssssssdhh.",
+    ".hssssssssssssssdh.",
+    "sssssssssssssssssds",
+    "sssssssssssssssssds",
+    "sssssssssssssssssds",
+    ".ssssssssssssssssd.",
+    ".ssssssssssssssssd.",
+    "..ssssssssssssssd..",
+    "..ssssssssssssssd..",
+    "...ssssssssssssd...",
+    "....sssssssssss....",
+    "......sssssss......",
   ] },
   // the old man from the end of the alley: white hair under a conical straw hat
-  visitor: { eye: 7, c: 8, l: 6, r: 10, rows: [
-    "........y........",
-    ".......yyy.......",
-    "......yyyyY......",
-    ".....yyyyyYY.....",
-    "...yyyyyyyyyYY...",
-    "YYYYYYYYYYYYYYYYY",
-    "...hsssssssssdh..",
-    "...ssssssssssdsh.",
-    "...ssssssssssds..",
-    "....sssssssssd...",
-    ".....sssssssd....",
-    "......sssss......",
+  visitor: { eye: 10, c: 12, l: 8, r: 16, rows: [
+    "............y............",
+    "............y............",
+    "............y............",
+    ".........yyyyYYY.........",
+    "........yyyyyYYYY........",
+    "......yyyyyyyyYYYYY......",
+    "...yyyyyyyyyyyyYYYYYYY...",
+    "............y............",
+    "....hhssssssssssssdhh....",
+    "....hssssssssssssssdh....",
+    "...hssssssssssssssssdh...",
+    "...sssssssssssssssssds...",
+    "...sssssssssssssssssds...",
+    "....ssssssssssssssssd....",
+    "....ssssssssssssssssd....",
+    ".....ssssssssssssssd.....",
+    ".....ssssssssssssssd.....",
+    "......ssssssssssssd......",
+    "........sssssssss........",
   ] },
 };
 const MOUTH_RED = "#8A3B3B";
@@ -314,60 +357,73 @@ function pixelHead(who: Seat, x: number, cy: number, skin: string, hair: string,
     }
   });
   const { eye: e, c, l, r } = sp;
-  const cheek = e + 2, m = e + 3;
+  const R = r - 1; // the left column of the right eye
+  const cheek = e + 3, m = sp.m ?? e + 5;
   const px = (pts: [number, number][], col = INK, cls = "") => pts.map(([i, j]) => at(i, j, col, cls)).join("");
-  // Eyes. Open eyes are two squares tall; a blink takes the top square away for a moment.
-  const open = (i: number) => at(i, e, INK, "d-lid") + at(i, e + 1, INK);
+  const span = (i0: number, i1: number, j: number): [number, number][] => Array.from({ length: i1 - i0 + 1 }, (_, k) => [i0 + k, j]);
+  const skinAt = (i: number, j: number) => "sdbw".includes(sp.rows[j]?.[i] ?? ".");
+  // Eyes: two squares by two, with a glint of light in the top corner. A blink takes the top row away for a moment.
+  const open = (i: number, glint = true) => at(i, e, INK, "d-lid") + at(i + 1, e, glint ? "#FFFFFF" : INK, "d-lid") + px([[i, e + 1], [i + 1, e + 1]]);
   const eyes =
     mood === "laugh" && who !== "dad"
-      ? px([[l - 1, e + 1], [l, e], [l + 1, e + 1], [r - 1, e + 1], [r, e], [r + 1, e + 1]]) // shut in a laugh: two small roofs
+      ? px([[l, e], [l + 1, e], [l - 1, e + 1], [l + 2, e + 1], [R, e], [R + 1, e], [R - 1, e + 1], [R + 2, e + 1]]) // shut in a laugh: two small roofs
       : mood === "tired" || mood === "laugh" // behind glasses a laugh is a squint: roofs would fill the lenses
-        ? px([[l, e + 1], [r, e + 1]]) // heavy lids: only the lower half shows
+        ? px([[l, e + 1], [l + 1, e + 1], [R, e + 1], [R + 1, e + 1]]) // heavy lids: only the lower half shows
         : mood === "cross"
-          ? px([[l - 1, e], [l, e + 1], [r + 1, e], [r, e + 1]]) // slanting down to the nose
-          : open(l) + open(r);
-  // Mouths sit on two rows, so a smile is a U and never touches the eyes. A wide frown only fits a wide chin: on a
-  // narrow one its corners would touch the dark line round the jaw.
-  const face_ = (i: number, j: number) => "sdbw".includes(sp.rows[j]?.[i] ?? ".");
-  const wide = face_(c - 3, m + 1) && face_(c + 3, m + 1);
+          ? px([[l, e], [l, e + 1], [l + 1, e + 1], [R + 1, e], [R, e + 1], [R + 1, e + 1]]) // the inner top corner cut: a glare
+          : open(l) + open(R);
+  // Brows, two rows over the eyes, only where there is skin (a fringe hides them). They say as much as the mouth.
+  const BROW = `color-mix(in srgb, ${hair} 55%, ${INK})`;
+  const brows = (pts: [number, number][]) => px(pts.filter(([i, j]) => skinAt(i, j)), BROW);
+  const brow =
+    who === "dad" // his glasses sit where brows would be
+      ? ""
+      : mood === "cross"
+        ? brows([[l, e - 3], [l + 1, e - 2], [R + 1, e - 3], [R, e - 2]]) // down towards the nose
+        : mood === "sad"
+          ? brows([[l, e - 2], [l + 1, e - 3], [R + 1, e - 2], [R, e - 3]]) // up in the middle
+          : mood === "surprised"
+            ? brows([[l, e - 3], [l + 1, e - 3], [R, e - 3], [R + 1, e - 3]]) // raised high
+            : brows([[l, e - 2], [l + 1, e - 2], [R, e - 2], [R + 1, e - 2]]);
+  // Mouths sit on the rows from m. A wide frown only fits a wide chin: on a narrow one its corners would touch the jaw.
+  const wide = skinAt(c - 3, m + 1) && skinAt(c + 3, m + 1);
   const mouth =
     mood === "laugh"
-      ? px([[c - 2, m], [c - 1, m], [c, m], [c + 1, m], [c + 2, m]]) + px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]], MOUTH_RED)
+      ? px(span(c - 2, c + 2, m)) + px([[c - 2, m + 1], [c + 2, m + 1]]) + px(span(c - 1, c + 1, m + 1), MOUTH_RED) + px(span(c - 1, c + 1, m + 2))
       : mood === "surprised"
-        ? px([[c, m], [c, m + 1]], MOUTH_RED)
+        ? px([[c, m], [c - 1, m + 1], [c + 1, m + 1], [c, m + 2]]) + at(c, m + 1, MOUTH_RED) // a small round O
         : mood === "meh"
-          ? px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]])
+          ? px(span(c - 2, c + 1, m + 1)) + at(c + 2, m, INK) // nearly straight, one corner a touch higher
           : mood === "tired"
-            ? px([[c - 1, m + 1], [c, m + 1]])
+            ? px(span(c - 1, c + 1, m + 1))
             : mood === "cross" || mood === "sad"
               ? wide
-                ? px([[c - 1, m], [c, m], [c + 1, m], [c - 2, m + 1], [c + 2, m + 1]])
-                : px([[c, m], [c - 1, m + 1], [c + 1, m + 1]]) // a small chin: a narrow frown, clear of the jaw line
-              : px([[c - 2, m], [c + 2, m], [c - 1, m + 1], [c, m + 1], [c + 1, m + 1]]);
+                ? px(span(c - 1, c + 1, m)) + px([[c - 2, m + 1], [c + 2, m + 1]])
+                : px([[c, m], [c - 1, m + 1], [c + 1, m + 1]])
+              : px([[c - 2, m], [c + 2, m]]) + px(span(c - 1, c + 1, m + 1));
   // The uncle's moustache covers his mouth: only a laugh or a word shows under it.
-  const tash = px([[c - 2, m], [c - 1, m], [c, m], [c + 1, m], [c + 2, m]], hair);
-  const under = (open: boolean) => tash + (open ? px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]], MOUTH_RED) : "");
+  const tash = px(span(c - 3, c + 3, m), hair);
+  const under = (open: boolean) => tash + (open ? px(span(c - 1, c + 1, m + 1), MOUTH_RED) : "");
   // The one who speaks opens and closes the mouth in two frames, as in an old game.
   const frame = (inner: string, first: boolean) => `<g${first ? "" : ' visibility="hidden"'}>${inner}<animate attributeName="visibility" values="${first ? "visible;hidden" : "hidden;visible"}" keyTimes="0;0.5" calcMode="discrete" dur="0.44s" repeatCount="indefinite"/></g>`;
   const flip = (a: string, b: string) => frame(a, true) + frame(b, false);
+  const talking = px(span(c - 1, c + 1, m)) + px([[c - 1, m + 1], [c + 1, m + 1]]) + at(c, m + 1, MOUTH_RED) + px(span(c - 1, c + 1, m + 2));
   const said =
     who === "uncle"
       ? talks ? flip(under(false), under(true)) : under(mood === "laugh" || mood === "surprised")
-      : talks && mood !== "laugh" && mood !== "surprised" ? flip(mouth, px([[c - 1, m], [c, m], [c + 1, m]]) + px([[c - 1, m + 1], [c, m + 1], [c + 1, m + 1]], MOUTH_RED)) : mouth;
+      : talks && mood !== "laugh" && mood !== "surprised" ? flip(mouth, talking) : mouth;
   const happyish = mood === "happy" || mood === "laugh" || mood === "surprised";
-  const blush = happyish && who !== "dad" && who !== "visitor" ? px([[l - 1, cheek], [r + 1, cheek]], BLUSH) : "";
-  const nose = who === "kid" || ((mood === "cross" || mood === "sad") && !wide) ? "" : at(c, cheek, ink.d); // never touching a narrow frown
-  // Dad's glasses: a pale lens round each eye under a dark frame, joined over the nose.
+  const blush = happyish && who !== "dad" && who !== "visitor" ? px([[l - 2, cheek], [l - 1, cheek], [R + 2, cheek], [R + 3, cheek]], BLUSH) : "";
+  // The nose: a small shadow under the middle of the eyes, never touching a narrow frown.
+  const nose = who === "kid" || ((mood === "cross" || mood === "sad") && !wide) ? "" : px([[c, cheek - 1], [c, cheek]], ink.d);
+  // Dad's glasses: a round frame round each eye with a pale lens beside it, joined over the nose, arms to the ears.
   const F = "#4A4048", LENS = "#DCE8EE";
-  const glasses =
-    who === "dad"
-      ? px([[l - 1, e], [l + 1, e], [l - 1, e + 1], [l + 1, e + 1], [r - 1, e], [r + 1, e], [r - 1, e + 1], [r + 1, e + 1]], LENS) +
-        px([[l - 1, e - 1], [l, e - 1], [l + 1, e - 1], [r - 1, e - 1], [r, e - 1], [r + 1, e - 1], [c, e]], F)
-      : "";
-  // The uncle's moustache, over the mouth.
+  const ring = (i: number) =>
+    px([...span(i - 1, i + 2, e - 1), [i - 2, e], [i + 3, e], [i - 2, e + 1], [i + 3, e + 1], ...span(i - 1, i + 2, e + 2)], F) + px([[i - 1, e], [i + 2, e], [i - 1, e + 1], [i + 2, e + 1]], LENS);
+  const glasses = who === "dad" ? ring(l) + ring(R) + px([[c, e], [l - 3, e], [R + 4, e]], F) : "";
   // A tear for the girl when she is sad.
-  const tear = who === "kid" && mood === "sad" ? at(l, e + 2, "#7FBCE6") : "";
-  return `<g class="d-face d-${who}">${base}${nose}${blush}${glasses}${eyes}${tear}${said}</g>`;
+  const tear = who === "kid" && mood === "sad" ? px([[l, e + 2], [l, e + 3]], "#7FBCE6") : "";
+  return `<g class="d-face d-${who}">${base}${nose}${blush}${glasses}${brow}${eyes}${tear}${said}</g>`;
 }
 
 function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = false) {
