@@ -416,10 +416,23 @@ function pixelHead(who: Seat, x: number, cy: number, skin: string, hair: string,
   const frame = (inner: string, first: boolean) => `<g${first ? "" : ' visibility="hidden"'}>${inner}<animate attributeName="visibility" values="${first ? "visible;hidden" : "hidden;visible"}" keyTimes="0;0.5" calcMode="discrete" dur="0.44s" repeatCount="indefinite"/></g>`;
   const flip = (a: string, b: string) => frame(a, true) + frame(b, false);
   const talking = px(span(c - 1, c + 1, m)) + px([[c - 1, m + 1], [c + 1, m + 1]]) + at(c, m + 1, MOUTH_RED) + px(span(c - 1, c + 1, m + 2));
+  // Eating, in frames as in the round look (style.css, .d-pm): chews with the lips shut, a step to one side and back,
+  // the mood's own mouth while the hand is down, and open while the food is up at the mouth.
+  const pm = (list: [string, string][]) => list.map(([k, svg], i) => `<g class="d-mf d-pm-${k}"${i ? ' opacity="0"' : ""}>${svg}</g>`).join("");
+  const bite = px([[c, m], [c - 1, m + 1], [c + 1, m + 1], [c, m + 2]]) + at(c, m + 1, MOUTH_RED);
+  const chewL = px([[c - 2, m], [c + 1, m]]) + px(span(c - 1, c, m + 1));
+  const chewR = px([[c - 1, m], [c + 2, m]]) + px(span(c, c + 1, m + 1));
+  const calm = mood === "meh" || mood === "tired" || mood === "cross" || mood === "sad";
   const said =
     who === "uncle"
-      ? talks ? flip(under(false), under(true)) : under(mood === "laugh" || mood === "surprised")
-      : talks && mood !== "laugh" && mood !== "surprised" ? flip(mouth, talking) : mouth;
+      ? talks ? flip(under(false), under(true)) : calm ? under(false) : pm([["s", under(mood === "laugh" || mood === "surprised")], ["l", under(false)], ["r", under(false)], ["o", under(true)]])
+      : mood === "surprised"
+        ? mouth
+        : talks
+          ? flip(mouth, talking)
+          : calm
+            ? mouth
+            : pm([["s", mouth], ["l", chewL], ["r", chewR], ["o", bite]]);
   const happyish = mood === "happy" || mood === "laugh" || mood === "surprised";
   const blush = happyish && who !== "dad" && who !== "visitor" ? px([[l - 2, cheek], [l - 1, cheek], [R + 2, cheek], [R + 3, cheek]], BLUSH) : "";
   // The nose: a small shadow under the middle of the eyes, never touching a narrow frown.
@@ -467,12 +480,29 @@ function face(cx: number, cy: number, r: number, who: Seat, mood: Mood, talks = 
           : `<circle class="d-eye" cx="${cx - e}" cy="${cy}" r="${r * 0.125}" fill="${INK}"/>
     <circle class="d-eye" cx="${cx + e}" cy="${cy}" r="${r * 0.125}" fill="${INK}"/>
     <circle class="d-eye" cx="${cx - e + r * 0.05}" cy="${cy - r * 0.05}" r="${r * 0.04}" fill="#FFFFFF"/><circle class="d-eye" cx="${cx + e + r * 0.05}" cy="${cy - r * 0.05}" r="${r * 0.04}" fill="#FFFFFF"/>`;
+  // A moving mouth is drawn shape by shape, never stretched: the frames take turns (style.css, .d-mf).
+  // Eating: a few chews with the lips shut, the usual smile while the hand goes back down, a round open mouth when
+  // the food comes up, and chewing again. Talking: open, half open, round, shut.
+  const my = cy + r * 0.52;
+  const lips = (d: string) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
+  const inside = (d: string) => `<path d="${d}" fill="#8A3B3B"/>`;
+  // Chewing: the lips shut in a small, content smile that moves a little to one side and back, rounder, then flatter.
+  // Someone laughing chews with a wider smile.
+  const wide = mood === "laugh" ? 1.3 : 1;
+  const chew = (s: 1 | -1) => lips(`M${cx - r * 0.19 * wide + s * r * 0.06} ${my + r * 0.05} q${r * 0.19 * wide} ${r * (s > 0 ? 0.22 : 0.13) * wide} ${r * 0.38 * wide} 0`);
+  const round = (rx: number, ry: number) => `<ellipse cx="${cx}" cy="${my + r * 0.12}" rx="${r * rx}" ry="${r * ry}" fill="#8A3B3B"/>`;
+  const frames = (set: string, list: [string, string][]) =>
+    list.map(([k, svg], i) => `<g class="d-mf d-${set}-${k}"${i ? ' opacity="0"' : ""}>${svg}</g>`).join("");
+  // At rest: the mood's own mouth (a laugh is a wide open grin). Laughing or smiling, the mouth still eats and talks.
+  const rest = mood === "laugh" ? inside(`M${cx - r * 0.3} ${cy + r * 0.46} q${r * 0.3} ${r * 0.5} ${r * 0.6} 0 z`) : lips(mouth);
   const mouthShape =
-    mood === "laugh"
-      ? `<path d="M${cx - r * 0.3} ${cy + r * 0.46} q${r * 0.3} ${r * 0.5} ${r * 0.6} 0 z" fill="#8A3B3B"/>`
-      : mood === "surprised"
-        ? `<ellipse cx="${cx}" cy="${cy + r * 0.6}" rx="${r * 0.12}" ry="${r * 0.16}" fill="#8A3B3B"/>`
-        : `<path class="${talks ? "d-talk" : cross || meh || mood === "tired" || mood === "sad" ? "" : "d-mouth"}" d="${mouth}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
+    mood === "surprised"
+      ? `<ellipse cx="${cx}" cy="${cy + r * 0.6}" rx="${r * 0.12}" ry="${r * 0.16}" fill="#8A3B3B"/>`
+      : talks
+        ? frames("tm", [["s", rest], ["o", inside(`M${cx - r * 0.22} ${my} q${r * 0.22} ${r * 0.42} ${r * 0.44} 0 z`)], ["h", inside(`M${cx - r * 0.2} ${my + r * 0.04} q${r * 0.2} ${r * 0.2} ${r * 0.4} 0 z`)], ["m", round(0.11, 0.09)]])
+        : cross || meh || mood === "tired" || mood === "sad"
+          ? rest
+          : frames("em", [["s", rest], ["l", chew(1)], ["r", chew(-1)], ["o", round(0.15, 0.13)]]);
   const glasses =
     who === "dad"
       ? `<g fill="none" stroke="${INK}" stroke-width="1.4"><circle cx="${cx - e}" cy="${cy}" r="${r * 0.3}"/><circle cx="${cx + e}" cy="${cy}" r="${r * 0.3}"/><path d="M${cx - e + r * 0.3} ${cy} h${2 * e - r * 0.6} M${cx - e - r * 0.3} ${cy} l-${r * 0.3} -1.5 M${cx + e + r * 0.3} ${cy} l${r * 0.3} -1.5"/></g>`
@@ -1891,8 +1921,11 @@ export function cookShot(day: number) {
     <g class="d-lid"><rect x="112" y="98" width="136" height="14" rx="7" fill="#8E887E"/><circle cx="180" cy="94" r="7" fill="${INK}"/></g>`;
   // The wok: a dark bowl seen from the side with a wooden handle; what is cooking shows just above the rim as one
   // mound (every piece is cut to it, so nothing hangs past the wok) and a few pieces jump as it is tossed.
-  const wok = `<path d="M108 140 h144 q-8 36 -72 36 q-64 0 -72 -36 z" fill="#3A3A40"/>
-    <path d="M248 141 l58 -8" stroke="#8A6B48" stroke-width="9" stroke-linecap="round"/>
+  // The handle sits behind the bowl, as on a real wok: a short steel tube comes out of the side just under the rim,
+  // and the wooden grip is pushed onto it.
+  const wok = `<path d="M244 147 l20 -3" stroke="#55555C" stroke-width="5" stroke-linecap="round"/>
+    <path d="M262 144.3 l44 -6.3" stroke="#8A6B48" stroke-width="9" stroke-linecap="round"/>
+    <path d="M108 140 h144 q-8 36 -72 36 q-64 0 -72 -36 z" fill="#3A3A40"/>
     <clipPath id="d-mound"><path d="M124 141 q4 -9 16 -7 q8 -7 18 -3 q9 -7 20 -2 q9 -6 19 -1 q10 -5 17 2 q7 0 10 11 z"/></clipPath>
     <g clip-path="url(#d-mound)"><rect x="120" y="120" width="120" height="22" fill="#C98A4B"/>
       <path d="M142 138 q6 -6 12 -3 q-6 6 -12 3 z" fill="#4FAE7B"/><rect x="180" y="133" width="9" height="5" rx="2.5" fill="#E8705A"/><ellipse cx="206" cy="137" rx="5" ry="3" fill="#86C68F"/></g>

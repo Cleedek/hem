@@ -2391,30 +2391,40 @@ button {
   border: 0;
 }
 
-/* Dinner: the hand with the chopsticks moves inside the picture itself (dinner.ts). The mouth keeps its time
-   (--eat, --eat-d): open while the food is there, then a few chews while the hand goes back to the bowl. */
-.d-mouth {
-  transform-origin: 50% 0%;
-  animation: d-chew var(--eat, 2.3s) ease-in-out var(--eat-d, 0s) infinite;
-}
-@keyframes d-chew {
-  0%, 10%, 20%, 30%, 52%, 90%, 100% { transform: scaleY(1); }
-  5%, 15%, 25%, 85%, 95% { transform: scaleY(0.5); }
-  60%, 78% { transform: scaleY(1.35); }
-}
-/* The one who speaks does not eat: their mouth moves with the words. */
-.d-talk {
-  transform-origin: 50% 0%;
-  animation: d-talk 0.9s ease-in-out calc(var(--d-wait, 0ms) + 450ms) infinite;
-}
-@keyframes d-talk {
-  0%, 100% { transform: scaleY(1); }
-  14% { transform: scaleY(0.35); }
-  30% { transform: scaleY(1.2); }
-  46% { transform: scaleY(0.55); }
-  62% { transform: scaleY(1.3); }
-  80% { transform: scaleY(0.45); }
-}
+/* Dinner: the hand with the chopsticks moves inside the picture itself (dinner.ts). The mouth is a set of drawn
+   frames that take turns (dinner.ts, face), on the time of the hand (--eat, --eat-d): chews with the lips shut,
+   the smile while the hand is down, open as the food comes up (the hand is at the mouth from 58 % to 80 %),
+   then chews again. */
+.d-mf { animation-timing-function: linear; animation-iteration-count: infinite; }
+[class*="d-em-"] { animation-duration: var(--eat, 2.3s); animation-delay: var(--eat-d, 0s); }
+.d-em-s { animation-name: d-em-s; }
+.d-em-o { animation-name: d-em-o; }
+.d-em-l { animation-name: d-em-l; }
+.d-em-r { animation-name: d-em-r; }
+@keyframes d-em-s { 0%, 31.9% { opacity: 0; } 32%, 51.9% { opacity: 1; } 52%, 100% { opacity: 0; } }
+@keyframes d-em-o { 0%, 51.9% { opacity: 0; } 52%, 78.9% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes d-em-l { 0%, 7.9% { opacity: 1; } 8%, 15.9% { opacity: 0; } 16%, 23.9% { opacity: 1; } 24%, 78.9% { opacity: 0; } 79%, 85.9% { opacity: 1; } 86%, 92.9% { opacity: 0; } 93%, 100% { opacity: 1; } }
+@keyframes d-em-r { 0%, 7.9% { opacity: 0; } 8%, 15.9% { opacity: 1; } 16%, 23.9% { opacity: 0; } 24%, 31.9% { opacity: 1; } 32%, 85.9% { opacity: 0; } 86%, 92.9% { opacity: 1; } 93%, 100% { opacity: 0; } }
+/* The pixel look moves the hand in two frames (down until 55 %, then up at the mouth), so its mouth keeps that time. */
+[class*="d-pm-"] { animation-duration: var(--eat, 2.3s); animation-delay: var(--eat-d, 0s); }
+.d-pm-s { animation-name: d-pm-s; }
+.d-pm-o { animation-name: d-pm-o; }
+.d-pm-l { animation-name: d-pm-l; }
+.d-pm-r { animation-name: d-pm-r; }
+@keyframes d-pm-s { 0%, 23.9% { opacity: 0; } 24%, 54.9% { opacity: 1; } 55%, 100% { opacity: 0; } }
+@keyframes d-pm-o { 0%, 54.9% { opacity: 0; } 55%, 100% { opacity: 1; } }
+@keyframes d-pm-l { 0%, 7.9% { opacity: 1; } 8%, 15.9% { opacity: 0; } 16%, 23.9% { opacity: 1; } 24%, 100% { opacity: 0; } }
+@keyframes d-pm-r { 0%, 7.9% { opacity: 0; } 8%, 15.9% { opacity: 1; } 16%, 100% { opacity: 0; } }
+/* The one who speaks does not eat: their mouth moves with the words, open, half open, round, shut. */
+[class*="d-tm-"] { animation-duration: 0.9s; animation-delay: calc(var(--d-wait, 0ms) + 450ms); }
+.d-tm-s { animation-name: d-tm-s; }
+.d-tm-o { animation-name: d-tm-o; }
+.d-tm-h { animation-name: d-tm-h; }
+.d-tm-m { animation-name: d-tm-m; }
+@keyframes d-tm-s { 0%, 11.9% { opacity: 1; } 12%, 55.9% { opacity: 0; } 56%, 67.9% { opacity: 1; } 68%, 100% { opacity: 0; } }
+@keyframes d-tm-o { 0%, 11.9% { opacity: 0; } 12%, 27.9% { opacity: 1; } 28%, 67.9% { opacity: 0; } 68%, 83.9% { opacity: 1; } 84%, 100% { opacity: 0; } }
+@keyframes d-tm-h { 0%, 27.9% { opacity: 0; } 28%, 39.9% { opacity: 1; } 40%, 83.9% { opacity: 0; } 84%, 100% { opacity: 1; } }
+@keyframes d-tm-m { 0%, 39.9% { opacity: 0; } 40%, 55.9% { opacity: 1; } 56%, 100% { opacity: 0; } }
 
 /* Order: the shape of one package, drawn small after its name. */
 .row-shape {
@@ -2565,7 +2575,7 @@ button {
   to { transform: scaleY(0.8); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .d-breathe, .d-zz, .d-nibble, .d-ear, .d-swing, .d-crumb, .d-note, .d-tv, .d-mouth, .d-talk, .d-lid { animation: none; }
+  .d-breathe, .d-zz, .d-nibble, .d-ear, .d-swing, .d-crumb, .d-note, .d-tv, .d-mf, .d-lid { animation: none; }
 }
 
 /* Hover hint under the quick sound switches in the menu (only where a mouse can hover). */
