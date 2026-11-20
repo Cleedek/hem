@@ -2608,8 +2608,11 @@ function goTo(url: string) {
 function openSupport() {
   sfx.tap();
   close("pause");
+  ($("#support-fact") as HTMLDetailsElement).open = false; // folded again every time the card opens
   open("support");
 }
+$("#support-fact summary").insertAdjacentHTML("afterbegin", HEART);
+$("#support-fact").addEventListener("toggle", () => sfx.tap());
 $("#credit").addEventListener("click", openSupport);
 $("#pause-support").addEventListener("click", openSupport);
 $("#support-work").addEventListener("click", () => {

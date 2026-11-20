@@ -628,8 +628,9 @@ const dict: Dict = {
   "To the last coin": "Jusqu'à la dernière pièce",
   "Win the cats back from the neighbours.": "Fais revenir les chats de chez les voisins.",
   // Who made it
-  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm est fait par une seule personne au Vietnam. Je suis designer, et je crée aussi des extensions de navigateur, de petites apps et des jeux comme celui-ci.",
-  "If you enjoyed the alley, my portfolio has the rest.": "Si la ruelle vous a plu, mon portfolio montre le reste.",
+  "Made by one designer in Vietnam. If you enjoyed the alley, my portfolio has the rest.": "Fait par un designer au Vietnam. Si la ruelle vous a plu, mon portfolio montre le reste.",
+  "Fun fact about the game": "Anecdote sur le jeu",
+  "The family in the game is loosely ours. I am Filip, my wife is Uyên, and Poki and Banh Mi are our real cats. Only Zôe is made up.": "La famille du jeu, c'est un peu la nôtre. Je suis Filip, ma femme s'appelle Uyên, et Poki et Banh Mi sont nos vrais chats. Seule Zôe est inventée.",
   "Opens cleedek.com": "Ouvre cleedek.com",
   "Who made Hẻm": "Qui fait Hẻm",
   "Who made it": "Qui le fait",

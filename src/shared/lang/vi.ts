@@ -628,8 +628,9 @@ const dict: Dict = {
   "To the last coin": "Đến đồng cuối cùng",
   "Win the cats back from the neighbours.": "Đón mèo về từ nhà hàng xóm.",
   // Who made it
-  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm do một người ở Việt Nam làm. Mình là nhà thiết kế, và còn làm tiện ích trình duyệt, ứng dụng nhỏ và những trò chơi như thế này.",
-  "If you enjoyed the alley, my portfolio has the rest.": "Nếu bạn thích con hẻm, portfolio của mình còn nhiều thứ khác.",
+  "Made by one designer in Vietnam. If you enjoyed the alley, my portfolio has the rest.": "Do một nhà thiết kế ở Việt Nam làm. Nếu bạn thích con hẻm, portfolio của mình còn nhiều thứ khác.",
+  "Fun fact about the game": "Một điều thú vị về game",
+  "The family in the game is loosely ours. I am Filip, my wife is Uyên, and Poki and Banh Mi are our real cats. Only Zôe is made up.": "Gia đình trong game gần giống gia đình mình. Mình là Filip, vợ mình là Uyên, còn Poki và Bánh Mì là hai bé mèo có thật của tụi mình. Chỉ có Zôe là tưởng tượng thôi.",
   "Opens cleedek.com": "Mở cleedek.com",
   "Who made Hẻm": "Ai làm Hẻm",
   "Who made it": "Ai làm ra",

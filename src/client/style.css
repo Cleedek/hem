@@ -3677,8 +3677,47 @@ button.al-tile:active { transform: scale(0.97); }
   text-align: center;
   color: var(--muted);
 }
-.support-text + .support-text {
-  margin-top: -10px;
+/* The fun fact: one quiet line between two hairlines that folds open; the chevron turns as it does. */
+.support-fact {
+  margin: -6px 0 18px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.support-fact summary {
+  list-style: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.support-fact summary::-webkit-details-marker { display: none; }
+.support-fact summary .heart { animation: none; }
+.support-fact summary::after {
+  content: "";
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.3s var(--spring);
+}
+.support-fact[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.support-fact p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.55;
+  color: var(--muted);
+  animation: fact-in 0.3s ease-out;
+}
+@keyframes fact-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .support-fact p { animation: none; }
 }
 .support-sheet #support-work {
   margin-top: 4px;
