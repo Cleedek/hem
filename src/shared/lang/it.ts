@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Al grammo",
   "To the last coin": "Fino all'ultima moneta",
   "Win the cats back from the neighbours.": "Riporta a casa i gatti dai vicini.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Latte al caramello",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm è fatto da una sola persona in Vietnam. Sono un designer e creo anche estensioni per il browser, piccole app e giochi come questo.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Se il vicolo ti è piaciuto, nel mio portfolio trovi il resto.",
+  "Opens cleedek.com": "Apre cleedek.com",
+  "Who made Hẻm": "Chi fa Hẻm",
+  "Who made it": "Chi lo fa",
   "A little kitchen from Saigon.": "Una piccola cucina di Saigon.",
-  "No perks, no unlocks, just a thank-you.": "Niente vantaggi né sblocchi, solo un grazie.",
-  "The {0} flair shows up next to your name.": "Il flair {0} compare accanto al tuo nome.",
-  "Big tip": "Mancia grande",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm è fatto da una sola persona in Vietnam. Se ti rende la giornata un po' più bella, una piccola mancia tiene acceso il fornello.",
   "Made with {0} by {1} in Vietnam": "Fatto con {0} da {1} in Vietnam",
   "Privacy": "Privacy",
   "See my work": "Il mio lavoro",
-  "Small tip": "Mancia piccola",
-  "Support": "Supporto",
-  "Support Hẻm": "Sostieni Hẻm",
   "Terms": "Termini",
-  "Thank you for the tip.": "Grazie per la mancia.",
-  "Thank you! The flair is on its way.": "Grazie! Il flair sta arrivando.",
-  "The tip did not go through. Nothing was charged.": "La mancia non è andata a buon fine. Non è stato addebitato nulla.",
-  "Tips work when the game is open on Reddit.": "Le mance funzionano con il gioco aperto su Reddit.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Sostieni Hẻm. Un'altra mancia fa sempre piacere, e il gioco resta uguale in ogni caso.",
 };
 
 export default dict;

@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Chuẩn từng gam",
   "To the last coin": "Đến đồng cuối cùng",
   "Win the cats back from the neighbours.": "Đón mèo về từ nhà hàng xóm.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Latte caramel",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm do một người ở Việt Nam làm. Mình là nhà thiết kế, và còn làm tiện ích trình duyệt, ứng dụng nhỏ và những trò chơi như thế này.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Nếu bạn thích con hẻm, portfolio của mình còn nhiều thứ khác.",
+  "Opens cleedek.com": "Mở cleedek.com",
+  "Who made Hẻm": "Ai làm Hẻm",
+  "Who made it": "Ai làm ra",
   "A little kitchen from Saigon.": "Một căn bếp nhỏ từ Sài Gòn.",
-  "No perks, no unlocks, just a thank-you.": "Không ưu đãi, không mở khóa, chỉ là lời cảm ơn.",
-  "The {0} flair shows up next to your name.": "Flair {0} sẽ hiện cạnh tên bạn.",
-  "Big tip": "Tip lớn",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm do một người ở Việt Nam làm ra. Nếu nó làm ngày của bạn vui hơn một chút, một chút tip sẽ giữ bếp luôn đỏ lửa.",
   "Made with {0} by {1} in Vietnam": "Làm bằng {0} bởi {1} tại Việt Nam",
   "Privacy": "Quyền riêng tư",
   "See my work": "Xem tác phẩm của tôi",
-  "Small tip": "Tip nhỏ",
-  "Support": "Ủng hộ",
-  "Support Hẻm": "Ủng hộ Hẻm",
   "Terms": "Điều khoản",
-  "Thank you for the tip.": "Cảm ơn bạn đã tip.",
-  "Thank you! The flair is on its way.": "Cảm ơn! Flair đang trên đường đến.",
-  "The tip did not go through. Nothing was charged.": "Tip chưa thành công. Bạn chưa bị trừ gì.",
-  "Tips work when the game is open on Reddit.": "Tip chỉ hoạt động khi mở trò chơi trên Reddit.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Bạn đang ủng hộ Hẻm. Tip thêm lúc nào cũng quý, và trò chơi vẫn vậy dù thế nào.",
 };
 
 export default dict;

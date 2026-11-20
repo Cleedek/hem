@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Al gramo",
   "To the last coin": "Hasta la última moneda",
   "Win the cats back from the neighbours.": "Recupera a los gatos de casa de los vecinos.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Latte de caramelo",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm lo hace una sola persona en Vietnam. Soy diseñador y también creo extensiones de navegador, pequeñas apps y juegos como este.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Si te gustó el callejón, en mi portafolio está el resto.",
+  "Opens cleedek.com": "Abre cleedek.com",
+  "Who made Hẻm": "Quién hace Hẻm",
+  "Who made it": "Quién lo hace",
   "A little kitchen from Saigon.": "Una pequeña cocina de Saigón.",
-  "No perks, no unlocks, just a thank-you.": "Sin ventajas ni desbloqueos, solo un agradecimiento.",
-  "The {0} flair shows up next to your name.": "El flair {0} aparece junto a tu nombre.",
-  "Big tip": "Propina grande",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm lo hace una sola persona en Vietnam. Si te alegra un poco el día, una pequeña propina mantiene el fogón encendido.",
   "Made with {0} by {1} in Vietnam": "Hecho con {0} por {1} en Vietnam",
   "Privacy": "Privacidad",
   "See my work": "Ver mi trabajo",
-  "Small tip": "Propina pequeña",
-  "Support": "Apoyo",
-  "Support Hẻm": "Apoyar Hẻm",
   "Terms": "Términos",
-  "Thank you for the tip.": "Gracias por la propina.",
-  "Thank you! The flair is on its way.": "¡Gracias! El flair está en camino.",
-  "The tip did not go through. Nothing was charged.": "La propina no se completó. No se cobró nada.",
-  "Tips work when the game is open on Reddit.": "Las propinas funcionan con el juego abierto en Reddit.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Apoyas a Hẻm. Otra propina siempre se agradece, y el juego sigue igual de todos modos.",
 };
 
 export default dict;

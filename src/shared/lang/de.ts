@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Aufs Gramm genau",
   "To the last coin": "Bis zur letzten Münze",
   "Win the cats back from the neighbours.": "Hol die Katzen von den Nachbarn zurück.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Karamell Latte",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm macht eine einzige Person in Vietnam. Ich bin Designer und baue auch Browser-Erweiterungen, kleine Apps und Spiele wie dieses.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Wenn dir die Gasse gefallen hat, findest du den Rest in meinem Portfolio.",
+  "Opens cleedek.com": "Öffnet cleedek.com",
+  "Who made Hẻm": "Wer Hẻm macht",
+  "Who made it": "Wer es macht",
   "A little kitchen from Saigon.": "Eine kleine Küche aus Saigon.",
-  "No perks, no unlocks, just a thank-you.": "Keine Vorteile, nur ein Dankeschön.",
-  "The {0} flair shows up next to your name.": "Neben deinem Namen steht das Flair {0}.",
-  "Big tip": "Großes Trinkgeld",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm macht eine einzige Person in Vietnam. Wenn es deinen Tag ein bisschen schöner macht, hält ein kleines Trinkgeld den Herd am Laufen.",
   "Made with {0} by {1} in Vietnam": "Mit {0} gemacht von {1} in Vietnam",
   "Privacy": "Datenschutz",
   "See my work": "Meine Arbeit",
-  "Small tip": "Kleines Trinkgeld",
-  "Support": "Unterstützen",
-  "Support Hẻm": "Hẻm unterstützen",
   "Terms": "Bedingungen",
-  "Thank you for the tip.": "Danke für das Trinkgeld.",
-  "Thank you! The flair is on its way.": "Danke! Das Flair ist unterwegs.",
-  "The tip did not go through. Nothing was charged.": "Das Trinkgeld hat nicht geklappt. Es wurde nichts abgebucht.",
-  "Tips work when the game is open on Reddit.": "Trinkgeld geht, wenn das Spiel auf Reddit offen ist.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Du unterstützt Hẻm. Ein weiteres Trinkgeld freut immer, und das Spiel bleibt so oder so gleich.",
 };
 
 export default dict;

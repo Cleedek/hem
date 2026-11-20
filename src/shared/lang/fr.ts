@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Au gramme près",
   "To the last coin": "Jusqu'à la dernière pièce",
   "Win the cats back from the neighbours.": "Fais revenir les chats de chez les voisins.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Latte caramel",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm est fait par une seule personne au Vietnam. Je suis designer, et je crée aussi des extensions de navigateur, de petites apps et des jeux comme celui-ci.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Si la ruelle vous a plu, mon portfolio montre le reste.",
+  "Opens cleedek.com": "Ouvre cleedek.com",
+  "Who made Hẻm": "Qui fait Hẻm",
+  "Who made it": "Qui le fait",
   "A little kitchen from Saigon.": "Une petite cuisine de Saïgon.",
-  "No perks, no unlocks, just a thank-you.": "Pas d'avantages, rien à débloquer, juste un merci.",
-  "The {0} flair shows up next to your name.": "Le flair {0} s'affiche à côté de ton nom.",
-  "Big tip": "Gros pourboire",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm est fait par une seule personne au Vietnam. S'il rend ta journée un peu plus belle, un petit pourboire garde le feu allumé.",
   "Made with {0} by {1} in Vietnam": "Fait avec {0} par {1} au Vietnam",
   "Privacy": "Confidentialité",
   "See my work": "Voir mon travail",
-  "Small tip": "Petit pourboire",
-  "Support": "Soutien",
-  "Support Hẻm": "Soutenir Hẻm",
   "Terms": "Conditions",
-  "Thank you for the tip.": "Merci pour le pourboire.",
-  "Thank you! The flair is on its way.": "Merci ! Le flair arrive.",
-  "The tip did not go through. Nothing was charged.": "Le pourboire n'est pas passé. Rien n'a été prélevé.",
-  "Tips work when the game is open on Reddit.": "Les pourboires marchent quand le jeu est ouvert sur Reddit.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Tu soutiens Hẻm. Un autre pourboire fait toujours plaisir, et le jeu reste le même dans tous les cas.",
 };
 
 export default dict;

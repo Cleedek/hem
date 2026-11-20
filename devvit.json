@@ -28,13 +28,6 @@
       }
     ]
   },
-  "payments": {
-    "productsFile": "./products.json",
-    "endpoints": {
-      "fulfillOrder": "/internal/payments/fulfill",
-      "refundOrder": "/internal/payments/refund"
-    }
-  },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
   },

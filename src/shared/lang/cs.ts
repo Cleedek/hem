@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Na gram přesně",
   "To the last coin": "Do poslední koruny",
   "Win the cats back from the neighbours.": "Získej kočky zpátky od sousedů.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Karamelové latte",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm dělá jeden člověk ve Vietnamu. Jsem designér a kromě her, jako je tahle, dělám i rozšíření do prohlížeče a malé aplikace.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Jestli tě ulička bavila, v mém portfoliu najdeš zbytek.",
+  "Opens cleedek.com": "Otevře cleedek.com",
+  "Who made Hẻm": "Kdo dělá Hẻm",
+  "Who made it": "Kdo to dělá",
   "A little kitchen from Saigon.": "Malá kuchyně ze Saigonu.",
-  "No perks, no unlocks, just a thank-you.": "Žádné výhody ani odemykání, jen poděkování.",
-  "The {0} flair shows up next to your name.": "U tvého jména se objeví flair {0}.",
-  "Big tip": "Velké spropitné",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm dělá jeden člověk ve Vietnamu. Jestli ti hra udělá den o kousek hezčí, malé spropitné udrží plotnu v chodu.",
   "Made with {0} by {1} in Vietnam": "S {0} vytváří {1} z Vietnamu",
   "Privacy": "Soukromí",
   "See my work": "Moje práce",
-  "Small tip": "Malé spropitné",
-  "Support": "Podpora",
-  "Support Hẻm": "Podpořit Hẻm",
   "Terms": "Podmínky",
-  "Thank you for the tip.": "Díky za spropitné.",
-  "Thank you! The flair is on its way.": "Díky! Flair je na cestě.",
-  "The tip did not go through. Nothing was charged.": "Spropitné neprošlo. Nic se nestrhlo.",
-  "Tips work when the game is open on Reddit.": "Spropitné funguje, když hru otevřeš na Redditu.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Podporuješ Hẻm. Další spropitné vždycky potěší a hra zůstává stejná tak i tak.",
 };
 
 export default dict;

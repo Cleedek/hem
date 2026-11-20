@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Ao grama",
   "To the last coin": "Até à última moeda",
   "Win the cats back from the neighbours.": "Traz os gatos de volta da casa dos vizinhos.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Latte de caramelo",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm é feito por uma só pessoa no Vietnã. Sou designer e também crio extensões de navegador, pequenos apps e jogos como este.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Se você gostou do beco, o resto está no meu portfólio.",
+  "Opens cleedek.com": "Abre cleedek.com",
+  "Who made Hẻm": "Quem faz o Hẻm",
+  "Who made it": "Quem faz",
   "A little kitchen from Saigon.": "Uma pequena cozinha de Saigon.",
-  "No perks, no unlocks, just a thank-you.": "Sem vantagens, só um agradecimento.",
-  "The {0} flair shows up next to your name.": "O flair {0} aparece ao lado do seu nome.",
-  "Big tip": "Gorjeta grande",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm é feito por uma só pessoa no Vietnã. Se ele deixa seu dia um pouco melhor, uma pequena gorjeta mantém o fogão aceso.",
   "Made with {0} by {1} in Vietnam": "Feito com {0} por {1} no Vietnã",
   "Privacy": "Privacidade",
   "See my work": "Ver meu trabalho",
-  "Small tip": "Gorjeta pequena",
-  "Support": "Apoio",
-  "Support Hẻm": "Apoiar o Hẻm",
   "Terms": "Termos",
-  "Thank you for the tip.": "Obrigado pela gorjeta.",
-  "Thank you! The flair is on its way.": "Obrigado! O flair está a caminho.",
-  "The tip did not go through. Nothing was charged.": "A gorjeta não passou. Nada foi cobrado.",
-  "Tips work when the game is open on Reddit.": "Gorjetas funcionam com o jogo aberto no Reddit.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Você apoia o Hẻm. Outra gorjeta é sempre bem-vinda, e o jogo continua igual de qualquer jeito.",
 };
 
 export default dict;

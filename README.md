@@ -91,7 +91,7 @@ The family can last **3 mornings without water** and **4 nights without food**. 
 - **Dark mode** and a volume control are in the menu too.
 - **Made for phones**, played upright, but it works with a mouse on a computer as well.
 - Every picture is drawn in code and every sound and song is made in the browser, so the game downloads nothing extra.
-- **Free, with a tip jar.** Tap "Made with ♥ by Cleedek in Vietnam" on the title screen, or "Support Hẻm" in the menu, to leave an optional tip in Reddit Gold (50, 150 or 500). Nothing in the game changes; supporters get a "♥ Hẻm supporter" flair in the subreddit. [Terms](https://www.cleedek.com/hem/terms) · [Privacy](https://www.cleedek.com/hem/privacy)
+- **Free, made by one person.** Tap "Made with ♥ by Cleedek in Vietnam" on the title screen, or "Who made Hẻm" in the menu, for a few words about the maker and a link to his work. [Terms](https://www.cleedek.com/hem/terms) · [Privacy](https://www.cleedek.com/hem/privacy)
 
 ---
 

@@ -37,7 +37,7 @@ function readLocal(): Save | null {
 
 // Called once when the game opens.
 // clockOffset = how far the server's clock is from this device's (0 when not on Reddit).
-export async function init(): Promise<{ online: boolean; username: string | null; clockOffset: number; supporter: boolean }> {
+export async function init(): Promise<{ online: boolean; username: string | null; clockOffset: number }> {
   current = readLocal();
   try {
     const res = await fetch("/api/init");
@@ -47,9 +47,9 @@ export async function init(): Promise<{ online: boolean; username: string | null
     online = true;
     const remote = data.save ? (JSON.parse(data.save) as Save) : null;
     current = remote && remote.v === VERSION ? remote : null;
-    return { online, username: data.username, clockOffset: typeof data.now === "number" ? data.now - Date.now() : 0, supporter: data.supporter === true };
+    return { online, username: data.username, clockOffset: typeof data.now === "number" ? data.now - Date.now() : 0 };
   } catch {
-    return { online: false, username: null, clockOffset: 0, supporter: false }; // not on Reddit: keep the browser copy
+    return { online: false, username: null, clockOffset: 0 }; // not on Reddit: keep the browser copy
   }
 }
 

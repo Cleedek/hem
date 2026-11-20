@@ -627,25 +627,17 @@ const dict: Dict = {
   "To the gram": "Op de gram",
   "To the last coin": "Tot de laatste cent",
   "Win the cats back from the neighbours.": "Haal de katten terug bij de buren.",
-  // Who made it, and the tip jar
-  "Caramel latte": "Karamel latte",
+  // Who made it
+  "Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.": "Hẻm wordt gemaakt door één persoon in Vietnam. Ik ben ontwerper en maak ook browserextensies, kleine apps en spellen zoals dit.",
+  "If you enjoyed the alley, my portfolio has the rest.": "Vond je het steegje leuk? In mijn portfolio staat de rest.",
+  "Opens cleedek.com": "Opent cleedek.com",
+  "Who made Hẻm": "Wie Hẻm maakt",
+  "Who made it": "Wie het maakt",
   "A little kitchen from Saigon.": "Een klein keukentje uit Saigon.",
-  "No perks, no unlocks, just a thank-you.": "Geen voordelen, alleen een bedankje.",
-  "The {0} flair shows up next to your name.": "De flair {0} verschijnt naast je naam.",
-  "Big tip": "Grote fooi",
-  "Hẻm is made by one person in Vietnam. If it makes your day a little nicer, a small tip keeps the stove on.": "Hẻm wordt gemaakt door één persoon in Vietnam. Maakt het je dag een beetje mooier, dan houdt een kleine fooi het fornuis aan.",
   "Made with {0} by {1} in Vietnam": "Gemaakt met {0} door {1} in Vietnam",
   "Privacy": "Privacy",
   "See my work": "Bekijk mijn werk",
-  "Small tip": "Kleine fooi",
-  "Support": "Steun",
-  "Support Hẻm": "Steun Hẻm",
   "Terms": "Voorwaarden",
-  "Thank you for the tip.": "Bedankt voor de fooi.",
-  "Thank you! The flair is on its way.": "Bedankt! De flair komt eraan.",
-  "The tip did not go through. Nothing was charged.": "De fooi is niet gelukt. Er is niets afgeschreven.",
-  "Tips work when the game is open on Reddit.": "Fooien werken als het spel op Reddit open is.",
-  "You are a Hẻm supporter. Another tip is always welcome, and the game stays the same either way.": "Je steunt Hẻm. Nog een fooi is altijd welkom, en het spel blijft hoe dan ook hetzelfde.",
 };
 
 export default dict;

@@ -3,9 +3,8 @@
 
 import { serve } from "@hono/node-server";
 import { context, createServer, getServerPort, reddit, redis } from "@devvit/web/server";
-import type { PaymentHandlerRequest, PaymentHandlerResponse, TriggerResponse, UiResponse } from "@devvit/web/shared";
+import type { TriggerResponse, UiResponse } from "@devvit/web/shared";
 import { Hono } from "hono";
-import { SUPPORTER_FLAIR, TIPS } from "../shared/api";
 import type { AlleyKind, AlleyRequest, AlleyResponse, DayRequest, DayResponse, DoorRequest, DoorResponse, ErrorResponse, FeatsRequest, FeatsResponse, InitResponse, SaveRequest, SaveResponse, ShareRequest, ShareResponse } from "../shared/api";
 import { ACHIEVEMENTS, tierKey } from "../shared/achievements";
 import { CONFIG } from "../shared/config";
@@ -17,7 +16,6 @@ const saveKey = (userId: string) => `save:${userId}`;
 
 const NAMES_KEY = "names"; // user id -> user name, for the list of streaks
 const STREAKS_KEY = "lb:streak"; // user id -> current water streak
-const SUPPORTERS_KEY = "supporters"; // user id -> how many tips with Reddit Gold
 
 // The post of the day, e.g. "Hẻm #12 · Heat · Mango at the market".
 const postTitle = (cal: number) => `Hẻm #${cal} · ${CONFIG.events[eventFor(cal)].name} · ${specialFor(cal).name} at the market`;
@@ -42,8 +40,7 @@ app.get("/api/init", async (c) => {
   const { userId } = context;
   const [username, save] = await Promise.all([reddit.getCurrentUsername(), userId ? redis.get(saveKey(userId)) : undefined]);
   if (userId && username) await redis.hSet(NAMES_KEY, { [userId]: username });
-  const tips = userId ? Number(await redis.hGet(SUPPORTERS_KEY, userId)) || 0 : 0;
-  return c.json<InitResponse>({ type: "init", username: username ?? null, save: save ?? null, now: Date.now(), supporter: tips > 0 });
+  return c.json<InitResponse>({ type: "init", username: username ?? null, save: save ?? null, now: Date.now() });
 });
 
 // Keep the player's game.
@@ -300,44 +297,6 @@ app.post("/api/share", async (c) => {
     return c.json<ErrorResponse>({ type: "error", message: "Could not post the comment." }, 500);
   }
   return c.json<ShareResponse>({ type: "shared", already: false });
-});
-
-// ---------- the tip jar ----------
-
-// A player left a tip with Reddit Gold (products.json). Reddit calls this once the Gold is paid.
-// The thank-you is a flair in this subreddit. The tip is already paid by now, so a flair that cannot be set
-// is only logged: the order still counts, and the player is remembered as a supporter.
-const isTip = (order: PaymentHandlerRequest) => order.products.some((p) => TIPS.some((tip) => tip.sku === p.sku));
-
-app.post("/internal/payments/fulfill", async (c) => {
-  const order = await c.req.json<PaymentHandlerRequest>();
-  if (!isTip(order)) return c.json<PaymentHandlerResponse>({ success: false, reason: "Unknown product" });
-  const { userId, subredditName } = context;
-  if (userId) await redis.hIncrBy(SUPPORTERS_KEY, userId, 1);
-  try {
-    const username = await reddit.getCurrentUsername();
-    if (username && subredditName) await reddit.setUserFlair({ subredditName, username, text: SUPPORTER_FLAIR, backgroundColor: "#E0433F", textColor: "light" });
-    else console.error(`Tip ${order.id}: no user or subreddit for the flair`);
-  } catch (error) {
-    console.error(`Tip ${order.id}: could not set the flair: ${error}`);
-  }
-  return c.json<PaymentHandlerResponse>({ success: true });
-});
-
-// Reddit gave the Gold back (a dispute or a refund). The last tip taken back also takes the flair back.
-app.post("/internal/payments/refund", async (c) => {
-  const order = await c.req.json<PaymentHandlerRequest>();
-  if (!isTip(order)) return c.json<PaymentHandlerResponse>({ success: true });
-  const { userId, subredditName } = context;
-  if (!userId || (await redis.hIncrBy(SUPPORTERS_KEY, userId, -1)) > 0) return c.json<PaymentHandlerResponse>({ success: true });
-  await redis.hDel(SUPPORTERS_KEY, [userId]);
-  try {
-    const username = await reddit.getCurrentUsername();
-    if (username && subredditName) await reddit.removeUserFlair(subredditName, username);
-  } catch (error) {
-    console.error(`Refund ${order.id}: could not remove the flair: ${error}`);
-  }
-  return c.json<PaymentHandlerResponse>({ success: true });
 });
 
 // Every morning of the game's calendar: one new post for the day. Listed under "scheduler" in devvit.json.

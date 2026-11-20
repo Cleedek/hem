@@ -3593,7 +3593,7 @@ button.al-tile:active { transform: scale(0.97); }
 .ft-num { font-variant-numeric: tabular-nums; }
 .m-line[data-see-feats] { cursor: pointer; }
 
-/* ---------- who made it, and the tip jar ---------- */
+/* ---------- who made it ---------- */
 
 /* "Made with ♥ by Cleedek in Vietnam" at the foot of the title screen. The whole line is one button (44 px tall
    to tap), and the heart beats now and then so it reads as something to tap. */
@@ -3670,67 +3670,18 @@ button.al-tile:active { transform: scale(0.97); }
   line-height: 1.55;
   color: var(--muted);
 }
-.tips {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.tip {
-  min-height: 84px;
-  padding: 12px 6px 10px;
-  border-radius: 16px;
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  transition: transform 0.35s var(--spring);
-}
-.tip:active {
-  transform: scale(0.96);
-}
-.tip[disabled] {
-  opacity: 0.5;
-}
-.tip .gold {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 18px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.tip .gold svg {
-  width: 17px;
-  height: 17px;
-  color: #e8a600;
-}
-/* The name under the amount may take two lines in any language; every card keeps room for two,
-   so the three stay the same height and no word runs up to the edge. */
-.tip span {
-  min-height: 2.5em;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0 4px;
-  font-size: 12px;
-  line-height: 1.25;
-  text-align: center;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-}
 .support-note {
-  margin: 12px 0 0;
+  margin: 8px 0 4px;
   font-size: 12px;
   line-height: 1.45;
   text-align: center;
   color: var(--muted);
 }
-.support-sheet .btn.outline {
-  margin-top: 18px;
+.support-text + .support-text {
+  margin-top: -10px;
+}
+.support-sheet #support-work {
+  margin-top: 4px;
 }
 .support-legal {
   align-self: center;
@@ -3748,8 +3699,4 @@ button.al-tile:active { transform: scale(0.97); }
 }
 .support-legal i {
   font-style: normal;
-}
-.support-note span {
-  display: block;
-  text-wrap: balance;
 }

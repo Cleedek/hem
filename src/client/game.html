@@ -31,7 +31,7 @@
           <button class="btn" id="new">Play</button>
           <button class="link" id="how">How to play</button>
         </div>
-        <!-- Who made it. A tap opens the support card; the words are put together in game.ts so each language can order them. -->
+        <!-- Who made it. A tap opens the card about the maker; the words are put together in game.ts so each language can order them. -->
         <button class="credit" id="credit"></button>
       </section>
 
@@ -184,7 +184,7 @@
             <button id="pause-mode" class="hidden"></button>
             <button id="pause-restart">Start over</button>
             <button id="pause-title">Back to title</button>
-            <button id="pause-support" class="menu-support">Support Hẻm</button>
+            <button id="pause-support" class="menu-support">Who made Hẻm</button>
           </div>
         </div>
       </div>
@@ -333,15 +333,15 @@
         </div>
       </div>
 
-      <!-- Support: a tip jar with Reddit Gold, a link to the maker's work, and the legal pages Reddit asks for. -->
+      <!-- Who made it: a few words about the maker, then his portfolio (the one main button), and the legal pages. -->
       <div class="sheet-wrap" id="support">
         <div class="sheet support-sheet">
-          <div class="unit-label">Support</div>
-          <h2 id="support-title">A little kitchen from Saigon.</h2>
-          <p class="support-text" id="support-text"></p>
-          <div class="tips" id="tips"></div>
-          <p class="support-note" id="support-note"></p>
-          <button class="btn outline" id="support-work">See my work</button>
+          <div class="unit-label">Who made it</div>
+          <h2>A little kitchen from Saigon.</h2>
+          <p class="support-text">Hẻm is made by one person in Vietnam. I am a designer, and I also build browser extensions, small apps and games like this one.</p>
+          <p class="support-text">If you enjoyed the alley, my portfolio has the rest.</p>
+          <button class="btn" id="support-work">See my work</button>
+          <p class="support-note">Opens cleedek.com</p>
           <button class="link" data-close="support">Close</button>
           <div class="support-legal"><button id="support-terms">Terms</button><i aria-hidden="true">·</i><button id="support-privacy">Privacy</button></div>
         </div>
