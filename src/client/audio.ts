@@ -1,4 +1,9 @@
-// Sound effects made in code (no audio files), so nothing has to be downloaded.
+// Sound effects and music made in code (no audio files), so nothing has to be downloaded.
+// The one exception is the street outside (the ambiance): real recordings, loaded only while it is on.
+import streetUrl from "./sounds/street.m4a?url";
+import roosterUrl from "./sounds/rooster.m4a?url";
+import banhbaoUrl from "./sounds/vendor-banhbao.m4a?url";
+import banhchungUrl from "./sounds/vendor-banhchung.m4a?url";
 
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -578,6 +583,153 @@ function tone(freq: number, { type = "sine", dur = 0.2, gain = 0.2, at = 0, slid
   osc.connect(g).connect(c.destination);
   osc.start(t);
   osc.stop(t + dur + 0.02);
+}
+
+// ---------- the street outside ----------
+// The Vietnam ambiance: real street recordings from Hanoi and Saigon, looped so they play forever (credits in sounds/CREDITS.md).
+// It has its own switch and plays under any music, or alone. Now and then a rooster crows, and some days a street vendor
+// rolls past with a loudspeaker. Nothing plays and no time counts while the page is hidden.
+const VENDORS = { banhbao: banhbaoUrl, banhchung: banhchungUrl } as const;
+export type Vendor = keyof typeof VENDORS;
+export const VENDOR_IDS = Object.keys(VENDORS) as Vendor[];
+
+let ambOn = false;
+let ambTimer = 0;
+let ambOut: GainNode | null = null;
+let ambBed: AudioBufferSourceNode | null = null;
+let heard = 0; // seconds of street heard so far: the rooster and the vendors are timed by it
+let lastTick = 0;
+let nextRooster = 0;
+let nextVendor = Infinity;
+let vendorsToday: Vendor[] = []; // who may come by: one vendor on some days of the daily game, any of them in solo
+let solo = false;
+const between = (a: number, b: number) => a + Math.random() * (b - a);
+
+// Each recording is loaded once, the first time it is needed.
+const loaded = new Map<string, Promise<AudioBuffer | null>>();
+function load(c: AudioContext, url: string): Promise<AudioBuffer | null> {
+  let p = loaded.get(url);
+  if (!p) {
+    p = fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((b) => c.decodeAudioData(b))
+      .catch(() => {
+        loaded.delete(url); // try again later
+        return null;
+      });
+    loaded.set(url, p);
+  }
+  return p;
+}
+
+// Which vendors may come and how often. The game says so whenever the day or the mode changes.
+// Solo: any vendor, every few minutes. The daily game: only on the days the game picks, the first one soon after you arrive.
+export function setStreetVendors(vendors: Vendor[], isSolo: boolean) {
+  if (isSolo === solo && vendors.join() === vendorsToday.join()) return;
+  vendorsToday = vendors;
+  solo = isSolo;
+  nextVendor = vendors.length ? heard + (solo ? between(60, 180) : between(20, 60)) : Infinity;
+}
+
+export function setAmbience(on: boolean) {
+  if (on === ambOn) return;
+  ambOn = on;
+  clearTimeout(ambTimer);
+  if (on) {
+    nextRooster = heard + between(40, 150);
+    ambStep();
+  } else stopStreet();
+}
+export const isAmbience = () => ambOn;
+
+function stopStreet() {
+  if (ctx && ambOut) {
+    const old = ambOut;
+    old.gain.setTargetAtTime(0, ctx.currentTime, 0.15); // a fade, never a cut (a cut clicks)
+    window.setTimeout(() => old.disconnect(), 1200);
+  }
+  ambBed?.stop((ctx?.currentTime ?? 0) + 1);
+  ambOut = null;
+  ambBed = null;
+}
+
+function ambStep() {
+  if (!ambOn) return;
+  const c = context();
+  if (c && c.state === "running" && !document.hidden) {
+    if (!ambOut) {
+      ambOut = quiet(c);
+      ambOut.connect(c.destination);
+      ambOut.gain.setTargetAtTime(1, c.currentTime, 0.8);
+      lastTick = c.currentTime;
+      void load(c, streetUrl).then((buf) => {
+        if (!buf || !ambOut || ambBed) return;
+        ambBed = c.createBufferSource();
+        ambBed.buffer = buf;
+        ambBed.loop = true;
+        const g = quiet(c);
+        g.gain.setTargetAtTime(0.25, c.currentTime, 0.8);
+        ambBed.connect(g).connect(ambOut);
+        ambBed.start();
+      });
+    }
+    heard += Math.min(2, c.currentTime - lastTick); // a long gap means the page was asleep: that time does not count
+    lastTick = c.currentTime;
+    if (heard >= nextRooster) {
+      nextRooster = heard + between(240, 420); // about every five minutes
+      void load(c, roosterUrl).then((buf) => buf && ambOut && rooster(c, ambOut, buf));
+    }
+    if (heard >= nextVendor) {
+      const v = vendorsToday[Math.floor(Math.random() * vendorsToday.length)];
+      const dur = between(50, 70);
+      nextVendor = heard + dur + (solo ? between(180, 360) : between(240, 480));
+      void load(c, VENDORS[v]).then((buf) => buf && ambOut && vendorPasses(c, ambOut, buf, dur));
+    }
+  } else if (ambOut) stopStreet();
+  ambTimer = window.setTimeout(ambStep, 1000);
+}
+
+// A rooster somewhere behind the houses: not too near, a little to one side.
+function rooster(c: AudioContext, out: AudioNode, buf: AudioBuffer) {
+  const src = c.createBufferSource();
+  const lp = c.createBiquadFilter();
+  const pan = c.createStereoPanner();
+  const g = quiet(c);
+  src.buffer = buf;
+  lp.type = "lowpass";
+  lp.frequency.value = between(3500, 6000);
+  pan.pan.value = between(-0.7, 0.7);
+  g.gain.setTargetAtTime(between(0.12, 0.2), c.currentTime, 0.01);
+  src.connect(lp).connect(pan).connect(g).connect(out);
+  src.start();
+}
+
+// A vendor's loudspeaker going by on a scooter: it comes from one end of the street, is loudest and clearest
+// as it passes the door, and fades away at the other end. The call repeats the whole way, like the real ones.
+function vendorPasses(c: AudioContext, out: AudioNode, buf: AudioBuffer, dur: number) {
+  const t = c.currentTime + 0.1;
+  const end = t + dur;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(900, t);
+  lp.frequency.exponentialRampToValueAtTime(7000, t + dur * 0.5);
+  lp.frequency.exponentialRampToValueAtTime(900, end);
+  const pan = c.createStereoPanner();
+  const side = Math.random() < 0.5 ? 1 : -1;
+  pan.pan.setValueAtTime(-0.6 * side, t);
+  pan.pan.linearRampToValueAtTime(0.6 * side, end);
+  const g = quiet(c);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.08, t + dur * 0.2);
+  g.gain.linearRampToValueAtTime(0.45, t + dur * 0.5);
+  g.gain.linearRampToValueAtTime(0.08, t + dur * 0.8);
+  g.gain.linearRampToValueAtTime(0, end);
+  src.connect(lp).connect(pan).connect(g).connect(out);
+  src.start(t, Math.random() * buf.duration); // starts somewhere in the call, like a cart already on its way
+  src.stop(end + 0.05);
 }
 
 // ---------- cooking ----------

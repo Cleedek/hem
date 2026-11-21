@@ -13,6 +13,7 @@
         <div class="title-tools">
         <button class="icon-btn tool" id="title-theme" aria-label="Dark mode"></button>
         <button class="icon-btn tool" id="title-music" aria-label="Music"></button>
+        <button class="icon-btn tool" id="title-street" aria-label="Vietnam ambiance"></button>
         <button class="icon-btn tool" id="title-sound" aria-label="Sound"></button>
         <button class="icon-btn tool" id="title-settings" aria-label="Settings">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
@@ -174,6 +175,7 @@
             <div class="sheet-tools">
               <button class="icon-btn tool" id="pause-theme" aria-label="Dark mode"></button>
               <button class="icon-btn tool" id="pause-music" aria-label="Music"></button>
+              <button class="icon-btn tool" id="pause-street" aria-label="Vietnam ambiance"></button>
               <button class="icon-btn tool" id="pause-sound" aria-label="Sound"></button>
             </div>
           </div>
@@ -347,7 +349,17 @@
           <button class="btn" id="support-work">See my work</button>
           <p class="support-note">Opens cleedek.com</p>
           <button class="link" data-close="support">Close</button>
-          <div class="support-legal"><button id="support-terms">Terms</button><i aria-hidden="true">·</i><button id="support-privacy">Privacy</button></div>
+          <div class="support-legal"><button id="support-terms">Terms</button><i aria-hidden="true">·</i><button id="support-privacy">Privacy</button><i aria-hidden="true">·</i><button id="support-credits">Credits</button></div>
+        </div>
+      </div>
+
+      <!-- Credits: who recorded the sounds of the street outside. Opens on top of the maker card, closing goes back to it. -->
+      <div class="sheet-wrap" id="credits">
+        <div class="sheet">
+          <div class="unit-label">Credits</div>
+          <h2>Sounds of the street</h2>
+          <ul class="credits-list" id="credits-list"></ul>
+          <button class="link" data-close="credits">Close</button>
         </div>
       </div>
 

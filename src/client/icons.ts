@@ -28,6 +28,7 @@ import dinnerSvg from "@tabler/icons/outline/tools-kitchen-2.svg?raw";
 import truckSvg from "@tabler/icons/outline/truck-delivery.svg?raw";
 import musicSvg from "@tabler/icons/outline/music.svg?raw";
 import musicOffSvg from "@tabler/icons/outline/music-off.svg?raw";
+import mopedSvg from "@tabler/icons/outline/moped.svg?raw";
 import calmSvg from "@tabler/icons/outline/home.svg?raw";
 import bottle from "@tabler/icons/outline/bottle.svg?raw";
 import rice from "@tabler/icons/outline/bowl-chopsticks.svg?raw";
@@ -102,6 +103,9 @@ const ICONS: Record<string, string> = {
   truck: truckSvg,
   music: musicSvg,
   musicOff: musicOffSvg,
+  // The street outside: a scooter, the sound of every Vietnamese street. Off is the same scooter, struck through.
+  street: mopedSvg,
+  streetOff: mopedSvg.replace("</svg>", '<path d="M3 3l18 18" /></svg>'),
   calm: calmSvg,
   volume,
   volumeOff,

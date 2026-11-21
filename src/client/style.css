@@ -3739,3 +3739,30 @@ button.al-tile:active { transform: scale(0.97); }
 .support-legal i {
   font-style: normal;
 }
+/* Credits: one quiet line per recording, each opens its source. */
+.credits-list {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.credits-list button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 0;
+  text-align: left;
+}
+.credits-list span,
+.credits-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+.credits-note {
+  margin-top: 6px;
+}

@@ -12,7 +12,7 @@ import * as F from "../shared/achievements";
 import * as store from "./store";
 import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
 import { CAT_SCENES, catScene, cooksInWok, pixelScene, playDinner, playFarewell, roomPreview } from "./dinner";
-import { cooking, isMusic, isMuted, musicStyle, musicVolume, setMusicStyle, setMusicVolume, setSfxVolume, sfx, sfxVolume } from "./audio";
+import { cooking, isAmbience, isMusic, isMuted, musicStyle, musicVolume, setAmbience, setMusicStyle, setMusicVolume, setSfxVolume, setStreetVendors, sfx, sfxVolume, VENDOR_IDS, type Vendor } from "./audio";
 
 // Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
 try {
@@ -262,6 +262,7 @@ try {
   setSfxVolume(vol("hem-sfx-vol", localStorage.getItem("hem-muted") === "1", 1));
   setMusicStyle(localStorage.getItem("hem-music-style"));
   setMusicVolume(vol("hem-music-vol", localStorage.getItem("hem-music") === "0", 0.6)); // it starts with the first tap
+  setAmbience(localStorage.getItem("hem-ambience") !== "0"); // the street outside is on unless it was turned off
 } catch {
   /* ignore */
 }
@@ -1086,6 +1087,7 @@ function renderChrome() {
   boxEl.dataset.empty = t("The box is empty");
   $("#solo-tag").classList.toggle("hidden", !state.solo);
   $("#primary").textContent = doneToday() ? t("Today's card") : state.orderConfirmed ? t("Finish the day") : t("Order for tomorrow");
+  setStreetVendors(state.solo ? VENDOR_IDS : vendorsOn(state.cal), !!state.solo);
   const mode = $("#pause-mode");
   mode.classList.toggle("hidden", !solo);
   mode.textContent = state.solo ? t("Back to today's game") : t`Play solo · Day ${solo?.day ?? 1}`;
@@ -1105,6 +1107,11 @@ function renderChrome() {
     // A hint on hover: the quick switches only mute, the rest lives in Settings.
     music.dataset.tip = t("Volume and soundtrack are in Settings");
     sound.dataset.tip = t("Volume is in Settings");
+    const street = $(`#${where}-street`);
+    street.innerHTML = icon(isAmbience() ? "street" : "streetOff");
+    street.classList.toggle("off", !isAmbience());
+    street.setAttribute("aria-label", isAmbience() ? t("Vietnam ambiance is on. Turn it off") : t("Vietnam ambiance is off. Turn it on"));
+    street.dataset.tip = t("Sounds of the street outside");
     const theme = $(`#${where}-theme`);
     theme.innerHTML = icon(isDark() ? "sun" : "moon");
     theme.setAttribute("aria-label", isDark() ? t("Dark mode is on. Switch to light") : t("Light mode is on. Switch to dark"));
@@ -2621,6 +2628,21 @@ $("#support-work").addEventListener("click", () => {
 });
 $("#support-terms").addEventListener("click", () => goTo(TERMS_URL));
 $("#support-privacy").addEventListener("click", () => goTo(PRIVACY_URL));
+// The recordings in the Vietnam ambiance, with their authors and licences, as the licences ask (see sounds/CREDITS.md).
+// Names and licences stay as they are in every language.
+const SOUND_CREDITS: [what: string, who: string, licence: string, url: string][] = [
+  ["Hanoi traffic", "Nick Nguyen", "CC BY-SA 2.0", "https://commons.wikimedia.org/wiki/File:Hanoi_traffic.ogv"],
+  ["Saigon traffic", "Karel Bilek", "CC BY-SA 4.0", "https://commons.wikimedia.org/wiki/File:Saigon_traffic-oVbn3HeLDA0.webm"],
+  ["Bánh chưng, bánh giò", "Vietnam Sound Library", "CC BY", "https://www.youtube.com/watch?v=T_YFxHVxXXQ"],
+  ["Bánh bao", "Ca Mai", "test only", "https://www.youtube.com/watch?v=yTN0b4UBtik"],
+  ["Rooster", "alys", "public domain", "https://commons.wikimedia.org/wiki/File:Medium_rooster_crowing.ogg"],
+];
+$("#credits-list").innerHTML = SOUND_CREDITS.map(([what, who, licence], i) => `<li><button data-credit="${i}"><b>${what}</b><span>${who} · ${licence}</span></button></li>`).join("") + `<li class="credits-note">${t("The street recordings are mixed and looped, shared under CC BY-SA 4.0.")}</li>`;
+$("#support-credits").addEventListener("click", () => open("credits"));
+$("#credits-list").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-credit]");
+  if (b) goTo(SOUND_CREDITS[Number(b.dataset.credit)][3]);
+});
 
 $("#open-pause").addEventListener("click", () => {
   sfx.tap();
@@ -2675,6 +2697,27 @@ for (const id of ["#pause-music", "#title-music"]) $(id).addEventListener("click
   setMusicVolume(isMusic() ? 0 : lastMusic || 0.6);
   keepVolumes();
 });
+for (const id of ["#pause-street", "#title-street"]) $(id).addEventListener("click", () => {
+  setAmbience(!isAmbience());
+  try {
+    localStorage.setItem("hem-ambience", isAmbience() ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  renderChrome();
+});
+// Some days of the daily game a street vendor rolls past with a loudspeaker, some days not, in no fixed rhythm
+// (two days in a row, then nothing for five...). It follows the shared calendar, so everyone hears the same vendor on the same day.
+function vendorsOn(cal: number): Vendor[] {
+  const roll = (n: number) => {
+    let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+    x ^= x >>> 13;
+    x = Math.imul(x, 0xc2b2ae35);
+    x ^= x >>> 16;
+    return (x >>> 0) / 2 ** 32;
+  };
+  return roll(cal * 7 + 3) < 0.4 ? [VENDOR_IDS[Math.floor(roll(cal * 7 + 5) * VENDOR_IDS.length)]] : [];
+}
 for (const id of ["#pause-sound", "#title-sound"]) $(id).addEventListener("click", () => {
   if (!isMuted()) lastSfx = sfxVolume();
   setSfxVolume(isMuted() ? lastSfx || 1 : 0);
