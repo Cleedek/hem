@@ -5,7 +5,17 @@ export type InitResponse = {
   username: string | null;
   save: string | null; // the saved game as text, or null for a new player
   now: number; // the server's clock, so every player changes day at the same moment
+  supporter?: boolean; // this player has left a tip with Reddit Gold
 };
+
+// The tip jar: three sizes in Reddit Gold, the same thank-you for each (a flair in the subreddit).
+// The products themselves are listed in products.json; the SKUs and prices here must match it.
+export const TIPS = [
+  { sku: "hem-tip-small", gold: 50 },
+  { sku: "hem-tip-medium", gold: 150 },
+  { sku: "hem-tip-large", gold: 500 },
+] as const;
+export const SUPPORTER_FLAIR = "♥ Hẻm supporter";
 
 export type SaveRequest = {
   save: string;

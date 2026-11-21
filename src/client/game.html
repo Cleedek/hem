@@ -186,8 +186,10 @@
             <button id="pause-mode" class="hidden"></button>
             <button id="pause-restart">Start over</button>
             <button id="pause-title">Back to title</button>
-            <button id="pause-support" class="menu-support">Who made Hẻm</button>
+            <button id="pause-support" class="menu-support">Hẻm and me</button>
           </div>
+          <!-- The legal pages and the credits, quiet at the foot of the menu, where every player can find them. -->
+          <div class="menu-legal"><button id="menu-terms">Terms</button><i aria-hidden="true">·</i><button id="menu-privacy">Privacy</button><i aria-hidden="true">·</i><button id="menu-credits">Credits</button></div>
         </div>
       </div>
 
@@ -335,25 +337,39 @@
         </div>
       </div>
 
-      <!-- Who made it: a few words about the maker, then his portfolio (the one main button), and the legal pages. -->
+      <!-- Hẻm and me: two tabs in one card. "Tip" is the tip jar with Reddit Gold, "About me" is a few words about the maker,
+           the fun fact and his portfolio. Both panes share one height so the card does not jump. Everything is centred. -->
       <div class="sheet-wrap" id="support">
         <div class="sheet support-sheet">
-          <div class="unit-label">Who made it</div>
-          <h2>A little kitchen from Saigon.</h2>
-          <p class="support-text">Made by one designer in Vietnam. If you enjoyed the alley, my portfolio has the rest.</p>
-          <!-- Folded away so the card stays short: who the family in the game really is. -->
-          <details class="support-fact" id="support-fact">
-            <summary>Fun fact about the game</summary>
-            <p>The family in the game is loosely ours. I am Filip, my wife is Uyên, and Poki and Banh Mi are our real cats. Only Zôe is made up.</p>
-          </details>
-          <button class="btn" id="support-work">See my work</button>
-          <p class="support-note">Opens cleedek.com</p>
+          <div class="unit-label">Hẻm and me</div>
+          <div class="support-tabs" role="tablist">
+            <button role="tab" id="support-tab-tip" aria-controls="support-pane-tip" data-pane="tip">Tip</button>
+            <button role="tab" id="support-tab-me" aria-controls="support-pane-me" data-pane="me">About me</button>
+          </div>
+          <div class="support-panes">
+            <div class="support-pane" id="support-pane-tip" role="tabpanel" aria-labelledby="support-tab-tip">
+              <h2 id="support-title">A little kitchen from Saigon.</h2>
+              <p class="support-text" id="support-text"></p>
+              <div class="tips" id="tips"></div>
+              <p class="support-note" id="support-note"></p>
+            </div>
+            <div class="support-pane" id="support-pane-me" role="tabpanel" aria-labelledby="support-tab-me">
+              <h2>One designer in Vietnam.</h2>
+              <p class="support-text">Besides games, I make browser extensions and small apps. If you enjoyed the alley, my portfolio has the rest.</p>
+              <!-- Folded away so the card stays short: who the family in the game really is. -->
+              <details class="support-fact" id="support-fact">
+                <summary>Fun fact about the game</summary>
+                <p>The family in the game is loosely ours. I am Filip, my wife is Uyên, and Poki and Banh Mi are our real cats. Only Zôe is made up.</p>
+              </details>
+              <button class="btn outline" id="support-work">See my work</button>
+              <p class="support-note">Opens cleedek.com</p>
+            </div>
+          </div>
           <button class="link" data-close="support">Close</button>
-          <div class="support-legal"><button id="support-terms">Terms</button><i aria-hidden="true">·</i><button id="support-privacy">Privacy</button><i aria-hidden="true">·</i><button id="support-credits">Credits</button></div>
         </div>
       </div>
 
-      <!-- Credits: who recorded the sounds of the street outside. Opens on top of the maker card, closing goes back to it. -->
+      <!-- Credits: who recorded the sounds of the street outside. Opens on top of the game menu, closing goes back to it. -->
       <div class="sheet-wrap" id="credits">
         <div class="sheet">
           <div class="unit-label">Credits</div>

@@ -23,5 +23,6 @@ Changes: sound only, made mono, deep rumble filtered out, volume evened out.
 
 ## vendor-banhbao.m4a
 
-NOT CLEARED FOR PUBLISHING. "Bánh Bao, Bánh Bao Đây" by Ca Mai, standard YouTube license. https://www.youtube.com/watch?v=yTN0b4UBtik
-Used for testing only. Replace it with an own recording, or get the author's permission, before the game goes public.
+"Bánh Bao, Bánh Bao Đây" by Ca Mai, YouTube, used with the author's permission (granted 2026-11-21), credited in the game. https://www.youtube.com/watch?v=yTN0b4UBtik
+
+Changes: sound only, made mono, trimmed, deep rumble filtered out, volume evened out.

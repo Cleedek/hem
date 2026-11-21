@@ -3593,7 +3593,7 @@ button.al-tile:active { transform: scale(0.97); }
 .ft-num { font-variant-numeric: tabular-nums; }
 .m-line[data-see-feats] { cursor: pointer; }
 
-/* ---------- who made it ---------- */
+/* ---------- Hẻm and me: who made it, and the tip jar ---------- */
 
 /* "Made with ♥ by Cleedek in Vietnam" at the foot of the title screen. The whole line is one button (44 px tall
    to tap), and the heart beats now and then so it reads as something to tap. */
@@ -3659,27 +3659,121 @@ button.al-tile:active { transform: scale(0.97); }
   animation: none;
 }
 
-/* "A little kitchen / from Saigon." in two even lines, not one long line and a lonely word. */
+/* Hẻm and me: one card, two tabs, everything centred. Headings in two even lines, not one long line and a lonely word. */
+.support-sheet .unit-label,
+.support-sheet h2,
+.support-text {
+  text-align: center;
+}
 .support-sheet h2 {
+  margin: 0 0 10px;
   text-wrap: balance;
 }
+/* The two tabs: a soft track with the chosen one lifted out of it. */
+.support-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  margin: 6px 0 22px;
+  border-radius: 14px;
+  background: var(--shelf);
+}
+.support-tabs button {
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font-size: 13px;
+  color: var(--muted);
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.support-tabs button[aria-selected="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+/* Both panes sit in the same place and the taller one sets the height, so switching tabs never moves the card. */
+.support-panes {
+  display: grid;
+}
+.support-pane {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+}
+.support-pane.is-shown {
+  visibility: visible;
+}
 .support-text {
-  margin: -6px 0 18px;
+  margin: 0 0 18px;
   font-size: 14px;
   font-weight: 300;
   line-height: 1.55;
+  text-wrap: balance;
   color: var(--muted);
 }
 .support-note {
-  margin: 8px 0 4px;
+  margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.45;
   text-align: center;
   color: var(--muted);
 }
-/* The fun fact: one quiet line between two hairlines that folds open; the chevron turns as it does. */
+.support-note span {
+  display: block;
+  text-wrap: balance;
+}
+#tips + .support-note {
+  margin-top: 12px;
+}
+/* The tip jar: three tiles, the Gold amount over a name in two lines. */
+.tips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.tip {
+  min-height: 76px;
+  padding: 10px 4px 8px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: transform 0.35s var(--spring);
+}
+.tip:active {
+  transform: scale(0.96);
+}
+.tip[disabled] {
+  opacity: 0.5;
+}
+.tip .gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tip .gold svg {
+  width: 17px;
+  height: 17px;
+  color: #e8a600;
+}
+.tip span {
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* The fun fact: one quiet centred line between two hairlines that folds open; the chevron turns as it does. */
 .support-fact {
-  margin: -6px 0 18px;
+  margin: 0 0 18px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -3688,6 +3782,7 @@ button.al-tile:active { transform: scale(0.97); }
   min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   font-size: 14px;
   cursor: pointer;
@@ -3696,7 +3791,7 @@ button.al-tile:active { transform: scale(0.97); }
 .support-fact summary .heart { animation: none; }
 .support-fact summary::after {
   content: "";
-  margin-left: auto;
+  margin-left: 2px;
   width: 7px;
   height: 7px;
   border-right: 1.5px solid var(--muted);
@@ -3710,6 +3805,8 @@ button.al-tile:active { transform: scale(0.97); }
   font-size: 14px;
   font-weight: 300;
   line-height: 1.55;
+  text-align: center;
+  text-wrap: balance;
   color: var(--muted);
   animation: fact-in 0.3s ease-out;
 }
@@ -3720,9 +3817,15 @@ button.al-tile:active { transform: scale(0.97); }
   .support-fact p { animation: none; }
 }
 .support-sheet #support-work {
-  margin-top: 4px;
+  margin-top: 0;
 }
-.support-legal {
+.support-sheet > .link {
+  align-self: center;
+  min-height: 32px;
+  margin-top: 22px;
+}
+/* Terms, Privacy and Credits, quiet at the foot of the in-game menu. */
+.menu-legal {
   align-self: center;
   display: flex;
   align-items: center;
@@ -3731,14 +3834,15 @@ button.al-tile:active { transform: scale(0.97); }
   font-size: 11px;
   color: var(--muted);
 }
-.support-legal button {
+.menu-legal button {
   min-height: 32px;
   padding: 0 8px;
   letter-spacing: 0.06em;
 }
-.support-legal i {
+.menu-legal i {
   font-style: normal;
 }
+
 /* Credits: one quiet line per recording, each opens its source. */
 .credits-list {
   list-style: none;

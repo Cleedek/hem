@@ -81,6 +81,7 @@ The family can last **3 mornings without water** and **4 nights without food**. 
 - **Upgrades.** Make the fridge and shelf bigger, get a bigger water barrel or gas canister, decorate the room where the family eats, or throw a **family feast** with red lanterns and a full table.
 - **An old neighbour** from the end of the alley sometimes knocks at the door. Invite him in for dinner and he leaves a thank-you under his bowl.
 - **Music.** Several soundtracks to choose from, and more arrive as vinyl records from next door.
+- **The street outside.** A separate switch next to the music plays the sounds of a Vietnamese street, with scooters, a rooster now and then and, on some days, a vendor rolling past with a loudspeaker.
 - **Solo mode.** Finished today's game? Keep playing a copy of your kitchen as many days as you like, against a clock with a speed bonus. Solo play never touches your streak or the daily game.
 
 ---
@@ -90,8 +91,8 @@ The family can last **3 mornings without water** and **4 nights without food**. 
 - **Ten languages.** English, Czech, Dutch, French, German, Italian, Portuguese, Romanian, Spanish and Vietnamese. Change it in the menu.
 - **Dark mode** and a volume control are in the menu too.
 - **Made for phones**, played upright, but it works with a mouse on a computer as well.
-- Every picture is drawn in code and every sound and song is made in the browser, so the game downloads nothing extra.
-- **Free, made by one person.** Tap "Made with ♥ by Cleedek in Vietnam" on the title screen, or "Who made Hẻm" in the menu, for a few words about the maker and a link to his work. [Terms](https://www.cleedek.com/hem/terms) · [Privacy](https://www.cleedek.com/hem/privacy)
+- Every picture is drawn in code, and the music and sound effects are made in the browser. The only recordings are the street sounds, and their authors are credited in the game (Credits, at the foot of the menu).
+- **Free, made by one person.** "Hẻm and me" in the menu has an optional tip in Reddit Gold. A tip unlocks nothing and changes nothing in the game, it only puts a ♥ Hẻm supporter flair next to your name as a thank-you. The same card says a few words about the maker and links to his work, and "Made with ♥ by Cleedek in Vietnam" on the title screen opens it too. Terms, Privacy and Credits are at the foot of the menu. [Terms](https://www.cleedek.com/hem/terms) · [Privacy](https://www.cleedek.com/hem/privacy)
 
 ---
 
