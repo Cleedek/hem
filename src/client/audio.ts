@@ -39,6 +39,14 @@ function context(): AudioContext | null {
     return null;
   }
 }
+// Silence everything the moment the game is hidden (scrolled away, another tab, the phone locked), as Reddit asks,
+// and carry on where it was when the game comes back. Loops already playing would otherwise keep going.
+document.addEventListener("visibilitychange", () => {
+  if (!ctx) return;
+  if (document.hidden) void ctx.suspend();
+  else void ctx.resume();
+});
+
 function audio(): AudioContext | null {
   return muted ? null : context();
 }
