@@ -1,6 +1,6 @@
 // Where the game is kept.
 // On Reddit: on Reddit's servers, tied to the player's account (so it follows them across devices).
-// In a plain browser (npm run local): in the browser's own storage.
+// On Reddit without an account, and in a plain browser (npm run local): in the browser's own storage.
 
 import type { AlleyKind, AlleyResponse, DayResponse, DoorResponse, FeatsResponse, InitResponse, SaveRequest, ShareRequest, ShareResponse } from "../shared/api";
 import { VERSION, type State } from "../shared/rules";
@@ -23,6 +23,7 @@ export type Scores = { daily: Run; solo: Run };
 
 const KEY = "hem-save";
 let online = false;
+let signedIn = false; // on Reddit with an account: the game is kept on Reddit's servers
 let current: Save | null = null;
 let timer = 0;
 
@@ -45,8 +46,12 @@ export async function init(): Promise<{ online: boolean; username: string | null
     const data = (await res.json()) as InitResponse;
     if (data.type !== "init") throw new Error("not a Devvit server");
     online = true;
-    const remote = data.save ? (JSON.parse(data.save) as Save) : null;
-    current = remote && remote.v === VERSION ? remote : null;
+    // Without an account the server keeps nothing: the copy in this browser is the game (it used to be thrown away).
+    signedIn = data.signedIn ?? data.username !== null;
+    if (signedIn) {
+      const remote = data.save ? (JSON.parse(data.save) as Save) : null;
+      current = remote && remote.v === VERSION ? remote : null;
+    }
     return { online, username: data.username, clockOffset: typeof data.now === "number" ? data.now - Date.now() : 0, supporter: data.supporter === true };
   } catch {
     return { online: false, username: null, clockOffset: 0, supporter: false }; // not on Reddit: keep the browser copy
@@ -65,7 +70,7 @@ export function save(state: Save) {
   } catch {
     /* private window or storage full: the game still works */
   }
-  if (!online) return;
+  if (!signedIn) return;
   // Many small changes in a row (dragging, plus, minus) become one request.
   clearTimeout(timer);
   timer = window.setTimeout(() => void send(), 600);
@@ -91,13 +96,13 @@ function send(now = false): Promise<void> {
 // Waits until the game is safely on Reddit's servers: a change still waiting for its turn goes out at once.
 // Used before the page reloads (a new language), so the game that comes back is the one that was left.
 export function flush(): Promise<void> {
-  if (!online) return Promise.resolve();
+  if (!signedIn) return Promise.resolve();
   return timer ? send() : sending;
 }
 
 // The post is being closed or the app put away: a change still waiting goes out now.
 window.addEventListener("pagehide", () => {
-  if (online && timer) void send(true);
+  if (signedIn && timer) void send(true);
 });
 
 // ---------- the shared alley (only on Reddit) ----------

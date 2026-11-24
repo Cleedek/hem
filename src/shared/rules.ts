@@ -597,17 +597,27 @@ function bite(item: Item, n: number) {
   item.y += minY;
 }
 
-// Keeps the first half of the squares, split along the longer side.
+// Keeps the first half of the squares, split along the longer side. If that half would fall apart (squares
+// touching only at a corner, like the cake with one tier on top), the half from the other row is kept instead.
 function halfShape(item: Item) {
   const wide = item.w >= item.h;
-  const sorted = [...item.cells].sort((a, b) => (wide ? a[0] - b[0] || a[1] - b[1] : a[1] - b[1] || a[0] - b[0]));
-  const keep = sorted.slice(0, Math.ceil(sorted.length / 2));
+  const half = (dir: 1 | -1) =>
+    [...item.cells].sort((a, b) => (wide ? a[0] - b[0] || dir * (a[1] - b[1]) : a[1] - b[1] || dir * (a[0] - b[0]))).slice(0, Math.ceil(item.cells.length / 2));
+  const first = half(1);
+  const keep = inOnePiece(first) ? first : half(-1);
   const minX = Math.min(...keep.map((c) => c[0]));
   const minY = Math.min(...keep.map((c) => c[1]));
   item.cells = keep.map((c) => [c[0] - minX, c[1] - minY]);
   Object.assign(item, size(item.cells));
   item.x += minX;
   item.y += minY;
+}
+
+// True when every square touches the others side by side (not only at a corner).
+function inOnePiece(cells: number[][]): boolean {
+  const seen = new Set([0]);
+  for (const i of seen) cells.forEach((c, j) => !seen.has(j) && Math.abs(c[0] - cells[i][0]) + Math.abs(c[1] - cells[i][1]) === 1 && seen.add(j));
+  return seen.size === cells.length;
 }
 
 export function shrink(item: Item): boolean {

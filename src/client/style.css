@@ -1657,22 +1657,49 @@ html.inline body {
   50% { transform: scale(1.04); }
 }
 
-/* ---------- order: more rows than fit, so the list fades out where it continues ---------- */
-
+/* ---------- every list that scrolls fades out where it continues ---------- */
+/* The same everywhere (order, alley, upgrades, album, morning report): scrollFade() in game.ts marks the sides.
+   No fade at the top until you scroll; a fade at the bottom while there is more below, gone at the end.
+   A soft fade in three steps instead of one hard edge, and it grows and shrinks smoothly. */
 @property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 56px; }
-.order-list {
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.scroll-fade {
   --fade-top: 0px;
-  --fade-bottom: 56px;
-  /* A long, soft fade (three steps instead of one hard edge) that grows and shrinks smoothly. */
+  --fade-bottom: 0px;
   -webkit-mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
   mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
-  padding-bottom: 24px;
   transition: --fade-top 0.3s ease, --fade-bottom 0.3s ease;
 }
-/* The fade shows only on the side where the list continues. */
-.order-list.more-up { --fade-top: 56px; }
-.order-list.at-end { --fade-bottom: 0px; }
+.scroll-fade.more-up { --fade-top: 40px; }
+.scroll-fade.more-down { --fade-bottom: 40px; }
+.order-list { padding-bottom: 24px; }
+/* "What should the alley order? ↓": floats just above the footer while the vote is out of sight. */
+.a-more { position: relative; height: 0; display: flex; justify-content: center; z-index: 2; }
+.a-more-btn {
+  position: absolute;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(38, 38, 43, 0.18);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(.22,1,.36,1);
+}
+.a-more-btn::after { content: "↓"; }
+.a-more-btn.show { opacity: 1; transform: none; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .a-more-btn { transition: opacity 0.2s ease; transform: none; } }
 
 /* A night surprise is the one line of the morning that stands out. */
 .m-line.surprise + .m-line {
@@ -2094,11 +2121,15 @@ html.inline body {
     top: max(0px, calc((100dvh - 860px) / 2));
     border-radius: 0;
   }
+  /* The left column is exactly as wide as the fridge and the shelf (their squares are sized in layout()). On a big
+     screen the squares are limited by the height, so there is room to spare: the gap between the kitchen and the
+     delivery box grows up to 64 px (--kit-gap, set in layout()) and the rest goes evenly to both sides. */
   .kitchen {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max(300px, 42%);
+    grid-template-columns: auto max(300px, 42%);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    column-gap: 32px;
+    justify-content: center;
+    column-gap: var(--kit-gap, 32px);
     padding: 0 32px;
   }
   .kitchen .top {
@@ -2834,6 +2865,11 @@ html.inline body {
 .family-tip p { flex: 1; margin: 0; font-size: 13px; color: var(--muted); }
 .family-tip p.in { animation: tip-in 0.4s var(--ease-out); }
 @keyframes tip-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+/* The tips can be swiped sideways (game.ts); the sheet still scrolls up and down. */
+.family-tip { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.family-tip p { transition: transform 0.35s var(--spring), opacity 0.25s ease; }
+.family-tip p.in.back { animation-name: tip-back; }
+@keyframes tip-back { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 .family-tip-dots { display: flex; justify-content: center; gap: 5px; margin: 8px 0 18px; }
 .family-tip-dots i { width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 18%, transparent); }
 .family-tip-dots i.on { background: var(--ink); }
@@ -3412,16 +3448,6 @@ html.inline body {
 .al-decor div span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .al-decor em { flex: none; display: inline-flex; gap: 3px; }
 
-/* ---------- album: it fades out where it continues, so it is clear there is more to scroll to ---------- */
-.album {
-  --fade-top: 0px;
-  --fade-bottom: 56px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
-  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.35) calc(var(--fade-top) * 0.4), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), rgba(0, 0, 0, 0.35) calc(100% - var(--fade-bottom) * 0.4), transparent);
-  transition: --fade-top 0.3s ease, --fade-bottom 0.3s ease;
-}
-.album.more-up { --fade-top: 56px; }
-.album.at-end { --fade-bottom: 0px; }
 
 /* ---------- settings: the look ---------- */
 .set-chips button[aria-disabled="true"] { opacity: 0.45; }

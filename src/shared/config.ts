@@ -61,7 +61,7 @@ export const CONFIG = {
   ],
 
   budget: {
-    perDay: 150_000, // money you get every morning (50k of it feeds the two cats, see kibble and catfood)
+    perDay: 150_000, // money you get every morning (under 40k of it feeds the two cats, see kibble and catfood)
     start: 300_000, // money on day 1: enough to stock an empty kitchen once
     carryOver: true, // true = unspent money is kept for later (needed to afford gas)
   },
@@ -103,12 +103,12 @@ export const CONFIG = {
     tofu: { name: "Tofu", price: 12_000, lastsDays: 2, w: 1, h: 2, home: "fridge", color: "#EBD796", dark: false, art: "tofu" },
     noodles: { name: "Noodles", price: 20_000, lastsDays: 4, w: 2, h: 1, home: "shelf", color: "#E3B26A", dark: false, art: "noodles" },
     sauce: { name: "Fish sauce", price: 45_000, lastsDays: 9, w: 1, h: 2, home: "shelf", color: "#B8703A", dark: true, art: "sauce" },
-    // Food for Banh Mi and Poki. Two cats eat about 1.5 million dong a month, so 50k a day:
-    // a bag of dry food (20k a day) and a pack of wet food pouches (30k a day).
+    // Food for Banh Mi and Poki: a bag of dry food (about 17k a day) and a pack of wet food pouches (20k a day).
+    // The wet food used to last two days: the cats then felt like they ate all the time, so a pack lasts three.
     // openCold: true = sealed, it keeps on the shelf or in the fridge. Once opened (after its first night of use)
     // it belongs in the fridge: left on the shelf for a whole day, it goes off that night.
     kibble: { name: "Dry cat food", price: 70_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#7E6BB0", dark: true, art: "kibble" },
-    catfood: { name: "Wet cat food", price: 60_000, lastsDays: 2, w: 1, h: 1, home: "fridge", openCold: true, color: "#5FB3B3", dark: false, art: "catfood" },
+    catfood: { name: "Wet cat food", price: 60_000, lastsDays: 3, w: 1, h: 1, home: "fridge", openCold: true, color: "#5FB3B3", dark: false, art: "catfood" },
     // A pack of lickable cat treats: not needed (running out does not count), but cats with treats at home get happier faster.
     treats: { name: "Cat treats", price: 35_000, lastsDays: 4, w: 1, h: 1, home: "shelf", color: "#E58FB4", dark: false, art: "treats" },
     // Drinks and snacks: never needed (running out does not count), but someone may crave one (see CRAVINGS in rules.ts).
@@ -176,7 +176,7 @@ export const CONFIG = {
     // Sweets from the bakery on the corner: a donut, a pack of cookies, a small cake, a croissant, a swiss roll.
     { name: "Donut", art: "donut", price: 12_000, freshDays: 2, home: "shelf", any: true, color: "#E58FB4", dark: false, cells: [[0, 0]] },
     { name: "Cookies", art: "cookie", price: 15_000, freshDays: 4, home: "shelf", any: true, color: "#B98A5A", dark: true, cells: [[0, 0], [0, 1]] },
-    { name: "Little cake", art: "cake", price: 34_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F3C9D4", dark: false, cells: [[0, 0], [1, 0], [2, 0], [1, 1]] },
+    { name: "Little cake", art: "cake", price: 34_000, freshDays: 2, home: "fridge", shrinks: true, color: "#F3C9D4", dark: false, cells: [[1, 0], [0, 1], [1, 1], [2, 1]] },
     { name: "Croissant", art: "croissant", price: 14_000, freshDays: 2, home: "shelf", any: true, shrinks: true, color: "#E3A857", dark: false, cells: [[0, 0], [1, 0]] },
     { name: "Swiss roll", art: "swissroll", price: 26_000, freshDays: 3, home: "shelf", any: true, shrinks: true, color: "#F2D27A", dark: false, cells: [[0, 0], [1, 0], [2, 0]] },
   ],

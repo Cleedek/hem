@@ -3,6 +3,7 @@
 export type InitResponse = {
   type: "init";
   username: string | null;
+  signedIn?: boolean; // false: looking at the post without a Reddit account, so the game can only be kept in the browser
   save: string | null; // the saved game as text, or null for a new player
   now: number; // the server's clock, so every player changes day at the same moment
   supporter?: boolean; // this player has left a tip with Reddit Gold

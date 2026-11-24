@@ -75,7 +75,7 @@ app.get("/api/init", async (c) => {
   const [username, save] = await Promise.all([reddit.getCurrentUsername(), userId ? redis.get(saveKey(userId)) : undefined]);
   if (userId && username) await redis.hSet(NAMES_KEY, { [userId]: username });
   const tips = userId ? Number(await redis.hGet(SUPPORTERS_KEY, userId)) || 0 : 0;
-  return c.json<InitResponse>({ type: "init", username: username ?? null, save: save ?? null, now: Date.now(), supporter: tips > 0 });
+  return c.json<InitResponse>({ type: "init", username: username ?? null, signedIn: !!userId, save: save ?? null, now: Date.now(), supporter: tips > 0 });
 });
 
 // Keep the player's game.

@@ -263,13 +263,23 @@ try {
 const BOX_SCALE = 1; // items in the delivery box are drawn at full size so their labels stay readable
 
 const WIDE = window.matchMedia("(min-width: 680px) and (min-height: 520px)");
-// The order list fades out only on the side where there is more to scroll to.
-function orderEdges() {
-  const el = $("#order-list");
-  el.classList.toggle("more-up", el.scrollTop > 4);
-  el.classList.toggle("at-end", el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+// A list that scrolls fades out on the side where there is more (style.css, .scroll-fade): the top only once
+// scrolled, the bottom while more is below. It keeps itself up to date as the list is scrolled, resized or
+// filled again; the function it gives back updates it at once (when a sheet has just opened).
+function scrollFade(el: HTMLElement) {
+  const update = () => {
+    el.classList.toggle("more-up", el.scrollTop > 4);
+    el.classList.toggle("more-down", el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  };
+  el.classList.add("scroll-fade");
+  el.addEventListener("scroll", update, { passive: true });
+  new ResizeObserver(update).observe(el);
+  new MutationObserver(() => requestAnimationFrame(update)).observe(el, { childList: true, subtree: true });
+  return update;
 }
-$("#order-list").addEventListener("scroll", orderEdges, { passive: true });
+const orderEdges = scrollFade($("#order-list"));
+scrollFade($("#shop-list"));
+scrollFade($("#morning-body"));
 
 const CLOCK_ROW = 12; // the solo clock shares the header's second line, which is that much taller with it (style.css, .kitchen.has-clock .top)
 const TANK_ROW = 70; // water, gas and the family as one row above the fridge: its height with the gap under it
@@ -350,6 +360,9 @@ function layout() {
         side.style.height = `${tall / z}px`;
       }
     }
+    // The gap between the kitchen and the delivery box: 32 px, more where the screen has room, never over 64 px.
+    const free = kit.clientWidth - 64 - $(".kitchen .room").offsetWidth - $(".kitchen .box").offsetWidth;
+    k.setProperty("--kit-gap", `${Math.round(Math.min(64, Math.max(32, free)))}px`);
     return;
   }
   // The column with water, gas and the family has a fixed size. On a short screen it is taller than the room it has
@@ -951,13 +964,7 @@ function renderAlbum() {
     `<div class="al-rec"><span>${t("Best daily game")}</span><b>${scores.daily.points ? bestLine("daily") : "0"}</b></div>` +
     `<div class="al-rec"><span>${t("Best solo game")}</span><b>${scores.solo.points ? bestLine("solo") : "0"}</b></div>`;
 }
-// The album fades out at the edge where there is more to scroll to, like the order list.
-function albumEdges() {
-  const el = $("#album-body");
-  el.classList.toggle("more-up", el.scrollTop > 4);
-  el.classList.toggle("at-end", el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
-}
-$("#album-body").addEventListener("scroll", albumEdges, { passive: true });
+const albumEdges = scrollFade($("#album-body"));
 // The second page of the album: every achievement with its badge, how far along it is and how rare.
 // Three levels show as bronze, silver and gold; a hidden one shows only a hint until it is found.
 function renderFeats() {
@@ -1208,10 +1215,12 @@ function showTip(step = 0) {
   const tips = familyTips();
   tipAt = (tipAt + step + tips.length) % tips.length;
   const el = $("#family-tip-text");
-  el.classList.remove("in");
+  el.classList.remove("in", "back");
+  el.style.transform = el.style.opacity = "";
   void el.offsetWidth; // restart the fade
   el.textContent = tips[tipAt];
   el.classList.add("in");
+  el.classList.toggle("back", step < 0); // going back, the tip comes in from the left
   $("#family-tip-dots").innerHTML = tips.map((_, i) => `<i class="${i === tipAt ? "on" : ""}"></i>`).join("");
 }
 function startTips() {
@@ -1257,6 +1266,48 @@ $("#family-tip-next").addEventListener("click", () => {
   showTip(1);
   startTips(); // a tap restarts the 3 s
 });
+// Swiping the tip: to the left for the next one, to the right for the one before. The text follows the finger
+// a little; a short drag springs back. The tips stand still while the finger is down.
+{
+  const strip = $(".family-tip");
+  const text = $("#family-tip-text");
+  let from: { x: number; y: number; id: number } | null = null;
+  let sideways = false;
+  strip.addEventListener("pointerdown", (e) => {
+    if ((e.target as HTMLElement).closest("button")) return; // the arrow keeps its own tap
+    from = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    sideways = false;
+    window.clearInterval(tipTimer);
+  });
+  strip.addEventListener("pointermove", (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    const dx = e.clientX - from.x;
+    if (!sideways) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - from.y)) return;
+      sideways = true;
+      strip.setPointerCapture(e.pointerId);
+      text.classList.remove("in", "back");
+    }
+    text.style.transition = "none";
+    text.style.transform = `translateX(${dx * 0.45}px)`;
+    text.style.opacity = String(Math.max(0.3, 1 - Math.abs(dx) / 220));
+  });
+  const end = (e: PointerEvent) => {
+    if (!from || e.pointerId !== from.id) return;
+    const dx = e.clientX - from.x;
+    from = null;
+    text.style.transition = "";
+    if (sideways && Math.abs(dx) > 40 && e.type === "pointerup") {
+      sfx.tap();
+      showTip(dx < 0 ? 1 : -1);
+    } else {
+      text.style.transform = text.style.opacity = ""; // springs back (style.css)
+    }
+    if ($("#family-sheet").classList.contains("is-active")) startTips();
+  };
+  strip.addEventListener("pointerup", end);
+  strip.addEventListener("pointercancel", end);
+}
 $("#family").addEventListener("click", () => {
   sfx.tap();
   openFamily();
@@ -1778,6 +1829,9 @@ function openOrder() {
 const alleyName = (k: G.AlleyKind) => (k === "water" ? t("Water") : k === "rice" ? t("Rice") : t("Gas"));
 
 const ALLEY_INTRO = () => t("The shared store of the whole alley. Keep it stocked: when your barrel runs dry, the alley lends you water and saves your streak.");
+// The alley is drawn left to right as rice, water, gas: the tanks, the give buttons and the vote rows all in that
+// order, so each button sits under its tank. (G.ALLEY_KINDS keeps its own order: it settles a tied vote.)
+const ALLEY_ORDER: readonly G.AlleyKind[] = ["rice", "water", "gas"];
 // reveal = the player has just voted for the first time today: the bars grow and the numbers count up.
 function renderAlley(reveal = false) {
   const a = state.alley;
@@ -1795,20 +1849,20 @@ function renderAlley(reveal = false) {
 
   $("#alley-body").innerHTML = `
     ${state.day <= 1 ? `<p class="a-intro">${ALLEY_INTRO()}</p>` : ""}
-    <div class="a-gauges">${gauge("rice")}${gauge("water")}${gauge("gas")}</div>
+    <div class="a-gauges">${ALLEY_ORDER.map(gauge).join("")}</div>
     <div class="a-info">${t`Neighbours who chipped in today: ${`<b>${a.neighbours}</b>`}`} <button class="a-why" id="a-why" aria-label="${t("About the alley")}">${icon("info")}</button></div>
     <div class="a-held"><div class="held-dots">${held}</div><span>${t`Stocked ${a.held} of ${A.weekGoal} nights`}</span></div>
     <button class="a-badges${a.badges ? " has" : ""}" id="a-badges">${icon("medal")}<span>${plural(a.badges, "badge")}</span></button>
 
     <h3 class="a-title">${t("Give one day of your supplies")}</h3>
     <div class="a-chips">
-      ${G.ALLEY_KINDS.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${alleyName(k)}</button>`).join("")}
+      ${ALLEY_ORDER.map((k) => `<button class="chip${gave === k ? " on" : G.canGive(state, k) ? "" : " locked"}" data-give="${k}" ${G.canGive(state, k) ? "" : `aria-disabled="true"`}><i style="background:${supplyColor(k)}"></i>${alleyName(k)}</button>`).join("")}
     </div>
     <div class="a-hint" id="give-hint">${gave ? t("Thank you. The alley got this from you.") : ""}</div>
 
-    <h3 class="a-title">${t("What should the alley order?")}</h3>
+    <h3 class="a-title" id="a-vote-title">${t("What should the alley order?")}</h3>
     <div class="a-votes${vote ? "" : " open"}">
-      ${G.ALLEY_KINDS.map((k) => {
+      ${ALLEY_ORDER.map((k) => {
         const n = G.votesFor(state, k);
         return `<button class="v-row${vote === k ? " on" : ""}" data-vote="${k}"${vote ? ` aria-disabled="true"` : ""}>
           <span>${alleyName(k)}</span>
@@ -1884,6 +1938,7 @@ function renderAlley(reveal = false) {
       revealVotes();
     }),
   );
+  alleyEdges();
 }
 
 function revealVotes() {
@@ -1918,8 +1973,25 @@ function countUp(el: HTMLElement, to: number, ms: number) {
 function openAlley() {
   if (realAlley()) void syncAlley();
   renderAlley();
+  $("#alley-body").scrollTop = 0; // always from the top: the tanks first
   open("alley");
+  alleyEdges();
 }
+// On a short screen (an iPad held sideways) the vote is below the fold and easy to miss. While it is out of
+// sight and not cast yet, the bottom edge fades and a button with the question points down to it.
+const alleyFade = scrollFade($("#alley-body"));
+function alleyEdges() {
+  const el = $("#alley-body");
+  alleyFade();
+  const title = document.querySelector("#a-vote-title");
+  const hidden = !!title && title.getBoundingClientRect().top > el.getBoundingClientRect().bottom - 40;
+  $("#a-more").classList.toggle("show", hidden && state.today.vote === null);
+}
+$("#alley-body").addEventListener("scroll", alleyEdges, { passive: true });
+$("#a-more").addEventListener("click", () => {
+  sfx.tap();
+  $("#a-vote-title").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
+});
 
 // ---------- card of the day ----------
 
