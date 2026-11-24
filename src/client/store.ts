@@ -22,10 +22,21 @@ export type Run = { points: number; day: number };
 export type Scores = { daily: Run; solo: Run };
 
 const KEY = "hem-save";
+// Whose game the browser copy is: the Reddit name it was played under, or nothing when played without an account.
+const OWNER = "hem-save-owner";
 let online = false;
 let signedIn = false; // on Reddit with an account: the game is kept on Reddit's servers
 let current: Save | null = null;
 let timer = 0;
+let who: string | null = null; // the Reddit name, when signed in
+
+function readOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER);
+  } catch {
+    return null;
+  }
+}
 
 function readLocal(): Save | null {
   try {
@@ -49,8 +60,15 @@ export async function init(): Promise<{ online: boolean; username: string | null
     // Without an account the server keeps nothing: the copy in this browser is the game (it used to be thrown away).
     signedIn = data.signedIn ?? data.username !== null;
     if (signedIn) {
+      who = data.username ?? "signed-in";
       const remote = data.save ? (JSON.parse(data.save) as Save) : null;
-      current = remote && remote.v === VERSION ? remote : null;
+      const local = current;
+      // Played without an account first, then signed in, and Reddit has nothing yet: the game in this browser
+      // comes along to the account instead of starting over (and then follows the player to other devices).
+      // Only a copy played without an account is taken; another account's game on a shared device is not.
+      const anonymous = !readOwner();
+      current = remote && remote.v === VERSION ? remote : local && anonymous && !data.save ? local : null;
+      if (current && current === local) save(current);
     }
     return { online, username: data.username, clockOffset: typeof data.now === "number" ? data.now - Date.now() : 0, supporter: data.supporter === true };
   } catch {
@@ -67,6 +85,8 @@ export function save(state: Save) {
   current = JSON.parse(JSON.stringify(state)) as Save;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
+    if (who) localStorage.setItem(OWNER, who);
+    else localStorage.removeItem(OWNER);
   } catch {
     /* private window or storage full: the game still works */
   }
