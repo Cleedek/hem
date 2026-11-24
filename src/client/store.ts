@@ -68,13 +68,37 @@ export function save(state: Save) {
   if (!online) return;
   // Many small changes in a row (dragging, plus, minus) become one request.
   clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    const body: SaveRequest = { save: JSON.stringify(current) };
-    void fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {
-      /* offline for a moment: the next change tries again */
-    });
-  }, 600);
+  timer = window.setTimeout(() => void send(), 600);
 }
+
+// Sends the game to Reddit now. Requests go one after another, so an older one never lands after a newer one.
+// keepalive lets the last one finish even when the page is going away (a reload, the post being closed).
+let sending: Promise<void> = Promise.resolve();
+// `now`: do not wait for the one before (the page is closing, there will be no later).
+function send(now = false): Promise<void> {
+  clearTimeout(timer);
+  timer = 0;
+  const body = JSON.stringify({ save: JSON.stringify(current) } satisfies SaveRequest);
+  const go = () =>
+    fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60_000 }).then(
+      () => undefined,
+      () => undefined, // offline for a moment: the next change tries again
+    );
+  sending = now ? go() : sending.then(go);
+  return sending;
+}
+
+// Waits until the game is safely on Reddit's servers: a change still waiting for its turn goes out at once.
+// Used before the page reloads (a new language), so the game that comes back is the one that was left.
+export function flush(): Promise<void> {
+  if (!online) return Promise.resolve();
+  return timer ? send() : sending;
+}
+
+// The post is being closed or the app put away: a change still waiting goes out now.
+window.addEventListener("pagehide", () => {
+  if (online && timer) void send(true);
+});
 
 // ---------- the shared alley (only on Reddit) ----------
 

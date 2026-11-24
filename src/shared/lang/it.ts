@@ -105,6 +105,7 @@ const dict: Dict = {
   "Music is off. Turn it on": "Musica spenta. Accendi",
   "Music is on. Turn it off": "Musica accesa. Spegni",
   "Music volume": "Volume della musica",
+  "Ambiance volume": "Volume dell'atmosfera",
   "New game": "Nuova partita",
   "Next day": "Giorno successivo",
   "No delivery": "Nessuna consegna",

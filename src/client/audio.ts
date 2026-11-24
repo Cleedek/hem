@@ -639,7 +639,17 @@ export function setStreetVendors(vendors: Vendor[], isSolo: boolean) {
   nextVendor = vendors.length ? heard + (solo ? between(60, 180) : between(20, 60)) : Infinity;
 }
 
-export function setAmbience(on: boolean) {
+// How loud the street is, from 0 (off) to 1. 0.6 is the loudness it was recorded for, like the music's default.
+let ambVol = 0.6;
+const ambGain = () => ambVol / 0.6;
+export function setAmbienceVolume(v: number) {
+  ambVol = Math.max(0, Math.min(1, v));
+  if (ctx && ambOut) ambOut.gain.setTargetAtTime(ambGain(), ctx.currentTime, 0.1);
+  setAmbience(ambVol > 0);
+}
+export const ambienceVolume = () => ambVol;
+
+function setAmbience(on: boolean) {
   if (on === ambOn) return;
   ambOn = on;
   clearTimeout(ambTimer);
@@ -668,7 +678,7 @@ function ambStep() {
     if (!ambOut) {
       ambOut = quiet(c);
       ambOut.connect(c.destination);
-      ambOut.gain.setTargetAtTime(1, c.currentTime, 0.8);
+      ambOut.gain.setTargetAtTime(ambGain(), c.currentTime, 0.8);
       lastTick = c.currentTime;
       void load(c, streetUrl).then((buf) => {
         if (!buf || !ambOut || ambBed) return;

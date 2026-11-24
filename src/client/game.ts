@@ -12,7 +12,7 @@ import * as F from "../shared/achievements";
 import * as store from "./store";
 import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
 import { CAT_SCENES, catScene, cooksInWok, pixelScene, playDinner, playFarewell, roomPreview } from "./dinner";
-import { cooking, isAmbience, isMusic, isMuted, musicStyle, musicVolume, setAmbience, setMusicStyle, setMusicVolume, setSfxVolume, setStreetVendors, sfx, sfxVolume, VENDOR_IDS, type Vendor } from "./audio";
+import { ambienceVolume, cooking, isAmbience, isMusic, isMuted, musicStyle, musicVolume, setAmbienceVolume, setMusicStyle, setMusicVolume, setSfxVolume, setStreetVendors, sfx, sfxVolume, VENDOR_IDS, type Vendor } from "./audio";
 
 // Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
 try {
@@ -34,17 +34,7 @@ document.documentElement.lang = getLang();
   // Languages in settings, each written in its own language.
   const list = document.querySelector<HTMLElement>("#lang-list")!;
   list.innerHTML = LANGS.map((l) => `<button role="radio" data-lang="${l.id}" aria-checked="${l.id === getLang()}">${l.name}</button>`).join("");
-  list.addEventListener("click", (e) => {
-    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-lang]")?.dataset.lang;
-    if (!id || id === getLang()) return;
-    try {
-      localStorage.setItem("hem-lang", id);
-      sessionStorage.setItem("hem-reopen", "settings");
-    } catch {
-      /* private window */
-    }
-    location.reload(); // the simplest way to redraw every text; the game is saved after every move
-  });
+  // Choosing one reloads the page: see "settings" further down.
 }
 import { icon } from "./icons";
 import { OrderResultStatus, navigateTo, purchase } from "@devvit/web/client";
@@ -263,7 +253,7 @@ try {
   setSfxVolume(vol("hem-sfx-vol", localStorage.getItem("hem-muted") === "1", 1));
   setMusicStyle(localStorage.getItem("hem-music-style"));
   setMusicVolume(vol("hem-music-vol", localStorage.getItem("hem-music") === "0", 0.6)); // it starts with the first tap
-  setAmbience(localStorage.getItem("hem-ambience") !== "0"); // the street outside is on unless it was turned off
+  setAmbienceVolume(vol("hem-street-vol", localStorage.getItem("hem-ambience") === "0", 0.6)); // the street outside is on unless it was turned off
 } catch {
   /* ignore */
 }
@@ -433,6 +423,11 @@ const open = (id: string) => {
   $(`#${id}`).classList.add("is-active");
   $(`#${id}`).inert = false;
 };
+// The card of the day always opens at the top, so the score is the first thing seen (not where the last card was scrolled to).
+function openCard() {
+  for (const el of [$("#card"), $("#card .sheet")]) el.scrollTop = 0;
+  open("card");
+}
 const close = (id: string) => {
   $(`#${id}`).classList.remove("is-active");
   $(`#${id}`).inert = true;
@@ -1127,13 +1122,14 @@ function renderChrome() {
   $("#look-note").textContent = pixelOpen() ? "" : t`Secret mode opens when a kitchen reaches day ${CONFIG.pixel.day}.`;
   ($("#vol-music") as HTMLInputElement).value = String(Math.round(musicVolume() * 100));
   ($("#vol-sfx") as HTMLInputElement).value = String(Math.round(sfxVolume() * 100));
+  ($("#vol-street") as HTMLInputElement).value = String(Math.round(ambienceVolume() * 100));
   for (const b of document.querySelectorAll<HTMLElement>("#music-styles button")) {
     b.setAttribute("aria-checked", String(b.dataset.style === musicStyle()));
     b.setAttribute("aria-disabled", String(!styleOpen(b.dataset.style)));
   }
   const lockedN = RECORDS.filter((r) => !styleOpen(r)).length;
   $("#music-note").textContent = lockedN ? t`A neighbour sometimes leaves a record at the door. Records found: ${RECORDS.length - lockedN} of ${RECORDS.length}.` : "";
-  for (const id of ["vol-music", "vol-sfx"]) $(`#${id}`).style.setProperty("--v", `${($(`#${id}`) as HTMLInputElement).value}%`);
+  for (const id of ["vol-music", "vol-sfx", "vol-street"]) $(`#${id}`).style.setProperty("--v", `${($(`#${id}`) as HTMLInputElement).value}%`);
 }
 
 // Light or dark. A plain switch in the menu, remembered on this device.
@@ -1478,8 +1474,7 @@ $("#record-play").addEventListener("click", () => {
 $("#record-browse").addEventListener("click", () => {
   sfx.tap();
   close("record");
-  renderChrome();
-  open("settings");
+  openSettings("sound");
 });
 
 // The item settles where it was dropped (or goes back), with the sounds and rewards of a placement.
@@ -2729,14 +2724,51 @@ $("#open-pause").addEventListener("click", () => {
 $("#pause-settings").addEventListener("click", () => {
   sfx.tap();
   close("pause");
-  renderChrome();
-  open("settings");
+  openSettings();
 });
 // Settings open from the in-game menu or straight from the title screen; Done goes back to where they came from.
+// Three tabs: sound, look, language. They open on the tab used last.
+type SettingsTab = "sound" | "look" | "language";
+let settingsTab: SettingsTab = "sound";
+function showSettingsTab(tab: SettingsTab) {
+  settingsTab = tab;
+  for (const b of document.querySelectorAll<HTMLElement>("#settings-tabs [data-tab]")) {
+    b.classList.toggle("on", b.dataset.tab === tab);
+    b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  }
+  for (const el of document.querySelectorAll<HTMLElement>("#settings .set-tab")) el.classList.toggle("on", el.dataset.tab === tab);
+}
+function openSettings(tab: SettingsTab = settingsTab) {
+  renderChrome();
+  showSettingsTab(tab);
+  open("settings");
+}
+$("#settings-tabs").addEventListener("click", (e) => {
+  const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab as SettingsTab | undefined;
+  if (!tab || tab === settingsTab) return;
+  sfx.tap();
+  showSettingsTab(tab);
+});
 $("#title-settings").addEventListener("click", () => {
   sfx.tap();
-  renderChrome();
-  open("settings");
+  openSettings();
+});
+// A new language reloads the page: the simplest way to redraw every text. Before that, the game is saved and,
+// on Reddit, the page waits until the save has reached the server (a reload would cut a request still on its way).
+// Afterwards the player is back where they were: in the same kitchen (daily or solo), with Settings open on Language.
+$("#lang-list").addEventListener("click", (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>("[data-lang]")?.dataset.lang;
+  if (!id || id === getLang() || $("#lang-list").dataset.busy) return;
+  $("#lang-list").dataset.busy = "1";
+  const inKitchen = $("#kitchen").classList.contains("is-active");
+  if (inKitchen) save(); // on the title screen the kitchens in memory are not the saved ones: leave the save alone
+  try {
+    localStorage.setItem("hem-lang", id);
+    sessionStorage.setItem("hem-reopen", inKitchen ? "kitchen" : "menu");
+  } catch {
+    /* private window */
+  }
+  void Promise.race([store.flush(), new Promise((r) => window.setTimeout(r, 4000))]).then(() => location.reload());
 });
 $("#settings-done").addEventListener("click", () => {
   sfx.tap();
@@ -2762,6 +2794,7 @@ const keepVolumes = () => {
   try {
     localStorage.setItem("hem-music-vol", String(Math.round(musicVolume() * 100)));
     localStorage.setItem("hem-sfx-vol", String(Math.round(sfxVolume() * 100)));
+    localStorage.setItem("hem-street-vol", String(Math.round(ambienceVolume() * 100)));
   } catch {
     /* ignore */
   }
@@ -2774,14 +2807,12 @@ for (const id of ["#pause-music", "#title-music"]) $(id).addEventListener("click
   setMusicVolume(isMusic() ? 0 : lastMusic || 0.6);
   keepVolumes();
 });
+// The street: the quick switch turns it off and back on at the loudness it had (the slider is in Settings).
+let lastStreet = 0.6;
 for (const id of ["#pause-street", "#title-street"]) $(id).addEventListener("click", () => {
-  setAmbience(!isAmbience());
-  try {
-    localStorage.setItem("hem-ambience", isAmbience() ? "1" : "0");
-  } catch {
-    /* ignore */
-  }
-  renderChrome();
+  if (isAmbience()) lastStreet = ambienceVolume();
+  setAmbienceVolume(isAmbience() ? 0 : lastStreet || 0.6);
+  keepVolumes();
 });
 // Some days of the daily game a street vendor rolls past with a loudspeaker, some days not, in no fixed rhythm
 // (two days in a row, then nothing for five...). It follows the shared calendar, so everyone hears the same vendor on the same day.
@@ -2800,6 +2831,10 @@ for (const id of ["#pause-sound", "#title-sound"]) $(id).addEventListener("click
   setSfxVolume(isMuted() ? lastSfx || 1 : 0);
   keepVolumes();
   sfx.tap();
+});
+$("#vol-street").addEventListener("input", (e) => {
+  setAmbienceVolume(Number((e.target as HTMLInputElement).value) / 100);
+  keepVolumes();
 });
 $("#vol-music").addEventListener("input", (e) => {
   setMusicVolume(Number((e.target as HTMLInputElement).value) / 100);
@@ -2933,7 +2968,7 @@ $("#primary").addEventListener("click", () => {
   if (doneToday()) {
     sfx.tap();
     renderCard();
-    open("card");
+    openCard();
   } else if (state.orderConfirmed) openAlley();
   else openOrder();
 });
@@ -2972,7 +3007,7 @@ $("#alley-done").addEventListener("click", (e) => {
   evening(() => {
     busy = false;
     renderCard();
-    open("card");
+    openCard();
   });
 });
 $("#card-next").addEventListener("click", () => {
@@ -3030,15 +3065,12 @@ renderAll();
 
 // Ask where we are running. On Reddit the post has its own start screen (splash),
 // so the game opens straight in the kitchen. In a plain browser the title screen stays.
-// After a language change the page reloads: open Settings again, so the player sees where they were.
+// After a language change the page reloads (see the language list): back to the screen the player was on,
+// with Settings open again on Language.
+let reopen: string | null = null;
 try {
-  if (sessionStorage.getItem("hem-reopen") === "settings") {
-    sessionStorage.removeItem("hem-reopen");
-    window.setTimeout(() => {
-      renderChrome();
-      open("settings");
-    }, 300);
-  }
+  reopen = sessionStorage.getItem("hem-reopen");
+  sessionStorage.removeItem("hem-reopen");
 } catch {
   /* ignore */
 }
@@ -3048,11 +3080,10 @@ void store.init().then(({ online, clockOffset: offset, supporter: tipped }) => {
   const kept = load();
   if (kept) adoptScores(kept);
   renderTitle();
-  if (!online) return;
   const saved = load();
-  if (saved) {
-    enter(saved);
-  } else {
-    startNew();
+  if (online || (reopen === "kitchen" && saved)) {
+    if (saved) enter(saved);
+    else startNew();
   }
+  if (reopen) openSettings("language");
 });

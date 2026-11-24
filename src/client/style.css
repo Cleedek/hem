@@ -2461,7 +2461,12 @@ html.inline body {
   padding: 16px 0;
   border-top: 1px solid var(--line);
 }
-.unit-label + .set-group { border-top: 0; padding-top: 8px; }
+.unit-label + .set-group, .set-tab > .set-group:first-child { border-top: 0; padding-top: 8px; }
+/* Settings come in tabs (sound, look, language): only the chosen one shows. They share one cell,
+   so the sheet keeps the height of the tallest and does not jump when switching. */
+.set-tabs { display: grid; }
+.set-tab { grid-area: 1 / 1; }
+.set-tab:not(.on) { visibility: hidden; }
 .set-label {
   font-size: 20px;
   font-weight: 300;
