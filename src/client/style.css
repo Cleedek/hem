@@ -3614,6 +3614,8 @@ button.al-tile:active { transform: scale(0.97); }
 /* ---------- upgrades: the last one, a wider fridge and shelf; what the picked things cost ---------- */
 .shop-pic.wide { background: linear-gradient(90deg, var(--fridge) 0 50%, var(--shelf) 50% 100%); box-shadow: inset -7px 0 0 color-mix(in srgb, var(--good) 70%, transparent); }
 #shop .card-note b.short { color: var(--bad-ink); }
+/* Things picked in the living room: their cost sits under a fixed line, apart from the list that scrolls above. */
+#shop .card-note.picked { border-top: 1px solid var(--line); padding-top: 14px; }
 
 /* ---------- achievements (the second page of the album) ---------- */
 #album-tabs { margin: 10px 0 2px; }

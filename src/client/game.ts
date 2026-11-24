@@ -679,6 +679,7 @@ function renderShop() {
   );
   const have = `<b>${dong(Math.max(0, free))}</b>`;
   $("#shop-note").innerHTML = G.orderTotal(state) > 0 ? t`You have ${have} free after today's order.` : t`You have ${have} free.`;
+  $("#shop-note").classList.remove("picked");
   $("#shop-room").classList.toggle("hidden", shopTab !== "room");
   if (shopTab === "room") return renderRoomShop();
   $("#shop-room").innerHTML = "";
@@ -841,6 +842,8 @@ function renderRoomShop() {
   $("#shop-list").scrollTop = keep;
   // Everything being tried on that is not bought yet, added up: what it costs together and what would be left.
   const picked = G.DECOR_SLOTS.reduce((sum, slot) => sum + (tryOn[slot] && !G.ownsDecor(state, slot, tryOn[slot]) ? G.decorOptions(slot)[tryOn[slot]].price : 0), 0);
+  // While something is picked, a line sets what it costs apart from the list above.
+  $("#shop-note").classList.toggle("picked", picked > 0);
   if (picked > 0) {
     const cost = `<b>${dong(picked)}</b>`;
     $("#shop-note").innerHTML = free >= picked ? t`Your selected items cost ${cost}. You would have ${`<b>${dong(free - picked)}</b>`} left.` : t`Your selected items cost ${cost}. You are ${`<b class="short">${dong(picked - free)}</b>`} short.`;
