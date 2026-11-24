@@ -1126,10 +1126,12 @@ function lampShape(color: string) {
 // coloured lights; a songbird in a brass cage hanging from the ceiling (not at a feast: a lantern hangs there).
 // Where each keepsake is in the room: the middle and the size of the ring that lights up a new one.
 const NEW_SPOT: Record<string, [number, number, number, number]> = { clock: [316, 70, 20, 20], rug: [180, 267, 158, 14], lights: [250, 38, 116, 14], bird: [272, 49, 20, 20], lantern: [345, 62, 16, 26], drum: [277, 105, 23, 23], goldcat: [140, 93, 23, 25] };
+// The keepsake that came this morning grows into its place (D.fresh names it); the rest are simply there.
+const arrive = (id: string, svg: string) => (D.fresh === id ? `<g class="d-arrive">${svg}</g>` : svg);
 function rug() {
   if (!D.rug) return "";
-  return `<ellipse cx="180" cy="267" rx="150" ry="8.5" fill="#B5553F"/><ellipse cx="180" cy="267" rx="128" ry="5.4" fill="#C96F53"/>
-    <ellipse cx="180" cy="267" rx="140" ry="7" fill="none" stroke="#F1D9A8" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+  return arrive("rug", `<ellipse cx="180" cy="267" rx="150" ry="8.5" fill="#B5553F"/><ellipse cx="180" cy="267" rx="128" ry="5.4" fill="#C96F53"/>
+    <ellipse cx="180" cy="267" rx="140" ry="7" fill="none" stroke="#F1D9A8" stroke-width="1.2" stroke-dasharray="5 4"/>`);
 }
 function keepsakes(feast: boolean) {
   let out = "";
@@ -1142,29 +1144,29 @@ function keepsakes(feast: boolean) {
         const c = BULBS[(n + j) % BULBS.length];
         return `<circle cx="${x}" cy="${y}" r="5" fill="${c}" opacity="0.22"/><circle cx="${x}" cy="${y}" r="2.5" fill="${c}"/>`;
       }).join("");
-    out += `<path d="M138 31 Q200 46 262 31 Q311 46 360 31" fill="none" stroke="${INK}" stroke-width="0.9" opacity="0.55"/>${swag(138, 262, 0)}${swag(262, 360, 4)}`;
+    out += arrive("lights", `<path d="M138 31 Q200 46 262 31 Q311 46 360 31" fill="none" stroke="${INK}" stroke-width="0.9" opacity="0.55"/>${swag(138, 262, 0)}${swag(262, 360, 4)}`);
   }
   if (D.clock)
-    out += `<circle cx="317.5" cy="71.5" r="13" fill="${INK}" opacity="0.1"/><circle cx="316" cy="70" r="13" fill="#8A6B48"/><circle cx="316" cy="70" r="10.4" fill="#FBF9F5"/>
+    out += arrive("clock", `<circle cx="317.5" cy="71.5" r="13" fill="${INK}" opacity="0.1"/><circle cx="316" cy="70" r="13" fill="#8A6B48"/><circle cx="316" cy="70" r="10.4" fill="#FBF9F5"/>
       <path d="M316 61.4 v2 M316 76.6 v2 M307.4 70 h2 M322.6 70 h2" stroke="#8A6B48" stroke-width="1.2" stroke-linecap="round"/>
-      <path d="M316 70 V63.4 M316 70 l4.6 2.6" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><circle cx="316" cy="70" r="1.3" fill="#D9473F"/>`;
+      <path d="M316 70 V63.4 M316 70 l4.6 2.6" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><circle cx="316" cy="70" r="1.3" fill="#D9473F"/>`);
   if (D.bird && !feast)
-    out += `<path d="M272 0 V34" stroke="${INK}" stroke-width="0.8" opacity="0.5"/><circle cx="272" cy="34.5" r="1.8" fill="none" stroke="#B8862E" stroke-width="1"/>
+    out += arrive("bird", `<path d="M272 0 V34" stroke="${INK}" stroke-width="0.8" opacity="0.5"/><circle cx="272" cy="34.5" r="1.8" fill="none" stroke="#B8862E" stroke-width="1"/>
       <path d="M264 57 h16" stroke="#8A6B48" stroke-width="1.2" stroke-linecap="round"/>
       <ellipse cx="271" cy="53.4" rx="4.2" ry="3.2" fill="#F2CB3D"/><circle cx="274.6" cy="50.6" r="2.3" fill="#F2CB3D"/><path d="M276.6 50.4 l2.4 0.7 l-2.4 0.8 z" fill="#EE6A3F"/>
       <circle cx="275.1" cy="50.2" r="0.5" fill="${INK}"/><path d="M267.4 53 l-3.4 1.8 l3.2 0.6 z" fill="#E0B02E"/>
       <path d="M261 47 a11 11 0 0 1 22 0 V60 H261 Z M265 39.6 V60 M268.5 36.8 V60 M272 36 V60 M275.5 36.8 V60 M279 39.6 V60" fill="none" stroke="#B8862E" stroke-width="1"/>
-      <rect x="259" y="59.5" width="26" height="3.2" rx="1.6" fill="#B8862E"/>`;
+      <rect x="259" y="59.5" width="26" height="3.2" rx="1.6" fill="#B8862E"/>`);
   // 50 days: a red silk lantern from Hoi An, hanging in the corner right of the clock.
   if (D.lantern)
-    out += `<path d="M345 0 V46" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
+    out += arrive("lantern", `<path d="M345 0 V46" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
       <circle cx="345" cy="61" r="17" fill="#F6B84B" opacity="0.16"/>
       <rect x="341" y="45" width="8" height="3.4" rx="1.2" fill="#B8862E"/>
       <ellipse cx="345" cy="61" rx="10.5" ry="13" fill="#D9473F"/>
       <path d="M345 48 v26 M340.4 49.4 q-4.6 11.6 0 23.2 M349.6 49.4 q4.6 11.6 0 23.2" fill="none" stroke="#B5342E" stroke-width="0.9"/>
       <path d="M338.2 54 a10 12 0 0 1 3.4 -4.6" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
       <rect x="341" y="73.6" width="8" height="3.4" rx="1.2" fill="#B8862E"/>
-      <path d="M345 77 v5 M343.4 82 v7 M345 82 v8.4 M346.6 82 v7" stroke="#F2CB3D" stroke-width="1" stroke-linecap="round"/>`;
+      <path d="M345 77 v5 M343.4 82 v7 M345 82 v8.4 M346.6 82 v7" stroke="#F2CB3D" stroke-width="1" stroke-linecap="round"/>`);
   // 75 days: a bronze drum (the Dong Son kind, with the star in the middle) on the wall above the sideboard's left end.
   if (D.drum) {
     const star = Array.from({ length: 24 }, (_, k) => {
@@ -1176,19 +1178,19 @@ function keepsakes(feast: boolean) {
       const a = (k * Math.PI) / 8;
       return `<circle cx="${(277 + 13.6 * Math.cos(a)).toFixed(1)}" cy="${(105 + 13.6 * Math.sin(a)).toFixed(1)}" r="0.8" fill="#E4BE86"/>`;
     }).join("");
-    out += `<path d="M277 84 v5" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
+    out += arrive("drum", `<path d="M277 84 v5" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
       <circle cx="278.5" cy="106.5" r="17" fill="${INK}" opacity="0.12"/>
       <circle cx="277" cy="105" r="17" fill="#7E5630"/><circle cx="277" cy="105" r="15.6" fill="#A8743F"/>
       <circle cx="277" cy="105" r="11.4" fill="none" stroke="#7E5630" stroke-width="1"/><circle cx="277" cy="105" r="8.6" fill="#B98A52"/>
       ${studs}<polygon points="${star}" fill="#EBCB96"/><circle cx="277" cy="105" r="1.5" fill="#7E5630"/>
-      <path d="M264.6 97.4 a14.6 14.6 0 0 1 7.4 -6.2" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.35"/>`;
+      <path d="M264.6 97.4 a14.6 14.6 0 0 1 7.4 -6.2" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.35"/>`);
   }
   // 100 days: a golden lucky cat on its own little shelf between the window and the lamp. Its paw waves and it glints.
   if (D.goldcat) {
     const wave = MOVE ? ` class="d-paw"` : "";
     const glint = (x: number, y: number, k: number, cls: string) =>
       `<path${MOVE ? ` class="d-glint ${cls}"` : ""} d="M${x} ${y - 3 * k} q0.5 ${2.5 * k} ${3 * k} ${3 * k} q-${2.5 * k} 0.5 -${3 * k} ${3 * k} q-0.5 -${2.5 * k} -${3 * k} -${3 * k} q${2.5 * k} -0.5 ${3 * k} -${3 * k} z" fill="#FFF3B8"/>`;
-    out += `<circle cx="140" cy="92" r="20" fill="#F6D24B" opacity="0.2"/>
+    out += arrive("goldcat", `<circle cx="140" cy="92" r="20" fill="#F6D24B" opacity="0.2"/>
       <rect x="126" y="108" width="28" height="3.4" rx="1.7" fill="#8A6B48"/><path d="M131 111.4 l3 5 M149 111.4 l-3 5" stroke="#6E5540" stroke-width="1.4" stroke-linecap="round"/>
       <path d="M131.6 108 q-2.4 -14 8.4 -14 q10.8 0 8.4 14 z" fill="#EDBA24"/>
       <path${wave} d="M146.4 97 q5 -1.4 4.4 -7.6 q-0.3 -3 -2.8 -2.8 q-2.4 0.2 -2.3 3 q0.1 2.6 -1.5 4 z" fill="#F6D24B" stroke="#C99212" stroke-width="0.6"/>
@@ -1199,11 +1201,23 @@ function keepsakes(feast: boolean) {
       <path d="M139.2 88 h1.6 l-0.8 1 z" fill="#D9473F"/><path d="M140 89 q-1.4 1.6 -2.6 0.6 M140 89 q1.4 1.6 2.6 0.6" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round"/>
       <path d="M133.4 93.6 q6.6 3 13.2 0" fill="none" stroke="#D9473F" stroke-width="1.8" stroke-linecap="round"/><circle cx="140" cy="95.8" r="1.5" fill="#FFF3B8" stroke="#C99212" stroke-width="0.5"/>
       <path d="M134 82.6 a7 6 0 0 1 3.6 -2.6" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
-      ${glint(128.5, 84, 0.9, "")}${glint(152, 100.5, 0.65, "g2")}`;
+      ${glint(128.5, 84, 0.9, "")}${glint(152, 100.5, 0.65, "g2")}`);
   }
-  // A keepsake that came this morning is lit up (D.fresh names it): a soft golden ring that breathes around it.
+  // A keepsake that came this morning is lit up (D.fresh names it): once it has grown in, a golden ring pulses around it twice and fades.
   const spot = D.fresh ? NEW_SPOT[D.fresh] : undefined;
-  if (spot) out += `<ellipse class="d-new" cx="${spot[0]}" cy="${spot[1]}" rx="${spot[2]}" ry="${spot[3]}" fill="#F6D24B" fill-opacity="0.14" stroke="#F6D24B" stroke-width="2"/>`;
+  // Two lines (dark amber under bright yellow) so it shows on a pale wall too, with a faint warm tint inside.
+  if (spot) {
+    const e = `cx="${spot[0]}" cy="${spot[1]}" rx="${spot[2]}" ry="${spot[3]}"`;
+    out += `<g class="d-new"><ellipse ${e} fill="#FFE27A" fill-opacity="0.22" stroke="#A8700C" stroke-width="4"/><ellipse ${e} fill="none" stroke="#FFD76A" stroke-width="2.5"/></g>`;
+    // Five little golden sparkles just outside the ring, each twinkling once while it shows (one after another, round it).
+    const [cx, cy, rx, ry] = spot;
+    out += [0.2, 1.5, 2.6, 3.8, 5.1]
+      .map((a, n) => {
+        const x = cx + Math.cos(a) * (rx + 7), y = cy + Math.sin(a) * (ry + 7), k = n % 2 ? 1.1 : 1.6;
+        return `<path class="d-spark" style="animation-delay:${(1.25 + n * 0.22).toFixed(2)}s" d="M${x} ${y - 3 * k} q0.5 ${2.5 * k} ${3 * k} ${3 * k} q${-2.5 * k} 0.5 ${-3 * k} ${3 * k} q-0.5 ${-2.5 * k} ${-3 * k} ${-3 * k} q${2.5 * k} -0.5 ${3 * k} ${-3 * k} z" fill="#FFE27A" stroke="#A8700C" stroke-width="0.6"/>`;
+      })
+      .join("");
+  }
   return out;
 }
 
