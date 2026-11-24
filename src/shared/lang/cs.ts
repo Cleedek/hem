@@ -85,6 +85,7 @@ const dict: Dict = {
   "Keep playing solo": "Hrát dál sólo",
   "Keep the water": "Hlídej vodu",
   "Language": "Jazyk",
+  "General": "Obecné",
   "Laundry day": "Velké prádlo",
   "Leave some {0} for me.": "{0}! Nechte mi taky trochu.",
   "Left in the box": "Zůstalo v krabici",

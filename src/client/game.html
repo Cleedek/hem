@@ -195,14 +195,13 @@
         </div>
       </div>
 
-      <!-- Settings: volumes, music and language. The menu itself only has quick switches. -->
+      <!-- Settings in two tabs: Sound (music, effects, the street) and General (language, look). The menu itself only has quick switches. -->
       <div class="sheet-wrap" id="settings">
         <div class="sheet">
           <div class="unit-label">Settings</div>
           <div class="seg" id="settings-tabs" role="tablist" aria-label="Settings">
             <button role="tab" data-tab="sound">Sound</button>
-            <button role="tab" data-tab="look">Look</button>
-            <button role="tab" data-tab="language">Language</button>
+            <button role="tab" data-tab="general">General</button>
           </div>
           <div class="set-tabs">
           <div class="set-tab" data-tab="sound">
@@ -231,18 +230,19 @@
             <div class="audio-row"><input type="range" id="vol-street" min="0" max="100" step="10" aria-label="Ambiance volume" /></div>
           </div>
           </div>
-          <div class="set-tab" data-tab="look">
+          <!-- General: the language first (it must be easy to find), the look under it. -->
+          <div class="set-tab" data-tab="general">
           <div class="set-group">
+            <div class="set-label">Language</div>
+            <div class="set-chips" id="lang-list" role="radiogroup" aria-label="Language"></div>
+          </div>
+          <div class="set-group">
+            <div class="set-label">Look</div>
             <div class="set-chips" id="look-list" role="radiogroup" aria-label="Look">
               <button data-look="classic" role="radio">Classic</button>
               <button data-look="pixel" role="radio">Secret mode</button>
             </div>
             <p class="set-note" id="look-note"></p>
-          </div>
-          </div>
-          <div class="set-tab" data-tab="language">
-          <div class="set-group">
-            <div class="set-chips" id="lang-list" role="radiogroup" aria-label="Language"></div>
           </div>
           </div>
           </div>

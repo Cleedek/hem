@@ -85,6 +85,7 @@ const dict: Dict = {
   "Keep playing solo": "Seguir jugando en solitario",
   "Keep the water": "Cuida el agua",
   "Language": "Idioma",
+  "General": "General",
   "Laundry day": "Día de colada",
   "Leave some {0} for me.": "¡{0}! Dejadme un poco.",
   "Left in the box": "Se quedó en la caja",

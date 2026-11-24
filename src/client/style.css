@@ -2493,7 +2493,7 @@ html.inline body {
   border-top: 1px solid var(--line);
 }
 .unit-label + .set-group, .set-tab > .set-group:first-child { border-top: 0; padding-top: 8px; }
-/* Settings come in tabs (sound, look, language): only the chosen one shows. They share one cell,
+/* Settings come in tabs (sound, general): only the chosen one shows. They share one cell,
    so the sheet keeps the height of the tallest and does not jump when switching. */
 .set-tabs { display: grid; }
 .set-tab { grid-area: 1 / 1; }
@@ -2858,6 +2858,8 @@ html.inline body {
 .row-group span b { font-weight: 500; color: var(--ink); }
 .row-group.low span { color: var(--bad-ink); }
 .row-group + .row { border-top: 0; }
+/* Right under today's special the line is not needed: the highlighted card already sets it apart. */
+.row.special + .row-group { border-top: 0; }
 
 /* Family sheet: what each one is missing, in red. Tips one line at a time. */
 .fam-text span.miss { color: var(--bad-ink); }

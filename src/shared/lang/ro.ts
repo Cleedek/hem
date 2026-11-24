@@ -85,6 +85,7 @@ const dict: Dict = {
   "Keep playing solo": "Joacă mai departe solo",
   "Keep the water": "Ai grijă de apă",
   "Language": "Limbă",
+  "General": "General",
   "Laundry day": "Zi de spălat rufe",
   "Leave some {0} for me.": "{0}! Lăsați-mi și mie puțin.",
   "Left in the box": "Rămas în cutie",

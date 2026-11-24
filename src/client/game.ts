@@ -2799,8 +2799,8 @@ $("#pause-settings").addEventListener("click", () => {
   openSettings();
 });
 // Settings open from the in-game menu or straight from the title screen; Done goes back to where they came from.
-// Three tabs: sound, look, language. They open on the tab used last.
-type SettingsTab = "sound" | "look" | "language";
+// Two tabs: Sound, and General (language, look). They open on the tab used last.
+type SettingsTab = "sound" | "general";
 let settingsTab: SettingsTab = "sound";
 function showSettingsTab(tab: SettingsTab) {
   settingsTab = tab;
@@ -2827,7 +2827,7 @@ $("#title-settings").addEventListener("click", () => {
 });
 // A new language reloads the page: the simplest way to redraw every text. Before that, the game is saved and,
 // on Reddit, the page waits until the save has reached the server (a reload would cut a request still on its way).
-// Afterwards the player is back where they were: in the same kitchen (daily or solo), with Settings open on Language.
+// Afterwards the player is back where they were: in the same kitchen (daily or solo), with Settings open on General, where the language is.
 $("#lang-list").addEventListener("click", (e) => {
   const id = (e.target as HTMLElement).closest<HTMLElement>("[data-lang]")?.dataset.lang;
   if (!id || id === getLang() || $("#lang-list").dataset.busy) return;
@@ -3138,7 +3138,7 @@ renderAll();
 // Ask where we are running. On Reddit the post has its own start screen (splash),
 // so the game opens straight in the kitchen. In a plain browser the title screen stays.
 // After a language change the page reloads (see the language list): back to the screen the player was on,
-// with Settings open again on Language.
+// with Settings open again on General (the language).
 let reopen: string | null = null;
 try {
   reopen = sessionStorage.getItem("hem-reopen");
@@ -3157,5 +3157,5 @@ void store.init().then(({ online, clockOffset: offset, supporter: tipped }) => {
     if (saved) enter(saved);
     else startNew();
   }
-  if (reopen) openSettings("language");
+  if (reopen) openSettings("general");
 });

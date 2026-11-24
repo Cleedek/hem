@@ -85,6 +85,7 @@ const dict: Dict = {
   "Keep playing solo": "Solo verder spelen",
   "Keep the water": "Houd water",
   "Language": "Taal",
+  "General": "Algemeen",
   "Laundry day": "Wasdag",
   "Leave some {0} for me.": "{0}! Laat wat voor mij over.",
   "Left in the box": "In de doos gebleven",
