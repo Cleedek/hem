@@ -860,6 +860,15 @@ export const sfx = {
   // A row of the fridge or the shelf is full: a quick rising chord.
   row: () => [440, 523.25, 659.25, 880].forEach((f, i) => mallet(f, i * 0.055, 0.12)),
   morning: () => [392, 493.88, 587.33].forEach((f, i) => mallet(f, i * 0.1, 0.14)),
+  // Hardcore rewind: a tape winding back, quick chirps that climb and speed up, then a soft click as it stops.
+  rewind: () => {
+    let at = 0;
+    for (let i = 0; i < 18; i++) {
+      tone(260 + i * 38, { type: "triangle", dur: 0.08, gain: 0.05, at, slideTo: 700 + i * 70 });
+      at += Math.max(0.05, 0.13 - i * 0.005);
+    }
+    tone(1800, { type: "square", dur: 0.03, gain: 0.04, at: at + 0.05 });
+  },
   dry: () => {
     tone(330, { dur: 0.35, gain: 0.16, slideTo: 220 });
     tone(247, { dur: 0.5, gain: 0.16, at: 0.28, slideTo: 150 });

@@ -85,6 +85,13 @@ export interface State {
   exact?: number; // exact orders in a row, up to this morning (see CONFIG.exact)
   exactBest?: number; // the longest such run
   gone?: "water" | "food"; // the family could not go on: this kitchen is over (the farewell shows until a new one starts)
+  // Hardcore (solo only, chosen from day 51, for good): a heat wave, and the alley keeps its water. The barrel runs dry a day
+  // sooner and the first morning without water ends the kitchen. since = the day it began; the rewind can be used from day
+  // `ready` on (it comes back 30 days after it was used, and there is never more than one).
+  hard?: { since: number; ready: number };
+  back?: State; // hardcore: this kitchen as it was this morning, for the rewind
+  hardOffered?: boolean; // solo: hardcore has been offered once (after that it waits in Settings)
+  skull?: number; // the Smoking skeleton earned in hardcore: 1 bronze frame (30 days), 2 silver (60), 3 gold (90). It stays.
   // What happened this morning and what you did today (feeds the score).
   today: {
     spoiled: number;
@@ -146,6 +153,7 @@ export interface Report {
   catsBack: boolean; // the cats came home this morning
   keepsake: string | null; // the water streak reached a milestone this morning: the name of the gift for the living room
   keepsakeId?: string; // and its id (CONFIG.keepsakes), so the morning report can show it in the room
+  skull?: number; // hardcore: the Smoking skeleton came this morning, or got a better frame (1 bronze, 2 silver, 3 gold)
   birthday: Person | null; // solo: yesterday was this one's birthday and the family feasted
   birthdayGift: number; // the envelope that came with it
   exact: number; // yesterday's order was exact: how many in a row that makes (0 = it was not)
@@ -446,6 +454,7 @@ export function carryOver(from: State, to: State) {
   if (from.moments) to.moments = [...from.moments];
   if (from.tasted) to.tasted = [...from.tasted];
   if (from.records) to.records = [...from.records];
+  if (from.skull) to.skull = Math.max(from.skull, to.skull ?? 0);
 }
 
 // Call after loading a saved game so new items do not reuse old ids.
@@ -527,9 +536,40 @@ export function expand(s: State, grid: GridId): boolean {
 }
 
 // The barrel or canister this kitchen has: the usual one, or the bigger one once it is bought.
+// In hardcore the heat wave drinks a day more from every barrel.
 export function tank(s: State, id: "water" | "gas"): { size: number; lastsDays: number; price: number; unit: string } {
   const t = CONFIG.tanks[id];
-  return s.big?.[id] ? { ...t, ...t.big } : t;
+  const one = s.big?.[id] ? { ...t, ...t.big } : t;
+  return s.hard && id === "water" ? { ...one, lastsDays: one.lastsDays - CONFIG.hardcore.heatDays } : one;
+}
+
+// ---------- hardcore ----------
+export const canGoHard = (s: State) => s.solo && !s.hard && !s.gone && s.day >= CONFIG.hardcore.fromDay;
+export function goHard(s: State) {
+  if (!canGoHard(s)) return;
+  // The water in the barrel stays the same: in the heat it is simply fewer days.
+  const was = tank(s, "water").lastsDays;
+  s.hard = { since: s.day, ready: s.day };
+  if (s.water > 1) s.water = Math.max(1, Math.floor((s.water * tank(s, "water").lastsDays) / was));
+  s.back = morningOf(s);
+}
+// Days played in hardcore, and whether the rewind is there now.
+export const hardDays = (s: State) => (s.hard ? s.day - s.hard.since : 0);
+export const canRewind = (s: State) => !!s.hard && !!s.back && s.day >= s.hard.ready;
+// This kitchen as it is now, kept for a rewind (without the one kept before it).
+export function morningOf(s: State): State {
+  const { back: _old, ...rest } = s;
+  return JSON.parse(JSON.stringify(rest)) as State;
+}
+// Back to the morning of the day that went wrong. The rewind is gone until 30 days later; what was earned stays.
+export function rewind(s: State): State | null {
+  if (!canRewind(s)) return null;
+  const r = JSON.parse(JSON.stringify(s.back)) as State;
+  r.hard = { since: s.hard!.since, ready: r.day + CONFIG.hardcore.rewindEvery };
+  r.skull = Math.max(r.skull ?? 0, s.skull ?? 0);
+  r.best = Math.max(r.best, s.best);
+  r.back = morningOf(r);
+  return r;
 }
 
 export function canBig(s: State, id: "water" | "gas"): "yes" | "no-money" | "never" {
@@ -548,13 +588,16 @@ export function buyBig(s: State, id: "water" | "gas"): boolean {
 // ---------- the living room ----------
 export type DecorSlot = keyof typeof CONFIG.decor;
 export const DECOR_SLOTS = Object.keys(CONFIG.decor) as DecorSlot[];
-export const decorOptions = (slot: DecorSlot) => CONFIG.decor[slot].options as Record<string, { name: string; price: number }>;
+export const decorOptions = (slot: DecorSlot) => CONFIG.decor[slot].options as Record<string, { name: string; price: number; earned?: boolean }>;
+// What a player sees for a slot: everything for sale, and what can only be earned once it has been.
+export const decorShown = (s: State, slot: DecorSlot) => Object.fromEntries(Object.entries(decorOptions(slot)).filter(([v, d]) => !d.earned || ownsDecor(s, slot, v)));
 export const ownsDecor = (s: State, slot: DecorSlot, v: string) => !!s.decorOwned?.includes(`${slot}.${v}`);
 
 // Put a variant into the room. One already bought costs nothing; a new one is paid from the free money.
 export function setDecor(s: State, slot: DecorSlot, v: string): "set" | "bought" | "no-money" {
   const def = decorOptions(slot)[v];
   if (!def) return "no-money";
+  if (def.earned && !ownsDecor(s, slot, v)) return "no-money"; // earned, never sold
   if (!ownsDecor(s, slot, v)) {
     if (s.money - orderTotal(s) < def.price) return "no-money";
     s.money -= def.price;
@@ -1191,6 +1234,17 @@ export function nextDay(s: State, cal?: number): Report {
     report.keepsake = k.name;
     report.keepsakeId = k.id;
   }
+  // Hardcore: every 30 days survived, the Smoking skeleton (or a better frame for it) goes up in the second frame.
+  const tier = Math.min(3, Math.floor(hardDays(s) / CONFIG.hardcore.skullEvery));
+  if (tier > (s.skull ?? 0)) {
+    s.skull = tier;
+    if (!ownsDecor(s, "picture2", "skull")) s.decorOwned = [...(s.decorOwned ?? []), "picture2.skull"];
+    s.decor = { ...s.decor, picture2: "skull" };
+    s.fresh = { id: "skull", day: s.day };
+    report.keepsake = "Smoking skeleton";
+    report.keepsakeId = "skull";
+    report.skull = tier;
+  }
 
   // An exact order: everyone finds what they crave today (in the kitchen or in this morning's box), nothing ran out,
   // nothing was wasted or sold, and nothing was bought early. A small thank-you, and a run to keep.
@@ -1214,7 +1268,7 @@ export function nextDay(s: State, cal?: number): Report {
   const X = CONFIG.danger;
   s.dry = !report.waterOut ? 0 : s.delayed.water ? (s.dry ?? 0) : (s.dry ?? 0) + 1;
   s.hunger = report.ate ? 0 : (s.hunger ?? 0) + 1;
-  if (s.dry >= X.dryEnd) report.gone = "water";
+  if (s.dry >= (s.hard ? 1 : X.dryEnd)) report.gone = "water";
   else if (s.hunger > X.hungerEnd || (s.hunger === X.hungerEnd && !foodAtHome(s))) report.gone = "food";
   if (report.gone) s.gone = report.gone;
   // The cats: hungry for a few mornings, they leave; fed again, they come home.

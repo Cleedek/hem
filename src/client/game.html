@@ -195,15 +195,36 @@
         </div>
       </div>
 
-      <!-- Settings in two tabs: Sound (music, effects, the street) and General (language, look). The menu itself only has quick switches. -->
+      <!-- Settings in two tabs: General (language, look, hardcore) first, then Sound (music, effects, the street). The menu itself only has quick switches. -->
       <div class="sheet-wrap" id="settings">
         <div class="sheet">
           <div class="unit-label">Settings</div>
           <div class="seg" id="settings-tabs" role="tablist" aria-label="Settings">
-            <button role="tab" data-tab="sound">Sound</button>
             <button role="tab" data-tab="general">General</button>
+            <button role="tab" data-tab="sound">Sound</button>
           </div>
           <div class="set-tabs">
+          <!-- General: the language first (it must be easy to find), the look under it. -->
+          <div class="set-tab" data-tab="general">
+          <div class="set-group">
+            <div class="set-label">Language</div>
+            <div class="set-chips" id="lang-list" role="radiogroup" aria-label="Language"></div>
+          </div>
+          <div class="set-group">
+            <div class="set-label">Look</div>
+            <div class="set-chips" id="look-list" role="radiogroup" aria-label="Look">
+              <button data-look="classic" role="radio">Classic</button>
+              <button data-look="pixel" role="radio">Secret mode</button>
+            </div>
+            <p class="set-note" id="look-note"></p>
+          </div>
+          <!-- Hardcore: offered in a solo game from day 51. Once on, it stays on for that game. -->
+          <div class="set-group" id="hard-group" hidden>
+            <div class="set-label">Hardcore</div>
+            <div class="set-chips"><button id="hard-start">Play hardcore</button></div>
+            <p class="set-note" id="hard-note"></p>
+          </div>
+          </div>
           <div class="set-tab" data-tab="sound">
           <div class="set-group">
             <div class="set-label">Music</div>
@@ -228,21 +249,6 @@
           <div class="set-group">
             <div class="set-label">Vietnam ambiance</div>
             <div class="audio-row"><input type="range" id="vol-street" min="0" max="100" step="10" aria-label="Ambiance volume" /></div>
-          </div>
-          </div>
-          <!-- General: the language first (it must be easy to find), the look under it. -->
-          <div class="set-tab" data-tab="general">
-          <div class="set-group">
-            <div class="set-label">Language</div>
-            <div class="set-chips" id="lang-list" role="radiogroup" aria-label="Language"></div>
-          </div>
-          <div class="set-group">
-            <div class="set-label">Look</div>
-            <div class="set-chips" id="look-list" role="radiogroup" aria-label="Look">
-              <button data-look="classic" role="radio">Classic</button>
-              <button data-look="pixel" role="radio">Secret mode</button>
-            </div>
-            <p class="set-note" id="look-note"></p>
           </div>
           </div>
           </div>
@@ -344,6 +350,52 @@
       </div>
 
       <!-- The family could not go on -->
+      <!-- Hardcore, for a solo game from day 51: the offer, "are you sure?", the story of the heat wave, and after a rewind
+           the second chance. One sheet, one step shown at a time. -->
+      <div class="sheet-wrap" id="hard">
+        <div class="sheet door-sheet hard-sheet">
+          <div class="unit-label">Hardcore</div>
+          <div class="hard-step" data-step="ask">
+            <!-- The prize, drawn: gold in the middle, bronze tilted left, silver tilted right, each with the days it takes. -->
+            <div class="hard-prize" id="hard-prize" aria-hidden="true"></div>
+            <h2>Ready for hardcore?</h2>
+            <p class="door-text">Your family has made it past day 50. Hardcore makes this solo game much harder, for good.</p>
+            <ul class="hard-rules">
+              <li>The barrel runs dry a day sooner.</li>
+              <li>The first morning without water ends the game.</li>
+              <li>One rewind takes you back to the morning before. It comes back 30 days later.</li>
+              <li>Survive to earn the Smoking skeleton painting for your living room: bronze, silver, then gold.</li>
+            </ul>
+            <div class="sheet-actions">
+              <button class="btn" id="hard-yes">Play hardcore</button>
+              <button class="link" id="hard-later">Not now</button>
+            </div>
+          </div>
+          <div class="hard-step" data-step="sure">
+            <h2>Are you sure?</h2>
+            <p class="door-text">There is no way back: this solo game stays hardcore until the family cannot go on. Your daily game does not change.</p>
+            <div class="sheet-actions">
+              <button class="btn" id="hard-sure">Yes, start hardcore</button>
+              <button class="link" id="hard-back">Back</button>
+            </div>
+          </div>
+          <div class="hard-step" data-step="story">
+            <h2>A heat wave</h2>
+            <p class="door-text">The hottest summer in years has come to Saigon. Water is scarce, and the alley has stopped sharing: everyone keeps what they have. The barrel runs dry a day sooner, and one morning without water is one too many.</p>
+            <div class="sheet-actions">
+              <button class="btn" id="hard-go">We will manage</button>
+            </div>
+          </div>
+          <div class="hard-step" data-step="again">
+            <h2>One more chance</h2>
+            <p class="door-text" id="hard-again-text"></p>
+            <div class="sheet-actions">
+              <button class="btn" id="hard-again-go">Try again</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="sheet-wrap" id="farewell">
         <div class="sheet">
           <div class="unit-label">Farewell</div>

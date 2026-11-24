@@ -1080,18 +1080,66 @@ const PICTURES: Record<string, string> = {
     <circle cx="14" cy="15.6" r="1.9" fill="#FF5A1F"/><circle cx="22" cy="15.6" r="1.9" fill="#FF5A1F"/>
     <path d="M14 19.6 q4 2.6 8 0" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>
     <path d="M18 9.2 L20 3.6 L25 4.8" fill="none" stroke="#FBF9F5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26.4" cy="5" r="2.1" fill="#FBF9F5"/>`,
+  // The Smoking skeleton, after Van Gogh's skull with a burning cigarette (1886): earned in hardcore, never sold.
+  // A dark olive ground, the skull with its shoulders, a cigarette in the teeth and a thin curl of smoke.
+  skull: `<rect width="36" height="28" fill="#2C2B22"/><rect y="20" width="36" height="8" fill="#24231C"/>
+    <path d="M6 28 q5 -6 12 -6 q7 0 12 6 z" fill="#3A382D"/>
+    <path d="M9 24.6 q4.5 -1.8 9 -1.8 q4.5 0 9 1.8" fill="none" stroke="#D9D1BB" stroke-width="1.1" stroke-linecap="round"/>
+    <path d="M18 19.6 v8.4" stroke="#D9D1BB" stroke-width="1.6" stroke-dasharray="1.2 0.7"/>
+    <ellipse cx="18" cy="10.6" rx="6.6" ry="6.4" fill="#ECE5D0"/>
+    <path d="M13.2 13.4 q0 4.6 2.4 5.8 h4.8 q2.4 -1.2 2.4 -5.8 z" fill="#ECE5D0"/>
+    <ellipse cx="15.4" cy="11.2" rx="1.8" ry="2" fill="#2C2B22"/><ellipse cx="20.6" cy="11.2" rx="1.8" ry="2" fill="#2C2B22"/>
+    <path d="M18 13.2 l-0.9 1.9 h1.8 z" fill="#2C2B22"/>
+    <path d="M15.4 17 h5.2 M16.4 16.2 v1.6 M17.4 16.2 v1.6 M18.4 16.2 v1.6 M19.4 16.2 v1.6" stroke="#8C8470" stroke-width="0.4"/>
+    <path d="M14.2 7.6 q1.8 -2.4 4.6 -2.2" fill="none" stroke="#FFFFFF" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+    <path d="M19.4 17.3 L27.2 18.6" stroke="#F5F0E4" stroke-width="1.1" stroke-linecap="round"/><circle cx="27.4" cy="18.6" r="0.7" fill="#E2572B"/>
+    <path d="M27.6 17.6 q-1.6 -2 0 -3.8 q1.6 -1.8 0 -3.8 q-1.2 -1.6 0.4 -3.4" fill="none" stroke="#B9B2A0" stroke-width="0.6" stroke-linecap="round" opacity="0.7"/>`,
 };
+// The frame the Smoking skeleton earns: bronze, silver, gold (base, highlight, shadow). The other pictures have a plain white one.
+const SKULL_FRAMES = [
+  ["#A86F35", "#E0A86C", "#5E3A1A"],
+  ["#A9B1BC", "#EEF2F6", "#5F6773"],
+  ["#D6A22C", "#FAE08A", "#7E5B0E"],
+];
+// An old, ornate frame around a picture of w by h at x, y, b wide: bevelled (lit from the top left), a line of small
+// beads along its middle, a rosette in each corner and a little diamond in the middle of each side, and a dark lip
+// next to the picture.
+function ornateFrame(x: number, y: number, w: number, h: number, b: number, tier: number) {
+  const [base, light, dark] = SKULL_FRAMES[Math.max(0, Math.min(2, tier - 1))];
+  const X = x - b, Y = y - b, W = w + 2 * b, H = h + 2 * b;
+  const p = (pts: number[][]) => pts.map(([a, c]) => `${+a.toFixed(2)},${+c.toFixed(2)}`).join(" ");
+  const m = b / 2; // the middle of the frame
+  const corners = [[X + m, Y + m], [X + W - m, Y + m], [X + m, Y + H - m], [X + W - m, Y + H - m]];
+  const sides = [[X + W / 2, Y + m], [X + W / 2, Y + H - m], [X + m, Y + H / 2], [X + W - m, Y + H / 2]];
+  const d = b * 0.3;
+  return `<rect x="${X + 1}" y="${Y + 1.5}" width="${W}" height="${H}" rx="${b * 0.35}" fill="${INK}" opacity="0.14"/>
+    <rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="${b * 0.35}" fill="${dark}"/>
+    <rect x="${X + 0.35}" y="${Y + 0.35}" width="${W - 0.7}" height="${H - 0.7}" rx="${b * 0.3}" fill="${base}"/>
+    <polygon points="${p([[X + 0.35, Y + 0.35], [X + W - 0.35, Y + 0.35], [x + w, y], [x, y]])}" fill="${light}" opacity="0.75"/>
+    <polygon points="${p([[X + 0.35, Y + 0.35], [x, y], [x, y + h], [X + 0.35, Y + H - 0.35]])}" fill="${light}" opacity="0.45"/>
+    <polygon points="${p([[X + 0.35, Y + H - 0.35], [x, y + h], [x + w, y + h], [X + W - 0.35, Y + H - 0.35]])}" fill="${dark}" opacity="0.45"/>
+    <polygon points="${p([[X + W - 0.35, Y + 0.35], [X + W - 0.35, Y + H - 0.35], [x + w, y + h], [x + w, y]])}" fill="${dark}" opacity="0.28"/>
+    <rect x="${X + m}" y="${Y + m}" width="${W - b}" height="${H - b}" fill="none" stroke="${light}" stroke-width="${b * 0.16}" stroke-linecap="round" stroke-dasharray="0.01 ${b * 0.42}"/>
+    ${corners.map(([a, c]) => `<circle cx="${a}" cy="${c}" r="${b * 0.36}" fill="${light}"/><circle cx="${a}" cy="${c}" r="${b * 0.17}" fill="${dark}"/>`).join("")}
+    ${sides.map(([a, c]) => `<path d="M${a} ${c - d} L${a + d} ${c} L${a} ${c + d} L${a - d} ${c} Z" fill="${light}" stroke="${dark}" stroke-width="${b * 0.06}"/>`).join("")}
+    <rect x="${x - 0.5}" y="${y - 0.5}" width="${w + 1}" height="${h + 1}" fill="none" stroke="${dark}" stroke-width="1"/>`;
+}
 function framed(id: string, kind: string | undefined, x: number, y: number, k: number) {
   const art = kind && PICTURES[kind];
   if (!art) return "";
   const w = 36 * k;
   const h = 28 * k;
-  return `<rect x="${x - 2.5}" y="${y - 1.5}" width="${w + 8}" height="${h + 8}" rx="5" fill="${INK}" opacity="0.1"/>
-    <rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="5" fill="#FBF9F5"/>
+  const frame =
+    kind === "skull"
+      ? ornateFrame(x, y, w, h, 4.6, Number(D.skull ?? 1))
+      : `<rect x="${x - 2.5}" y="${y - 1.5}" width="${w + 8}" height="${h + 8}" rx="5" fill="${INK}" opacity="0.1"/>
+    <rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="5" fill="#FBF9F5"/>`;
+  return `${frame}
     <g class="d-fine"><clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5"/></clipPath>
     <g clip-path="url(#${id})"><g transform="translate(${x} ${y}) scale(${k})" style="transform-box:view-box">${art}</g></g></g>`;
 }
-const wallPicture = () => framed("d-pic", D.picture, 215, 52, 1) + framed("d-pic2", D.picture2, 197, 97, 0.72);
+// The Smoking skeleton grows in like a keepsake on the morning it comes (or gets a better frame).
+const wallPicture = () => framed("d-pic", D.picture, 215, 52, 1) + (D.picture2 === "skull" ? arrive("skull", framed("d-pic2", "skull", 197, 97, 0.72)) : framed("d-pic2", D.picture2, 197, 97, 0.72));
 
 // The lamp over the table. A bare bulb to begin with; a shade can be bought: enamel in the colour of the evening,
 // a round paper lantern, or woven rattan.
@@ -1125,7 +1173,7 @@ function lampShape(color: string) {
 // D.lights, D.bird, D.lantern, D.drum and D.goldcat. A round rug under the table; on the wall a clock over the sideboard and a string of
 // coloured lights; a songbird in a brass cage hanging from the ceiling (not at a feast: a lantern hangs there).
 // Where each keepsake is in the room: the middle and the size of the ring that lights up a new one.
-const NEW_SPOT: Record<string, [number, number, number, number]> = { clock: [316, 70, 20, 20], rug: [180, 267, 158, 14], lights: [250, 38, 116, 14], bird: [272, 49, 20, 20], lantern: [345, 62, 16, 26], drum: [277, 105, 23, 23], goldcat: [140, 93, 23, 25] };
+const NEW_SPOT: Record<string, [number, number, number, number]> = { clock: [316, 70, 20, 20], rug: [180, 267, 158, 14], lights: [250, 38, 116, 14], bird: [272, 49, 20, 20], lantern: [345, 62, 16, 26], drum: [277, 105, 23, 23], goldcat: [140, 93, 23, 25], skull: [210, 107, 21, 17] };
 // The keepsake that came this morning grows into its place (D.fresh names it); the rest are simply there.
 const arrive = (id: string, svg: string) => (D.fresh === id ? `<g class="d-arrive">${svg}</g>` : svg);
 function rug() {
@@ -2092,7 +2140,9 @@ export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
 // The end of a kitchen: the family could not go on. No bodies and nothing frightening: the room in the pale morning light, the table
 // with empty bowls, and three small ghosts (dad, mum and the girl) that rise gently from their seats and fade.
 // Banh Mi and Poki bolt out to the right, to the neighbours. Tap to skip; it ends by itself after a few seconds.
-export function playFarewell(host: HTMLElement, o: { day: number; reduced: boolean; decor?: Decor }): Promise<void> {
+// rewind (hardcore, with the rewind there): once the family has become ghosts, the scene winds back like a tape,
+// with no words on it (onRewind starts its sound), and then closes.
+export function playFarewell(host: HTMLElement, o: { day: number; reduced: boolean; decor?: Decor; rewind?: boolean; onRewind?: () => void }): Promise<void> {
   D = o.decor ?? {};
   // One ghost: a single soft shape (a round head that widens a little into a wavy hem), two small hands,
   // closed eyes and a faint blush. The three differ only in size, with nothing stuck on top of them.
@@ -2124,12 +2174,13 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
     ${ghosts}
   </g></svg>`);
   pixelScene(host.firstElementChild);
-  host.classList.remove("closing", "still");
+  host.classList.remove("closing", "still", "rewinding");
   host.style.setProperty("--d-wait", "0ms");
   host.classList.toggle("still", o.reduced);
   host.classList.add("is-active");
   return new Promise((resolve) => {
     let over = false;
+    let wound = false;
     const timers: number[] = [];
     const end = () => {
       if (over) return;
@@ -2138,17 +2189,37 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
       host.removeEventListener("pointerdown", skip);
       resolve();
       window.setTimeout(() => {
-        host.classList.remove("is-active", "closing");
+        host.classList.remove("is-active", "closing", "rewinding");
         host.innerHTML = "";
       }, 400);
     };
-    const skip = () => {
+    const close = () => {
       host.classList.add("closing");
       timers.push(window.setTimeout(end, o.reduced ? 0 : 620));
     };
+    // Everything that moved plays backwards, faster: the ghosts sink back, the cats come back and sit down.
+    const windBack = () => {
+      wound = true;
+      timers.forEach((n) => clearTimeout(n));
+      host.classList.add("rewinding");
+      o.onRewind?.();
+      if (!o.reduced)
+        for (const a of host.firstElementChild?.getAnimations({ subtree: true }) ?? []) {
+          a.updatePlaybackRate(-2.6);
+          a.play();
+        }
+      timers.push(window.setTimeout(close, o.reduced ? 900 : 2300));
+    };
+    const skip = () => (o.rewind && !wound ? windBack() : close());
     host.addEventListener("pointerdown", skip);
-    timers.push(window.setTimeout(skip, o.reduced ? 2600 : 7200));
+    timers.push(window.setTimeout(o.rewind ? windBack : close, o.reduced ? 2600 : o.rewind ? 4600 : 7200));
   });
+}
+
+// The Smoking skeleton on its own, in the frame of a level (1 bronze, 2 silver, 3 gold): for the hardcore offer.
+export function skullPainting(tier: number) {
+  return `<svg viewBox="-7 -7 51 43" aria-hidden="true">${ornateFrame(0, 0, 36, 28, 6.4, tier)}
+    <clipPath id="hc-skull-${tier}"><rect width="36" height="28"/></clipPath><g clip-path="url(#hc-skull-${tier})">${PICTURES.skull}</g></svg>`;
 }
 
 // For trailer-lab.html (a page to compare drawings side by side): the eating cats and the shading they need.

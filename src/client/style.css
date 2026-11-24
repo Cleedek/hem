@@ -3583,6 +3583,16 @@ details.m-quiet[open] > summary::after { content: " \2212"; }
 
 /* ---------- dinner on a big screen: as large as the window allows ---------- */
 .dinner { container-type: size; }
+/* Hardcore rewind: the farewell winds back like an old tape. The colour drains, fine lines roll up the picture
+   and a brighter tracking band sweeps from the bottom to the top, again and again. No words. */
+.dinner.rewinding .d-svg { filter: saturate(0.3) contrast(1.15) brightness(1.06); }
+.dinner.rewinding::before,
+.dinner.rewinding::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.dinner.rewinding::after { background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 0 2px, transparent 2px 6px); animation: tape-lines 0.3s linear infinite; }
+.dinner.rewinding::before { background: linear-gradient(to bottom, transparent 0 42%, rgba(255, 255, 255, 0.14) 48%, rgba(255, 255, 255, 0.05) 52%, transparent 58% 100%) 0 0 / 100% 200%; animation: tape-band 0.7s linear infinite; }
+@keyframes tape-lines { to { background-position: 0 -12px; } }
+@keyframes tape-band { from { background-position: 0 100%; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .dinner.rewinding::before, .dinner.rewinding::after { animation: none; } }
 .dinner .d-svg { max-width: none; width: min(100cqw, 120cqh); height: auto; }
 @media (min-width: 900px) and (min-height: 600px) { .dinner { padding: 24px; } }
 
@@ -3950,3 +3960,26 @@ button.al-tile:active { transform: scale(0.97); }
 .credits-note {
   margin-top: 6px;
 }
+
+/* Hardcore: one sheet, one step at a time. The rules as a short list with a small flame-coloured dot. */
+.hard-sheet .hard-step:not(.on) { display: none; }
+.hard-rules { list-style: none; margin: 22px 0 6px; padding: 0; display: grid; gap: 12px; text-align: left; font-size: 15px; line-height: 1.45; color: var(--ink); max-width: 30em; }
+.hard-rules li { position: relative; padding-left: 18px; }
+.hard-rules li::before { content: ""; position: absolute; left: 4px; top: 0.5em; width: 7px; height: 7px; border-radius: 50%; background: #ee6a3f; }
+.solo-tag.hard { background: #ee6a3f; color: #fff; }
+/* The prize on the hardcore offer: three framed paintings, gold upright in front, bronze and silver tilted behind it. */
+.hard-prize { display: flex; justify-content: center; align-items: flex-end; margin: 22px auto 6px; }
+.hard-prize figure { margin: 0; display: grid; justify-items: center; gap: 6px; }
+.hard-prize svg { display: block; width: 100px; height: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.22)); }
+.hard-prize figcaption { font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hard-prize .tier-3 { position: relative; z-index: 2; }
+.hard-prize .tier-3 svg { width: 132px; }
+.hard-prize .tier-3 figcaption { color: var(--ink); }
+.hard-prize .tier-1 { margin-right: -22px; }
+.hard-prize .tier-2 { margin-left: -22px; }
+.hard-prize .tier-1 svg { transform: rotate(-9deg) translateY(4px); }
+.hard-prize .tier-2 svg { transform: rotate(9deg) translateY(4px); }
+.hard-prize .tier-1 figcaption { margin: 6px 22px 0 0; }
+.hard-prize .tier-2 figcaption { margin: 6px 0 0 22px; }
+.hard-sheet h2 { margin-top: 26px; }
+.hard-sheet .sheet-actions { padding-top: 30px; }

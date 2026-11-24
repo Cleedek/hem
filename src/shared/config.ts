@@ -43,6 +43,10 @@ export const CONFIG = {
   // the second, the end at the fourth (unless food arrived that morning). Cats with no food for `catsLeave` mornings
   // go to live with the neighbours, and come back once there is cat food again.
   danger: { dryWarn: 1, dryEnd: 3, hungerWarn: 2, hungerEnd: 4, catsLeave: 3 },
+  // Hardcore, for a solo kitchen from fromDay on (after the pixel art look opens on day 50): every barrel of water lasts
+  // heatDays less, the first morning without water ends it, one rewind that comes back rewindEvery days after it was
+  // used, and the Smoking skeleton for every skullEvery days survived (bronze, silver, gold frame).
+  hardcore: { fromDay: 51, heatDays: 1, rewindEvery: 30, skullEvery: 30 },
   // An old man from the end of the alley sometimes knocks and asks to eat with the family. Never in the first
   // `fromDay` days, about one day in `every`, the same days for everyone. Invited, he eats one more bowl of rice
   // (or noodles) and leaves one of `gifts` under his bowl, and everyone at home is a little happier.
@@ -83,7 +87,8 @@ export const CONFIG = {
     // "meme" and "dog" are the old keys of the Mona Lisa and The Scream, kept so the pictures players bought stay theirs.
     picture: { name: "Picture", options: { saigon: { name: "Saigon", price: 60_000 }, prague: { name: "Prague", price: 70_000 }, meme: { name: "Mona Lisa", price: 80_000 } } },
     // A second, smaller frame that hangs below the first one, to its left. Ninh Binh was sold here once and is not any more.
-    picture2: { name: "Second picture", options: { dog: { name: "The Scream", price: 80_000 }, starry: { name: "The Starry Night", price: 85_000 }, reddit: { name: "Reddit", price: 90_000 } } },
+    // The Smoking skeleton (after Van Gogh) cannot be bought: it is earned in hardcore (earned: true, see CONFIG.hardcore).
+    picture2: { name: "Second picture", options: { dog: { name: "The Scream", price: 80_000 }, starry: { name: "The Starry Night", price: 85_000 }, reddit: { name: "Reddit", price: 90_000 }, skull: { name: "Smoking skeleton", price: 0, earned: true } } },
     board: { name: "On the sideboard", options: { fish: { name: "Goldfish", price: 120_000 }, radio: { name: "Radio", price: 150_000 }, tv: { name: "TV", price: 250_000 } } },
     lamp: { name: "Lampshade", options: { enamel: { name: "Enamel", price: 70_000 }, paper: { name: "Paper", price: 90_000 }, rattan: { name: "Rattan", price: 110_000 } } },
     curtains: { name: "Curtains", options: { peach: { name: "Peach", price: 60_000 }, indigo: { name: "Indigo", price: 70_000 }, stripes: { name: "Stripes", price: 80_000 } } },

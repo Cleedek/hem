@@ -11,7 +11,7 @@ import * as G from "../shared/rules";
 import * as F from "../shared/achievements";
 import * as store from "./store";
 import { LANGS, deviceLang, form, getLang, listOf, low, plural, setLang, t } from "../shared/i18n";
-import { CAT_SCENES, catScene, cooksInWok, pixelScene, playDinner, playFarewell, roomPreview } from "./dinner";
+import { CAT_SCENES, catScene, cooksInWok, pixelScene, playDinner, playFarewell, roomPreview, skullPainting } from "./dinner";
 import { ambienceVolume, cooking, isAmbience, isMusic, isMuted, musicStyle, musicVolume, setAmbienceVolume, setMusicStyle, setMusicVolume, setSfxVolume, setStreetVendors, sfx, sfxVolume, VENDOR_IDS, type Vendor } from "./audio";
 
 // Language: the player's choice, otherwise the language of the device. Set before anything is drawn.
@@ -199,7 +199,7 @@ function enter(saved: store.Save) {
 // The living room as it is drawn: what was bought for it, and the keepsakes earned for long water streaks.
 // A keepsake that came this morning is lit up in the picture (`fresh`), so it is easy to find.
 const freshKeep = () => (state.fresh?.day === state.day ? state.fresh.id : undefined);
-const roomLook = (lit: string | undefined = freshKeep()) => ({ ...state.decor, ...Object.fromEntries((state.keeps ?? []).map((k) => [k, "on"])), fresh: lit });
+const roomLook = (lit: string | undefined = freshKeep()) => ({ ...state.decor, ...Object.fromEntries((state.keeps ?? []).map((k) => [k, "on"])), skull: String(state.skull ?? 1), fresh: lit });
 
 // ---------- soundtracks ----------
 // Most are open from the start; the ones in CONFIG.music.records come as records from next door.
@@ -818,6 +818,13 @@ function renderShop() {
   );
 }
 
+// The Smoking skeleton in Upgrades: what it is and which frame it has.
+const skullNote = (n: number) =>
+  n >= 3
+    ? t("Smoking skeleton, gold frame: the price of surviving 90 days of hardcore.")
+    : n === 2
+      ? t("Smoking skeleton, silver frame: the price of surviving 60 days of hardcore.")
+      : t("Smoking skeleton, bronze frame: the price of surviving 30 days of hardcore.");
 // The living room: a picture of the room on top, and under it one row for each kind of thing.
 // Tapping a variant shows it in the picture; the button on the right buys it, or puts up one already bought.
 function renderRoomShop() {
@@ -826,17 +833,18 @@ function renderRoomShop() {
   // A tap on the picture opens it big (see the room viewer below); the little arrows in its corner say so.
   $("#shop-room").innerHTML = `<button class="room-open" aria-label="${t("Bigger view")}">${roomPreview(state.day, { ...roomLook(), ...tryOn }, REDUCED)}<i class="room-grow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></i></button>`;
   $("#shop-list").innerHTML = G.DECOR_SLOTS.map((slot) => {
-    const opts = G.decorOptions(slot);
+    const opts = G.decorShown(state, slot);
     const inRoom = state.decor?.[slot];
     const sel = tryOn[slot] ?? inRoom;
     const pills = Object.entries(opts).map(([v, def]) => `<button class="pill${v === sel ? " on" : ""}${G.ownsDecor(state, slot, v) ? " mine" : ""}" data-slot="${slot}" data-v="${v}">${t(def.name)}</button>`).join("");
-    const cheapest = Math.min(...Object.values(opts).map((o) => o.price));
+    const cheapest = Math.min(...Object.values(opts).filter((o) => !o.earned).map((o) => o.price));
     const owned = !!sel && G.ownsDecor(state, slot, sel);
     const label = !sel ? t`from ${short(cheapest)}` : sel === inRoom ? t("In the room") : owned ? t("Put up") : short(opts[sel].price);
     const cls = !sel || sel === inRoom ? " owned" : owned || free >= opts[sel].price ? "" : " poor";
     return `<div class="decor-row">
       <div class="decor-head"><b>${t(CONFIG.decor[slot].name)}</b><button class="shop-buy${cls}" data-decor="${slot}">${label}</button></div>
       <div class="decor-opts">${pills}</div>
+      ${opts.skull ? `<p class="set-note">${skullNote(state.skull ?? 1)}</p>` : ""}
     </div>`;
   }).join("");
   $("#shop-list").scrollTop = keep;
@@ -958,7 +966,7 @@ function renderAlbum() {
     head(t("Cat moments"), moments, CAT_SCENES) +
     `<div class="al-row">${Array.from({ length: CAT_SCENES }, (_, i) => `<i class="al-paw${i < moments ? " on" : ""}">${icon("paw")}</i>`).join("")}</div>` +
     head(t("Living room upgrades"), owned.length, decorAll) +
-    `<div class="al-decor">${G.DECOR_SLOTS.map((slot) => `<div><span>${t(CONFIG.decor[slot].name)}</span><em>${Object.keys(G.decorOptions(slot)).map((v) => `<i class="${G.ownsDecor(state, slot, v) ? "on" : ""}"></i>`).join("")}</em></div>`).join("")}</div>` +
+    `<div class="al-decor">${G.DECOR_SLOTS.map((slot) => `<div><span>${t(CONFIG.decor[slot].name)}</span><em>${Object.keys(G.decorShown(state, slot)).map((v) => `<i class="${G.ownsDecor(state, slot, v) ? "on" : ""}"></i>`).join("")}</em></div>`).join("")}</div>` +
     `<div class="al-head"><b>${t("Records")}</b></div>` +
     `<div class="al-rec"><span>${t("Longest water streak")}</span><b>${plural(record, "day")}</b></div>` +
     `<div class="al-rec"><span>${t("Most perfect days in a row")}</span><b>${plural(Math.max(state.perfectBest ?? 0, state.perfect ?? 0), "day")}</b></div>` +
@@ -1092,6 +1100,8 @@ function renderChrome() {
   $("#open-album").classList.toggle("has-news", (!!freshKeep() && albumSeen !== state.day) || featNews.size > 0);
   boxEl.dataset.empty = t("The box is empty");
   $("#solo-tag").classList.toggle("hidden", !state.solo);
+  $("#solo-tag").classList.toggle("hard", !!state.hard);
+  $("#solo-tag").textContent = state.hard ? t("Hardcore") : t("Solo");
   $("#primary").textContent = doneToday() ? t("Today's card") : state.orderConfirmed ? t("Finish the day") : t("Order for tomorrow");
   setStreetVendors(state.solo ? VENDOR_IDS : vendorsOn(state.cal), !!state.solo);
   const mode = $("#pause-mode");
@@ -1331,6 +1341,7 @@ let drag: {
   ghost: HTMLElement;
   offX: number;
   offY: number;
+  lift: number; // on a touch screen: how far the item rises above the finger once it is on the move
   startX: number;
   startY: number;
   next: Element | null; // what stood after it in the box, so it can go back to the same place
@@ -1346,14 +1357,17 @@ function beginDrag(e: PointerEvent, item: G.Item, el: HTMLElement) {
   if (drag || busy || e.button > 0) return;
   e.preventDefault();
   const r = el.getBoundingClientRect();
-  // Keep the finger on the same spot of the item, and lift it above the finger on touch screens.
+  // Keep the finger on the same spot of the item. On a touch screen it rises a little above the finger, so the finger
+  // does not hide it, but only once it moves: pressed and held, it stays right where it was touched (it used to jump up
+  // by most of a square at once, so on an iPad it felt as if the touch had landed somewhere else).
   const offX = ((e.clientX - r.left) / r.width) * item.w * cell;
-  const offY = ((e.clientY - r.top) / r.height) * item.h * cell + (e.pointerType === "touch" ? cell * 0.8 : 0);
+  const offY = ((e.clientY - r.top) / r.height) * item.h * cell;
+  const lift = e.pointerType === "touch" ? Math.min(cell * 0.45, 22) : 0;
   // Grabbed again while it is still gliding into place (a quick second tap): stop the glide, or it would keep
   // moving the item from the top-left corner of the screen, where everything held is measured from.
   el.getAnimations().forEach((a) => a.cancel());
   el.classList.remove("settling");
-  drag = { item, el, ghost: buildShape(item, "ghost"), offX, offY, next: el.nextElementSibling, fromBox: el.parentElement === boxEl, startX: e.clientX, startY: e.clientY, moved: false, overSell: false, x: 0, y: 0, target: null };
+  drag = { item, el, ghost: buildShape(item, "ghost"), offX, offY, lift, next: el.nextElementSibling, fromBox: el.parentElement === boxEl, startX: e.clientX, startY: e.clientY, moved: false, overSell: false, x: 0, y: 0, target: null };
   el.style.removeProperty("--ch");
   layer.appendChild(el);
   el.classList.add("dragging");
@@ -1389,7 +1403,8 @@ function moveDrag(e: PointerEvent) {
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 8) drag.moved = true;
   drag.x = e.clientX - drag.offX;
-  drag.y = e.clientY - drag.offY;
+  // The rise grows over the first 40 pixels of travel, so it never jumps.
+  drag.y = e.clientY - drag.offY - drag.lift * Math.min(1, Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) / 40);
   drag.el.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0)`;
   const s = sellEl.getBoundingClientRect();
   // Narrow screen: the buttons are the bottom edge, so anything dragged below them is sold.
@@ -2335,6 +2350,11 @@ function showMorning(report: G.Report | null) {
     if (lookNews) {
       lookNews = false;
       window.setTimeout(() => showPixelNews(maybeDoor), 450);
+    } else if (G.canGoHard(state) && !state.hardOffered) {
+      // Day 51 of a solo game: hardcore is offered once. Said no, it waits in Settings.
+      state.hardOffered = true;
+      save();
+      window.setTimeout(() => askHard(maybeDoor), 450);
     } else maybeDoor();
     // The gauges were showing the level before delivery; now they fill up.
     renderTank("water", state.water);
@@ -2449,8 +2469,16 @@ function startNight() {
         report.alleyBadge = res.weekHeldOn === res.cal;
       }
     }
+    // Hardcore: this morning is kept, so a rewind can come back to it.
+    if (state.hard && !report.gone) state.back = G.morningOf(state);
+    // The Smoking skeleton is the player's for good: the daily kitchen gets it too (a solo kitchen ends one day).
+    if (report.skull && state !== daily) {
+      daily.skull = Math.max(daily.skull ?? 0, report.skull);
+      if (!G.ownsDecor(daily, "picture2", "skull")) daily.decorOwned = [...(daily.decorOwned ?? []), "picture2.skull"];
+    }
     save();
     combo = 0;
+    if (report.gone && G.canRewind(state)) return rewindHard();
     if (report.gone) {
       close("night");
       busy = false;
@@ -2602,6 +2630,91 @@ function answerDoor(v: "in" | "no") {
 }
 $("#door-in").addEventListener("click", () => answerDoor("in"));
 $("#door-no").addEventListener("click", () => answerDoor("no"));
+
+// ---------- hardcore (solo only, from day 51) ----------
+// In Settings > General: a solo game past day 50 can start it; once on, it says how the rewind stands.
+function renderHardSetting() {
+  const show = !!state.solo && !state.gone && (!!state.hard || state.day >= CONFIG.hardcore.fromDay);
+  $("#hard-group").hidden = !show;
+  $("#hard-start").hidden = !!state.hard;
+  $("#hard-note").textContent = !state.hard
+    ? t("Much harder, for good: a heat wave, and the first morning without water ends the game.")
+    : G.canRewind(state)
+      ? t`On since day ${state.hard.since}. Your rewind is ready.`
+      : t`On since day ${state.hard.since}. Your rewind comes back on day ${state.hard.ready}.`;
+}
+$("#hard-start").addEventListener("click", () => {
+  sfx.tap();
+  close("settings");
+  window.setTimeout(() => askHard(), 300);
+});
+let afterHard: (() => void) | undefined;
+function hardStep(step: "ask" | "sure" | "story" | "again") {
+  for (const el of document.querySelectorAll<HTMLElement>("#hard .hard-step")) el.classList.toggle("on", el.dataset.step === step);
+}
+function askHard(then?: () => void) {
+  afterHard = then;
+  // Bronze on the left, gold in the middle, silver on the right.
+  $("#hard-prize").innerHTML = [1, 3, 2]
+    .map((tier) => `<figure class="tier-${tier}">${skullPainting(tier)}<figcaption>${plural(tier * CONFIG.hardcore.skullEvery, "day")}</figcaption></figure>`)
+    .join("");
+  hardStep("ask");
+  open("hard");
+}
+function leaveHard() {
+  close("hard");
+  const then = afterHard;
+  afterHard = undefined;
+  then?.();
+}
+$("#hard-yes").addEventListener("click", () => {
+  sfx.tap();
+  hardStep("sure");
+});
+$("#hard-back").addEventListener("click", () => {
+  sfx.tap();
+  hardStep("ask");
+});
+$("#hard-later").addEventListener("click", () => {
+  sfx.tap();
+  leaveHard();
+});
+$("#hard-sure").addEventListener("click", () => {
+  G.goHard(state);
+  save();
+  renderAll();
+  sfx.confirm();
+  hardStep("story");
+});
+$("#hard-go").addEventListener("click", () => {
+  sfx.tap();
+  leaveHard();
+});
+$("#hard-again-go").addEventListener("click", () => {
+  sfx.tap();
+  leaveHard();
+});
+
+// The family could not go on, in hardcore with the rewind there: the farewell winds back, and the kitchen is back
+// at the morning of the day that went wrong.
+async function rewindHard() {
+  close("night");
+  busy = false;
+  sfx.sadTrombone();
+  await playFarewell($("#dinner"), { day: state.day, reduced: REDUCED, decor: roomLook(), rewind: true, onRewind: () => sfx.rewind() });
+  const back = G.rewind(state);
+  if (!back) return showFarewell();
+  G.restore(back);
+  solo = back;
+  state = back;
+  save();
+  combo = 0;
+  renderAll();
+  show("kitchen");
+  $("#hard-again-text").textContent = t`Back to the morning of day ${state.day}. That was your rewind: the next one comes back on day ${state.hard!.ready}.`;
+  hardStep("again");
+  open("hard");
+}
 
 // ---------- the end of a kitchen ----------
 function showFarewell() {
@@ -2802,9 +2915,9 @@ $("#pause-settings").addEventListener("click", () => {
   openSettings();
 });
 // Settings open from the in-game menu or straight from the title screen; Done goes back to where they came from.
-// Two tabs: Sound, and General (language, look). They open on the tab used last.
+// Two tabs: General (language, look, hardcore) first, then Sound. They open on General, or on the tab used last.
 type SettingsTab = "sound" | "general";
-let settingsTab: SettingsTab = "sound";
+let settingsTab: SettingsTab = "general";
 function showSettingsTab(tab: SettingsTab) {
   settingsTab = tab;
   for (const b of document.querySelectorAll<HTMLElement>("#settings-tabs [data-tab]")) {
@@ -2815,6 +2928,7 @@ function showSettingsTab(tab: SettingsTab) {
 }
 function openSettings(tab: SettingsTab = settingsTab) {
   renderChrome();
+  renderHardSetting();
   showSettingsTab(tab);
   open("settings");
 }
