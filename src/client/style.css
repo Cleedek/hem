@@ -2927,7 +2927,9 @@ html.inline body {
   padding: 0 24px;
 }
 .shop-sheet .shop-row { flex: none; }
-.shop-room { margin-bottom: 12px; display: grid; place-items: center; }
+.shop-room { display: grid; place-items: center; }
+/* The space under the picture belongs to the list, so when it scrolls the fade starts right at the picture's edge. */
+.shop-sheet > .shop-room + .shop-list { padding-top: 12px; }
 .shop-room .d-svg {
   display: block;
   width: auto;
@@ -3015,7 +3017,7 @@ html.inline body {
 .shop-sheet .btn { margin-top: 12px; }
 @media (max-height: 700px) {
   .shop-room .d-svg { height: min(24vh, 150px); }
-  .shop-room { margin-bottom: 6px; }
+  .shop-sheet > .shop-room + .shop-list { padding-top: 6px; }
   .seg { margin: 8px 0 10px; }
 }
 
