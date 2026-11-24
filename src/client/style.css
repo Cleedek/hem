@@ -3445,6 +3445,9 @@ html.inline body {
 @keyframes d-paw { from { transform: rotate(-10deg); } to { transform: rotate(16deg); } }
 @keyframes d-glint { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .d-paw, .d-glint { animation: none; } }
+/* In the paintings on the wall .d-glint only marks the small details the pixel look leaves out (a glint in an eye,
+   a nose, the shading of a head). There they stay still: a painting does not sparkle, and dad's face in The Scream pulsed. */
+.d-fine .d-glint { animation: none; }
 
 /* ---------- album, living room: each kind by name, with a dot for every variant ---------- */
 .al-decor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-top: 10px; }

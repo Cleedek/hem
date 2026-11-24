@@ -1284,13 +1284,22 @@ function tableShape(T0: number, T1: number) {
 }
 
 // The living room as it would look with these things in it, the family at the table: the picture in Upgrades.
+// The page can hold several pictures of the room at once (Upgrades, the album, dinner). Their clip paths share names
+// (d-pic for the frame on the wall...), and a url(#d-pic) always takes the first one on the page, even when that one
+// sits in a closed sheet: the painting then vanished from its frame. So each picture gets names of its own.
+let idSeq = 0;
+function ownIds(svg: string) {
+  const n = ++idSeq;
+  return svg.replace(/\bid="([^"]+)"/g, `id="$1-s${n}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-s${n})`);
+}
+
 export function roomPreview(day: number, decor: Decor, still = false) {
   D = decor;
   MOVE = !still;
   const wear = outfits(day);
-  return pixelSvg(`<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}<g class="d-px">${room(day)}
+  return pixelSvg(ownIds(`<svg class="d-svg" viewBox="0 30 360 244" aria-hidden="true">${SHADING}<g class="d-px">${room(day)}
     ${person("dad", 88, wear.dad, 1)}${person("mum", 272, wear.mum, -1)}${person("kid", 180, wear.kid, 1)}
-    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</g></svg>`);
+    ${tableShape(44, 316)}${bowl(112, "#7FAECB")}${bowl(180, "#F3A47E")}${bowl(248, "#7FAECB")}</g></svg>`));
 }
 
 // A rice bowl seen from the side, with a mound of rice in it.
@@ -2023,7 +2032,7 @@ function fitBubble(host: HTMLElement) {
 
 export function playDinner(host: HTMLElement, o: DinnerOpts): Promise<void> {
   const cook = o.cooked && !o.reduced;
-  host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}${dinnerShot(o)}${cook ? cookShot(o.day) : ""}</svg>`;
+  host.innerHTML = ownIds(`<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}${dinnerShot(o)}${cook ? cookShot(o.day) : ""}</svg>`);
   pixelScene(host.firstElementChild);
   host.classList.remove("closing", "still");
   host.style.setProperty("--d-wait", `${o.cooked && !o.reduced ? 1300 : 0}ms`);
@@ -2092,14 +2101,14 @@ export function playFarewell(host: HTMLElement, o: { day: number; reduced: boole
   const runner = (c: Cat, x: number, delay: number) =>
     `<g style="--rd:${delay}s"><g class="d-flee-sit">${sittingCat(c, x, BED_Y - 6, 0, "sad")}</g>
       <g class="d-flee-go"><g transform="translate(${x} ${BED_Y - 6}) scale(${1 + (c.size - 1) * 0.4})"><g class="d-flee-a">${runningCat(c, true)}</g><g class="d-flee-b">${runningCat(c, false)}</g></g></g></g>`;
-  host.innerHTML = `<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table d-px">
+  host.innerHTML = ownIds(`<svg class="d-svg" viewBox="0 0 360 300" aria-hidden="true">${SHADING}<g class="d-shot d-table d-px">
     ${room(o.day, false, false, true)}
     ${tableShape(44, 316)}
     ${[112, 180, 248].map((x, i) => bowl(x, i % 2 ? "#F3A47E" : "#7FAECB", null)).join("")}
     <rect width="360" height="300" fill="#5B6B8C" opacity="0.16"/>
     ${runner(pokiCat(), 214, 0.75)}${runner(banhCat(), 252, 0.45)}
     ${ghosts}
-  </g></svg>`;
+  </g></svg>`);
   pixelScene(host.firstElementChild);
   host.classList.remove("closing", "still");
   host.style.setProperty("--d-wait", "0ms");
