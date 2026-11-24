@@ -21,7 +21,39 @@ const SUPPORTERS_KEY = "supporters"; // user id -> how many tips with Reddit Gol
 
 // The post of the day, e.g. "Hẻm #12 · Heat · Mango at the market".
 const postTitle = (cal: number) => `Hẻm #${cal} · ${CONFIG.events[eventFor(cal)].name} · ${specialFor(cal).name} at the market`;
-const createPost = () => reddit.submitCustomPost({ title: postTitle(calOf(Date.now())) });
+const createPost = async () => {
+  const post = await reddit.submitCustomPost({ title: postTitle(calOf(Date.now())) });
+  // The pinned comment the shared results go under. A missing one is made later, at the first share.
+  await scoresThread(post.id).catch((error) => console.error(`Could not pin the scores comment: ${error}`));
+  return post;
+};
+
+// Every post has one pinned comment from the app, and the results players share go under it as replies.
+// That keeps the repeated result cards folded away and the top of the comments for real talk (Reddit's rule for game scores).
+const THREADS_KEY = "scores-thread"; // post id -> id of its pinned comment, "lock:<post id>" while it is being made
+const THREAD_TEXT = "**Today's results**\n\nTap \"Share as a comment\" at the end of your day and your result lands here as a reply. Want to say more about your day? Write a comment of your own.";
+
+async function scoresThread(postId: string): Promise<string> {
+  const known = await redis.hGet(THREADS_KEY, postId);
+  if (known) return known;
+  if ((await redis.hSetNX(THREADS_KEY, `lock:${postId}`, "1")) !== 1) {
+    // Someone else is making it right now: wait for it a moment.
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      const id = await redis.hGet(THREADS_KEY, postId);
+      if (id) return id;
+    }
+    throw new Error("The scores comment is not ready yet.");
+  }
+  try {
+    const comment = await reddit.submitComment({ id: postId as `t3_${string}`, text: THREAD_TEXT, runAs: "APP" });
+    await comment.distinguish(true); // distinguished and stuck to the top
+    await redis.hSet(THREADS_KEY, { [postId]: comment.id });
+    return comment.id;
+  } finally {
+    await redis.hDel(THREADS_KEY, [`lock:${postId}`]);
+  }
+}
 
 const app = new Hono();
 
@@ -276,7 +308,7 @@ app.post("/api/feats", async (c) => {
 
 // ---------- sharing ----------
 
-// Posts the card of the day as a comment under the post, from the player's own account.
+// Posts the card of the day as a reply to the pinned scores comment, from the player's own account.
 // Only when the player taps "Share as a comment", and at most once a day.
 app.post("/api/share", async (c) => {
   const { userId, postId } = context;
@@ -293,7 +325,7 @@ app.post("/api/share", async (c) => {
   const grid = Array.isArray(b.grid) && b.grid.length <= 12 ? b.grid.filter((r) => Array.isArray(r) && r.length <= 6 && r.every((c) => ok(c, 7))) : [];
   const text = shareText(today, b.day, b.score, b.parts.map(Boolean), b.streak, "  \n", grid);
   try {
-    await reddit.submitComment({ id: postId, text, runAs: "USER" });
+    await reddit.submitComment({ id: (await scoresThread(postId)) as `t1_${string}`, text, runAs: "USER" });
   } catch (error) {
     console.error(`Error sharing: ${error}`);
     await redis.hDel(userKey(today, userId), ["shared"]); // let them try again

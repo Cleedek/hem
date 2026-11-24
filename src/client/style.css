@@ -1458,6 +1458,13 @@ button {
 
 /* ---------- splash (the small card in the Reddit feed) ---------- */
 
+/* No scroll trap in the feed: the card never scrolls itself, and a swipe or wheel over it
+   passes on to Reddit, so the feed keeps scrolling. (The game itself keeps "none", it opens full size.) */
+html.inline,
+html.inline body {
+  overscroll-behavior: auto;
+  touch-action: pan-y;
+}
 #app.splash {
   max-height: none;
   top: 0;
@@ -2610,8 +2617,26 @@ button {
 
 /* ---------- title: what today brings ---------- */
 /* Title: Hẻm, the tagline, then today (a bigger day number and what it brings, with icons), then the buttons. */
-/* The whole block sits a little higher; the dots keep clear of the hook above the ẻ. */
-#menu .menu-dots { margin-top: -40px; }
+/* The block never rises into the quick switches in the top corner: their row stays free, the space under
+   the block is a little larger than above (so it sits a little higher), and when the block is taller than
+   the screen it starts at the top instead of spilling up. A short screen tightens the spacing. */
+#menu {
+  padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  justify-content: safe center;
+}
+@media (max-height: 720px) {
+  #menu .menu-dots { margin-bottom: 22px; }
+  #menu h1 { font-size: 64px; }
+  #menu .title-today { margin: 26px 0 34px; }
+  #menu .title-best { margin: -14px auto 22px; }
+}
+@media (max-height: 560px) {
+  #menu { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  #menu .menu-dots { margin-bottom: 14px; }
+  #menu h1 { font-size: 52px; }
+  #menu .title-today { margin: 18px 0 26px; }
+}
 .menu .tagline { margin: 12px 0 0; }
 .title-today { margin: 36px 0 44px; text-align: center; }
 .tt-day {
@@ -2631,9 +2656,12 @@ button {
   color: var(--muted);
 }
 /* The best game in each kitchen: two quiet lines between today and the buttons. Empty until there is one. */
-.title-best { display: grid; gap: 6px; width: min(100%, 300px); margin: -20px auto 28px; font-size: 13px; color: var(--muted); }
+/* Two even columns meeting in the middle of the screen: the names end at the middle, the points start there, 16px apart. */
+.title-best { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; width: 100%; margin: -20px auto 28px; font-size: 13px; color: var(--muted); }
 .title-best:empty { display: none; }
-.title-best div { display: flex; justify-content: space-between; gap: 12px; }
+.title-best div { display: contents; }
+.title-best span { text-align: right; }
+.title-best b { text-align: left; }
 .title-best b { font-weight: 500; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tt-line span { display: inline-flex; align-items: center; gap: 6px; }
 .tt-line svg { width: 16px; height: 16px; color: var(--d); }
